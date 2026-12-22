@@ -2,7 +2,7 @@ import { fullAlerts } from './alerts.ts';
 import type { Page } from './layout.ts';
 import type { Parcel } from './packages.ts';
 import type { Profile } from './profiles.ts';
-import { mapGroups, systems, groupsOf } from './systems.ts';
+import { groupsOf, mapGroups, systems, withGroups } from './systems.ts';
 import type { AdminState, Control, Settings } from './types.ts';
 
 /** Everything someone set up, in one file. Without passwords, the keys that join phones and PC, or private calendar addresses. */
@@ -12,7 +12,7 @@ export interface Backup {
   /** Devices with a design of their own; put back only on those still paired. */
   designs: { id: string; name: string; pages: Page[] | null; theme: string }[];
 }
-type State = Pick<AdminState, 'settings' | 'pages' | 'control' | 'devices'>;
+type State = Pick<AdminState, 'settings' | 'pages' | 'control' | 'devices'> & Partial<Pick<AdminState, 'system' | 'phone'>>;
 
 /** The buttons without their secrets: the OBS password and the authorization of webhooks. */
 function withoutSecrets(c: Control): Control {
@@ -45,6 +45,8 @@ export type Change = [method: string, path: string, body: unknown];
 
 /** What to send to leave everything as the backup says. Secrets that are still on this Phone Deck stay. */
 export function restoreSteps(b: Backup, now: State): Change[] {
+  // Made before every system had its own list: on an installed Phone Deck, those buttons were this PC's.
+  if (now.system && !now.phone && !b.control.mac && !b.control.linux) b = { ...b, control: withGroups(b.control, now.system, b.control.groups) };
   const auth = new Map(systems.flatMap((s) => groupsOf(now.control, s) ?? []).flatMap((g) => g.buttons.flatMap((x) => x.steps.flatMap((s, i) => (s.type === 'webhook' ? [[`${x.id}:${i}:${s.url}`, s.auth] as const] : [])))));
   const control: Control = {
     ...mapGroups(b.control, (groups) => groups.map((g) => ({ ...g, buttons: g.buttons.map((x) => ({ ...x, steps: x.steps.map((s, i) => (s.type === 'webhook' && !s.auth ? { ...s, auth: auth.get(`${x.id}:${i}:${s.url}`) ?? '' } : s)) })) }))),

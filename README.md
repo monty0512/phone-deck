@@ -128,7 +128,7 @@ Se abre Ajustes en `http://127.0.0.1:8765`. Para conectar un teléfono:
 - Copia de seguridad de tu diseño y tus ajustes en un archivo
 - Instalador para Windows, ícono junto al reloj e inicio con Windows
 
-Pendiente: hablar con Claude y mandarle tareas en Mac y Linux, y aviso de actualizaciones.
+Pendiente: aviso de actualizaciones.
 
 ## Seguridad
 

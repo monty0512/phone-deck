@@ -39,3 +39,13 @@ test('restoring keeps the secrets already here, and skips devices that are gone'
 test('other files are not taken for a backup', () => {
   for (const text of ['', '{}', '[]', 'null', '{"app":"phone-deck","version":1,"at":1}', '{"app":"other"}']) assert.equal(readBackup(text), null);
 });
+
+test('a backup from when there was one list of buttons goes to the system of the PC', () => {
+  const s = state(), b = readBackup(JSON.stringify(makeBackup(s, s.profiles.list, [], '', 1)))!;
+  delete b.control.mac; delete b.control.linux;
+  const sent = (now: object) => restoreSteps(b, { ...s, ...now }).find(([, path]) => path.endsWith('/control'))![2] as typeof s.control;
+  assert.deepEqual(sent({ system: 'mac' }).mac!.map((g) => g.id), b.control.groups.map((g) => g.id));
+  assert.equal(sent({ system: 'windows' }).mac, undefined);
+  // A phone keeps the lists of every system: those buttons were for Windows.
+  assert.equal(sent({ system: 'mac', phone: 'Mac' }).mac, undefined);
+});

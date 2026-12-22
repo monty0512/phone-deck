@@ -10,6 +10,9 @@ import { createHash } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { loadCertificate } from '../agent/certificate.ts';
 import { Store } from '../agent/config.ts';
+import { thisSystem } from '../agent/control.ts';
+import { groupsOf, listOf, withGroups } from '../shared/systems.ts';
+import type { Button } from '../shared/types.ts';
 import { App } from '../agent/server.ts';
 
 const ADMIN = 18765, PANEL = 18766;
@@ -111,7 +114,7 @@ test('pairing hands over a key that works, but never for settings', async () => 
 });
 
 const button = (id: string, ...steps: object[]) => ({ id, name: id, icon: 'bolt', confirm: false, steps });
-const control = (buttons: object[], obs = { enabled: false, port: 4455, password: '' }) => ({ groups: [{ id: 'g', name: 'G', buttons }], obs });
+const control = (buttons: object[], obs = { enabled: false, port: 4455, password: '' }) => withGroups({ groups: [], obs }, thisSystem, [{ id: 'g', name: 'G', buttons: buttons as Button[] }]);
 const listening = (s: { once(e: 'listening', f: () => void): unknown }) => new Promise<void>((done) => s.once('listening', done));
 
 test('a phone can press buttons, but not write them', { timeout: 30_000 }, async () => {
@@ -121,12 +124,13 @@ test('a phone can press buttons, but not write them', { timeout: 30_000 }, async
     req.on('data', (d) => (body += d)).on('end', () => { calls.push(`${req.method} ${req.url} ${req.headers.authorization} ${req.headers['content-type']} ${body}`); res.writeHead(req.url === '/bad' ? 500 : 200).end(); });
   }).listen(18768, '127.0.0.1');
   await listening(home);
+  home.unref();   // a failure here must not keep the tests from ending
   const hook = (url: string) => ({ type: 'webhook', method: 'POST', url: `http://127.0.0.1:18768${url}`, body: '{"a":1}', auth: 'Bearer t' });
   const buttons = [button('two', { type: 'command', command: 'exit 0' }, hook('/on')), button('fails', { type: 'command', command: 'exit 3' }, hook('/never')), button('refused', { type: 'wait', seconds: 0.1 }, hook('/bad'))];
 
   assert.equal((await call('panel', 'PUT', '/api/admin/control', control(buttons), { cookie })).status, 404);
   assert.equal((await call('panel', 'POST', '/api/admin/try', { steps: [] }, { cookie })).status, 404);
-  assert.equal((await call('admin', 'PUT', '/api/admin/control', control([button('x', { type: 'command' })]))).body.error, 'bad-value:groups.0.buttons.0.steps.0.command');
+  assert.equal((await call('admin', 'PUT', '/api/admin/control', control([button('x', { type: 'command' })]))).body.error, `bad-value:${listOf[thisSystem]}.0.buttons.0.steps.0.command`);
   assert.equal((await call('admin', 'PUT', '/api/admin/control', control(buttons))).status, 200);
 
   const press = async (id: string) => (await call('panel', 'POST', '/api/button', { id }, { cookie })).body;
@@ -146,8 +150,8 @@ test('a phone can press buttons, but not write them', { timeout: 30_000 }, async
   assert.equal((await order({ group: 'nope', buttons: [] })).status, 404);
   assert.equal((await order({ group: 'g', buttons: ['refused', 'two', 'fails'] })).status, 200);
   const st = (await call('admin', 'GET', '/api/admin/state')).body;
-  assert.deepEqual(st.control.groups[0].buttons.map((b: { id: string }) => b.id), ['refused', 'two', 'fails']);
-  assert.equal(st.control.groups[0].buttons[0].steps.length, 2);
+  assert.deepEqual(groupsOf(st.control, thisSystem)![0].buttons.map((b: { id: string }) => b.id), ['refused', 'two', 'fails']);
+  assert.equal(groupsOf(st.control, thisSystem)![0].buttons[0].steps.length, 2);
   const ids = st.pages.map((p: { id: string }) => p.id);
   assert.equal((await order({ pages: ids.slice(1) })).status, 400);
   assert.equal((await order({ pages: [...ids].reverse() })).status, 200);
