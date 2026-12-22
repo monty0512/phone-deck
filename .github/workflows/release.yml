@@ -1,0 +1,34 @@
+# When a release is published with the Android app attached, builds the package for each system and adds it.
+name: release
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The signed app goes inside the package, so the PC can offer it to the phone.
+      - run: |
+          mkdir -p android/app/build/outputs/apk/release
+          gh release download "$TAG" --pattern '*.apk' --output android/app/build/outputs/apk/release/app-release.apk
+      - run: npm run package
+      - run: gh release upload "$TAG" $(ls release/*.zip release/*.tar.gz 2>/dev/null) --clobber

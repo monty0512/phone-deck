@@ -1,6 +1,25 @@
 # Phone Deck
 
-Convierte cualquier teléfono o tablet en un panel para tu PC, desde el navegador. Sin cuentas ni nube.
+Convierte tu teléfono o tablet en un panel de control para tu PC con Windows, Mac o Linux. Sin cuentas ni nube.
+
+<p align="center"><img src="docs/imagenes/inicio.png" width="820" alt="Pantalla de inicio: hora, clima, música y uso del equipo"></p>
+
+| | |
+|---|---|
+| <img src="docs/imagenes/control.png" alt="Botones y mezclador de volumen"><br>**Control**: botones para tus apps y volumen de cada programa | <img src="docs/imagenes/ia.png" alt="Claude, sesiones y límites"><br>**IA**: habla con Claude y mira tus límites |
+| <img src="docs/imagenes/reuniones.png" alt="Próxima reunión y calendario"><br>**Reuniones**: la próxima llamada, y unirte con un toque | <img src="docs/imagenes/escritorio.png" alt="Perfiles y pantallas"><br>**Escritorio**: perfiles, brillo y pantallas |
+| <img src="docs/imagenes/sistema.png" alt="CPU, gráfica, memoria, disco y red"><br>**Sistema**: cómo va tu equipo | <img src="docs/imagenes/mercado.png" alt="Acciones, fondos y monedas"><br>**Mercado**: acciones, fondos y monedas |
+
+*Imágenes con datos de ejemplo.*
+
+## Descargar
+
+En [Releases](https://github.com/monty0512/phone-deck/releases/latest) están la app para Android y los instaladores. Hay dos formas de usarlo:
+
+- **Sin instalar nada en la PC:** instala la app `PhoneDeck-….apk` en el teléfono, elige tu sistema y escribe en la PC el comando que aparece. [Más detalles](#una-pc-sin-phone-deck-instalado).
+- **Instalado en la PC:** descarga el paquete de tu sistema y sigue los pasos de abajo.
+
+<p align="center"><img src="docs/imagenes/conectar.png" width="640" alt="La app muestra el comando para conectar un Mac"></p>
 
 ## Instalarlo en Windows
 
