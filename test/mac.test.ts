@@ -46,9 +46,13 @@ after(async () => { child?.kill(); browser?.kill(); await sleep(500); fs.rmSync(
 test('music: what a browser plays, its cover and its controls', { skip, timeout: 90_000 }, async () => {
   const m = await until('the song', async () => { const x = await ask({ do: 'media-read' }); return x?.title && x.playing && x; });
   assert.deepEqual([m.title, m.artist, m.album, m.length, m.seek, m.source], ['Tema de prueba ñ', 'Nadie', 'Disco', 60_000, true, 'Google Chrome']);
-  await sleep(1500);
-  const later = await ask({ do: 'media-read' });
-  assert.ok(Math.abs(later.at - m.at) > 800, `it moves on: ${m.at} ${later.at}`);
+  // A browser just opened starts and stops while it loads: measured once it is on its way.
+  const read = async () => { const x = await ask({ do: 'media-read' }); return { at: x?.at ?? 0, when: Date.now() }; };
+  const one = await until('it moves on', async () => { const x = await read(); return x.at > 3000 && x.at < 50_000 && x; });
+  await sleep(3000);
+  const two = await read();
+  console.log('moved', two.at - one.at, 'in', two.when - one.when);
+  assert.ok(Math.abs(two.at - one.at - (two.when - one.when)) < 700, 'as fast as the clock');
   const cover = await until('the cover', async () => { const x = await ask({ do: 'media-read' }); return x?.cover != null && (await ask({ do: 'cover' })); });
   const png = Buffer.from(cover.data, 'base64');
   console.log('cover', png.length, png.subarray(0, 4).toString('hex'));
