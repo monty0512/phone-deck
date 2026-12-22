@@ -56,7 +56,7 @@
 <div class="lyrics" bind:this={root}>
   {#if !on}
     <span class="label"><Mic size="1.1em" />{title || t('w_lyrics')}</span>
-    <Setup text={t('lyricsOff')} section="layout" {t} />
+    <Setup text={t('lyricsOff')} section="lyrics" {t} />
   {:else if !m?.title}
     <span class="label"><Mic size="1.1em" />{title || t('w_lyrics')}</span>
     <span class="note">{t('nothingPlaying')}</span>

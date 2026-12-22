@@ -114,13 +114,18 @@
 
   /** A widget of the panel opens the settings right where it is set up: /settings#calendar. */
   function arrive() {
-    const to = shown.find(([id]) => id === location.hash.slice(1))?.[0];
+    // The lyrics are turned on in their own widget: the editor opens with it chosen, in the pages this computer shows.
+    seek = location.hash === '#lyrics' ? 'lyrics' : '';
+    if (seek && !unsaved) design = data?.designs?.find((d) => d.here)?.shows ?? '';
+    const to = seek ? 'layout' : shown.find(([id]) => id === location.hash.slice(1))?.[0];
     if (to) { go(to); history.replaceState(null, '', location.pathname + location.search); }
   }
 
+  let seek = $state<'' | 'lyrics'>('');
   function go(next: typeof section) {
     if (next === section || (unsaved && !confirm(t('discardAsk')))) return;
     unsaved = false;
+    if (next !== 'layout') seek = '';
     section = next;
   }
 
@@ -293,7 +298,7 @@
         {#if !(kept ?? target) || (kept ?? target)?.pages}
           {@const whose = (kept ?? target)?.id ?? ''}
           {#key whose}
-            <LayoutEditor saved={(kept ?? target)?.pages ?? data.pages} device={whose} groups={choices} online={data.designs ? data.designs.filter((d) => d.shows === whose).length : data.devices.filter((d) => d.online && (target ? d.id === target.id : !d.pages)).length} {t}
+            <LayoutEditor {seek} saved={(kept ?? target)?.pages ?? data.pages} device={whose} groups={choices} online={data.designs ? data.designs.filter((d) => d.shows === whose).length : data.devices.filter((d) => d.online && (target ? d.id === target.id : !d.pages)).length} {t}
               save={(pages) => change('PUT', `/api/admin/pages${whose ? `?device=${encodeURIComponent(whose)}` : ''}`, pages)} bind:dirty={unsaved} />
           {/key}
         {/if}

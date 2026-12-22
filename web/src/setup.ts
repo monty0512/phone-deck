@@ -2,7 +2,7 @@ import { api } from './api.ts';
 import type { T } from './i18n.ts';
 
 /** The sections of the settings page a widget can ask for. */
-export type Section = 'layout' | 'buttons' | 'ai' | 'calendar' | 'market' | 'general';
+export type Section = 'layout' | 'lyrics' | 'buttons' | 'ai' | 'calendar' | 'market' | 'general';
 
 /** Shows a message on the panel from wherever it is asked. */
 export const announce = (text: string) => dispatchEvent(new CustomEvent('phonedeck-say', { detail: text }));

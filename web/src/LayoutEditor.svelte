@@ -83,8 +83,8 @@
   import { sections, defaultSections } from './newsfeed.ts';
   import { native as phoneApp } from './dictation.ts';
 
-  interface Props { saved: Page[]; device: string; groups: Group[]; online: number; t: T; save: (pages: Page[]) => Promise<void>; dirty: boolean }
-  let { saved, device, groups, online, t, save, dirty = $bindable() }: Props = $props();
+  interface Props { saved: Page[]; device: string; groups: Group[]; online: number; t: T; /** A type of widget to show ready to be turned on. */ seek?: string; save: (pages: Page[]) => Promise<void>; dirty: boolean }
+  let { saved, device, groups, online, t, seek = '', save, dirty = $bindable() }: Props = $props();
 
   const library: [Key, [WidgetType, Key, typeof Clock][]][] = [
     ['cat_daily', [['clock', 'w_clock', Clock], ['weather', 'weather', Cloud], ['media', 'w_media', Music], ['pomodoro', 'pomodoro', Timer], ['calendar', 'w_calendar', CalendarIcon], ['note', 'note', Note], ['machine', 'machine', Desktop], ['lyrics', 'w_lyrics', LyricsIcon], ['stack', 'w_stack', StackIcon]]],
@@ -145,6 +145,20 @@
   const known = $derived(new Set(kept.flatMap((p) => [...p.phone, ...p.tablet].map((w) => w.id))));
   const same = (a: Page[], b: Page[]) => a === b || JSON.stringify(a) === JSON.stringify(b);
   $effect(() => { dirty = !same(pages, kept); });
+
+  // Arriving from the panel's "Set up on the PC": the first widget of that type still off, on whatever page it is.
+  $effect(() => {
+    if (!seek) return;
+    untrack(() => {
+      for (const kind of ['phone', 'tablet'] as const) for (const p of pages) for (const w of p[kind]) {
+        const off = [w, ...(w.stack ?? [])].find((x) => x.type === seek && x.source !== 'on');
+        if (off) { pageId = p.id; form = kind; chosen = w.id; if (off !== w) part = off.id; return; }
+      }
+    });
+  });
+  // The words are off until someone turns them on, so choosing the widget shows the switch.
+  const offNow = $derived(focus?.type === 'lyrics' && focus.source !== 'on' ? focus.id : '');
+  $effect(() => { if (offNow) drawer = { id: offNow, what: 'more' }; });
 
   // ---- The connected devices show each change while it is being made ----
   let timer: ReturnType<typeof setTimeout>;
