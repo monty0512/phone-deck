@@ -1,18 +1,33 @@
 # Phone Deck
 
+**Español** · [English](README.en.md)
+
 Convierte tu teléfono o tablet en un panel de control para tu PC con Windows, Mac o Linux. Sin cuentas ni nube.
 
-<p align="center"><img src="docs/imagenes/inicio.png" width="820" alt="Pantalla de inicio: hora, clima, música y uso del equipo"></p>
+<p align="center"><img src="docs/imagenes/inicio.png" width="820" alt="Inicio: la música que suena, la hora, la próxima reunión, el estado de la PC y los botones"></p>
 
 | | |
 |---|---|
-| <img src="docs/imagenes/control.png" alt="Botones y mezclador de volumen"><br>**Control**: botones para tus apps y volumen de cada programa | <img src="docs/imagenes/ia.png" alt="Claude, sesiones y límites"><br>**IA**: habla con Claude y mira tus límites |
-| <img src="docs/imagenes/reuniones.png" alt="Próxima reunión y calendario"><br>**Reuniones**: la próxima llamada, y unirte con un toque | <img src="docs/imagenes/escritorio.png" alt="Perfiles y pantallas"><br>**Escritorio**: perfiles, brillo y pantallas |
-| <img src="docs/imagenes/sistema.png" alt="CPU, gráfica, memoria, disco y red"><br>**Sistema**: cómo va tu equipo | <img src="docs/imagenes/mercado.png" alt="Acciones, fondos y monedas"><br>**Mercado**: acciones, fondos y monedas |
-| <img src="docs/imagenes/computadoras.png" alt="Tarjetas de dos computadoras y su portapapeles"><br>**Computadoras**: todas a la vez, y lo que copias pasa de una a otra | <img src="docs/imagenes/musica.png" alt="Letra de la canción, reproductor y visualizador"><br>**Música**: letra, reproductor y visualizador |
-| <img src="docs/imagenes/carpetas.png" alt="Grupos de botones como carpetas"><br>**Grupos de botones**: en pestañas y carpetas, y cambian con la app que usas | |
+| <img src="docs/imagenes/control.png" alt="Botones, mezclador y controles del sistema"><br>**Control**: botones para tus apps y volumen de cada programa | <img src="docs/imagenes/musica.png" alt="Reproductor con la letra de la canción"><br>**Música**: letra, visualizador, aleatorio y repetir |
+| <img src="docs/imagenes/editor.png" alt="Editor en el teléfono con los tipos de gráfico"><br>**Editor**: cambia todo desde el teléfono, también el gráfico de cada widget | <img src="docs/imagenes/graficos.png" alt="Los mismos datos como línea, anillo, barra y calor"><br>**Gráficos**: la PC, la red y la IA como tú quieras verlas |
+| <img src="docs/imagenes/ia.png" alt="Conversación con Claude, sesiones y límites"><br>**IA**: habla con Claude y mira tus límites | <img src="docs/imagenes/calendario.png" alt="El mes y la agenda"><br>**Calendario**: el mes, tu agenda y unirte a las llamadas |
+| <img src="docs/imagenes/computadoras.png" alt="Tarjetas de dos computadoras y su portapapeles"><br>**Computadoras**: todas a la vez, y lo que copias pasa de una a otra | <img src="docs/imagenes/carpetas.png" alt="Grupos de botones como carpetas"><br>**Grupos de botones**: cambian solos con la app que usas |
+| <img src="docs/imagenes/temas.png" alt="Galería de temas"><br>**Temas**: doce, y los que tú crees | <img src="docs/imagenes/configuracion.png" alt="Editor, temas, páginas, botones y ajustes"><br>**Configuración**: todo se personaliza desde el teléfono |
+| <img src="docs/imagenes/escritorio.png" alt="Perfiles y pantallas"><br>**Escritorio**: perfiles, brillo y pantallas | <img src="docs/imagenes/mercado.png" alt="Acciones, fondos y monedas"><br>**Mercado**: acciones, fondos y monedas |
 
 *Imágenes con datos de ejemplo.*
+
+## Nuevo en la 1.1
+
+- **Siete secciones listas:** Inicio, Control, Música, Juegos, Calendario, Noticias y Configuración. Otras seis se agregan cuando quieras.
+- **Editor en el teléfono:** mueve, agrega, apila y cambia de tamaño los widgets con el dedo. [Cómo se usa](#desde-el-teléfono).
+- **Diseños según para qué lo uses:** trabajo, juegos, música o estar al día, uno o varios, o desde cero. Los cinco anteriores se guardan solos.
+- **Tus gráficos:** barra, anillo, línea, número, área o calor para la PC, la red, los límites de Claude, Codex y Copilot y el uso de IA.
+- **Música:** letra línea por línea, visualizador, aleatorio, repetir, salida de audio y pantalla completa.
+- **Doce temas,** con cambio automático de día y de noche, y una pantalla de reposo.
+- **Varias computadoras a la vez,** con páginas y botones propios para cada una o para cada sistema, y portapapeles entre ellas.
+- **Pilas de widgets** y **grupos de botones** que cambian con la app que usas, con grupos listos para agregar.
+- **Mac:** funcionan la música, las ventanas, los botones, los juegos, el visualizador y Claude.
 
 ## Descargar
 
@@ -25,23 +40,21 @@ En [Releases](https://github.com/monty0512/phone-deck/releases/latest) están la
 
 ## Instalarlo en Windows
 
-`npm run package` crea `release/PhoneDeck-<versión>-windows-x64.zip`. Trae todo, incluido Node.js: quien lo reciba solo extrae el .zip y abre `Instalar.cmd`. Se instala para su usuario, sin permisos de administrador, y se quita desde **Configuración → Aplicaciones**.
+Descarga `PhoneDeck-<versión>-windows-x64.zip`, extráelo todo y abre `Instalar.cmd`. Trae todo, incluido Node.js. Se instala para su usuario, sin permisos de administrador, y se quita desde **Configuración → Aplicaciones**.
 
-Phone Deck queda junto al reloj, en segundo plano. Para que arranque solo, activa **Iniciar con Windows** en **Ajustes → General** o en el menú del ícono.
+Phone Deck queda junto al reloj, en segundo plano. Para que arranque solo, activa **Iniciar con el equipo** en **Ajustes → General** o en el menú del ícono.
 
 El paquete no tiene firma digital. Si se descarga de internet, Windows lo bloquea hasta marcar **Desbloquear** en las propiedades del .zip, antes de extraerlo.
 
 ## Instalarlo en Mac y Linux
 
-`npm run package`, ejecutado en cada sistema, crea `release/PhoneDeck-<versión>-mac-….tar.gz` o `…-linux-….tar.gz`. Se extrae y se ejecuta `sh install.sh`, sin sudo. Phone Deck queda en segundo plano y en el menú de aplicaciones; los ajustes están en `http://127.0.0.1:8765`. Se quita con `uninstall.sh`, en la carpeta donde quedó instalado.
+Descarga el paquete de tu sistema: `…-mac-arm64.tar.gz` (Apple Silicon), `…-mac-x64.tar.gz` (Intel) o `…-linux-x64.tar.gz`. Extráelo y ejecuta `sh install.sh`, sin sudo. Phone Deck queda en segundo plano y en el menú de aplicaciones; los ajustes están en `http://127.0.0.1:8765`. Se quita con `uninstall.sh`, en la carpeta donde quedó instalado.
 
 Necesita Perl y curl, que macOS y casi todos los Linux ya traen.
 
 ## App para Android
 
-`npm run android` crea la app en `android/app/build/outputs/apk/release/app-release.apk`. Necesita el SDK de Android y Java 17 o 21. `npm run package` la incluye en el instalador si ya existe.
-
-Con la conexión por Wi-Fi activada, **Ajustes → Conexión** muestra la dirección para descargarla desde el navegador del teléfono. Android pide permiso para instalar apps de fuentes desconocidas.
+Necesita Android 10 o posterior. El APK está en Releases; con la conexión por Wi-Fi activada, **Ajustes → Conexión** muestra también una dirección para descargarla desde el navegador del teléfono. Android pide permiso para instalar apps de fuentes desconocidas.
 
 La app:
 
@@ -51,8 +64,6 @@ La app:
 - muestra el panel a pantalla completa
 - deja la pantalla encendida y baja el brillo tras 2 minutos sin tocar
 - abre sus opciones al deslizar desde el borde superior o con Atrás: pantalla, giro y cambio de PC
-
-Está firmada con la clave de desarrollo de la PC que la compila: sirve para instalarla tú, no para Google Play.
 
 ## Una PC sin Phone Deck instalado
 
@@ -107,42 +118,27 @@ Se abre Ajustes en `http://127.0.0.1:8765`. Para conectar un teléfono:
 2. Pulsa **Crear código** y escanea el QR.
 3. El navegador avisará de que no conoce el certificado: lo crea tu propia PC. Puedes comparar la huella SHA-256 con la que muestra Ajustes antes de continuar.
 
-## Qué hay en esta versión
+Para crear los paquetes:
 
-- Siete secciones: Inicio, Control, Música, Juegos, Calendario, Noticias y Configuración, y otras seis para agregar, adaptadas a teléfono y tablet
-- Música: aleatorio, repetir, letra que se toca para saltar, salida de audio y pantalla completa; deslizar la carátula cambia de canción
-- Editor en el propio teléfono, diseños según para qué lo uses y los cinco anteriores guardados
-- Doce temas, con cambio automático de día y de noche, y pantalla de reposo
-- Tareas: los procesos agrupados por app en dos columnas, ordenados por CPU o memoria, con Cerrar, Forzar y Finalizar
-- Mercado: acciones, ETF, cripto, monedas e índices que tú eliges, con mini gráfica y detalle de 1 día a 1 año
-- Avisos de Teams, Slack, WhatsApp y Discord en el panel, para responder dictando
-- Varias computadoras a la vez: tarjetas con el estado de cada una y portapapeles entre ellas
-- Pilas: hasta 8 widgets en el mismo sitio, que se pasan con el dedo o solos
-- Letra de la canción que suena, línea por línea (apagada hasta que la actives)
-- Aviso cuando hay una versión nueva
-- Guía breve la primera vez y botón **Configurar en la PC** en lo que aún no está listo
-- Botones tipo iPhone con el ícono real de cada app y color automático o elegido
-- Estilos de widget nuevos (anillo con línea, área, calor) y reloj y clima con cielo animado y próximas horas
-- Reproductor con la app que suena, su volumen y fondo tomado de la carátula
-- La app de Android abre directo la última PC (o el modo por comando) y las páginas entran con animaciones suaves
-- Grupos de botones en pestañas y carpetas, que cambian solos con la app que usas, y grupos listos para agregar
-- Control: botones propios, mezclador de volumen por app, OBS, bloquear y suspender
-- IA: límites de Claude, Codex y Copilot, sesiones activas, permisos de Claude Code y PR de GitHub
-- Hablar con Claude, mandarle tareas a Claude Code en tus proyectos, el detalle de cada sesión, el historial de uso y alertas de IA
-- Temas, color de acento, esquinas, tamaño del texto, español e inglés
-- Emparejamiento con QR o código, lista de dispositivos y acceso con Tailscale
-- Editor visual para cambiar páginas y widgets, con diseños distintos para teléfono y tablet
-- Estilo por widget (anillo, barra, línea o número), color de acento y de fondo, y reloj con segundos, 12/24 h y clima
-- Temas propios, que se pueden exportar e importar, y diseño y tema distintos para cada dispositivo
-- Páginas y widgets propios para cada sistema y cada computadora, al conectarte por comando
-- App para Android
-- Calendario del mes con tus calendarios iCal y botón para unirse a videollamadas
-- Alertas de tu PC (GPU o CPU caliente, memoria, disco, internet y descargas) con franja, vibración o sonido, a tu gusto
-- Páginas automáticas: el panel cambia de página al abrir un juego o una app, y vuelve al salir
-- Buscador del PC: apps, archivos y web, escribiendo o dictando
-- Captura de cualquiera de tus pantallas, para guardarla, compartirla o copiarla en el PC
-- Copia de seguridad de tu diseño y tus ajustes en un archivo
-- Instalador para Windows, ícono junto al reloj e inicio con Windows
+- `npm run android` crea la app en `android/app/build/outputs/apk/release/app-release.apk`. Necesita el SDK de Android y Java 17 o 21. Queda firmada con la clave de desarrollo de la PC que la compila: sirve para instalarla tú, no para Google Play.
+- `npm run package` crea en `release/` el paquete del sistema donde lo ejecutas, con la app de Android dentro si ya existe.
+
+## Qué incluye
+
+- **Control:** botones propios con el ícono real de cada app, mezclador de volumen por app, OBS, bloquear y suspender
+- **Tu PC:** procesador, gráfica, memoria, discos, red y procesos; alertas si algo se calienta, se llena o se desconecta
+- **Tareas:** las apps y los procesos, con Cerrar, Forzar y Finalizar
+- **Escritorio:** perfiles, brillo y pantallas, ventanas y pestañas, temporizador, portapapeles, archivos y notas
+- **IA:** límites de Claude, Codex y Copilot, hablar con Claude, tareas, sesiones, permisos y PR de GitHub
+- **Reuniones y calendario:** tus calendarios iCal, la próxima llamada y botones para unirte, silenciarte y colgar
+- **Avisos:** los de Teams, Slack, WhatsApp y Discord en el panel, para responder dictando
+- **Juegos:** los de Steam y Epic, y los FPS en Windows
+- **Noticias, mercado y clima**
+- **Buscador y captura:** encuentra apps y archivos de la PC, escribiendo o dictando, y captura cualquiera de sus pantallas
+- **Páginas automáticas:** el panel cambia de página al abrir un juego o una app, y vuelve al salir
+- **A tu gusto:** temas propios que se exportan e importan, diseños distintos para cada dispositivo y copia de seguridad en un archivo
+- **Conexión:** por comando sin instalar nada, por Wi-Fi con QR o código, o desde fuera de casa con Tailscale
+- En español e inglés, para teléfono y tablet, en horizontal y en vertical
 
 ## Seguridad
 
@@ -189,7 +185,7 @@ La página **Escritorio** reúne lo que se hace en la PC sin tocarla:
 - **Pantallas**: brillo de cada monitor (por DDC/CI; algunos monitores no lo permiten), Extender, Duplicar, Solo la principal o Solo la segunda, y apagar las pantallas.
 - **Ventanas**: un carrusel con una tarjeta grande por ventana; se desliza entre ellas. Tocar una la trae al frente en la PC y muestra botones grandes para minimizar, maximizar, pasarla al otro monitor o cerrarla (como con su X, así que puede preguntar si guardas). En Chrome, Edge, Brave, Opera, Vivaldi y Firefox aparecen también sus pestañas: tocar una la abre y su X la cierra. Las pestañas se leen de la propia ventana del navegador, sin extensión.
 - **Temporizador**: suspender, apagar o bloquear en 15 min, 30 min, 1 h, 2 h o al terminar la música (medio minuto sin sonar). Se cancela con un toque.
-- **Portapapeles**: muestra lo último que copiaste en la PC y lo pasas al teléfono con **Copiar aquí**; **Enviar lo copiado a la PC** hace lo contrario. Nada viaja solo: la PC solo se lee cuando el widget está en pantalla, el historial (8) vive en memoria, y lo que un gestor de contraseñas marca como privado no se muestra.
+- **Portapapeles**: muestra lo último que copiaste en la PC y lo pasas al teléfono con **Copiar aquí**; **Enviar lo que copié en el celular** hace lo contrario. Nada viaja solo: la PC solo se lee cuando el widget está en pantalla, el historial (8) vive en memoria, y lo que un gestor de contraseñas marca como privado no se muestra.
 - **Archivos**: lo que eliges en el teléfono llega a **Descargas\Phone Deck** en la PC; lo que pongas en su carpeta **Enviar al teléfono** lo bajas al teléfono (la app lo guarda en Descargas).
 - **Notas**: una lista de tareas que se escribe o se dicta. Se guarda en la PC (o en el teléfono en el modo por comando), sin cuentas.
 
@@ -241,9 +237,11 @@ Al tocar un widget eliges su gráfico y sus colores. Los de la PC, el consumo de
 
 Si te conectas por comando, arriba eliges un **sistema** (Windows, Mac o Linux) o una **computadora** en vez de un dispositivo. El panel muestra el diseño propio de esa computadora; si no tiene, el de su sistema; y si tampoco, el de todos. Cada diseño nuevo empieza como copia de otro, y al pasar de una computadora a otra cambian también las páginas.
 
-En **Ajustes → Temas** creas temas con tus colores, esquinas y tamaño del texto, y los ves en los paneles mientras los editas. **Exportar** guarda un archivo `.deskpilot-theme.json` para compartirlo, e **Importar** lo carga.
+En **Ajustes → Temas** creas temas con tus colores, esquinas y tamaño del texto, y los ves en los paneles mientras los editas. **Exportar** guarda un archivo `.deskpilot-theme.json` para compartirlo, e **Importar tema** lo carga.
 
 ## Calendario
+
+<p align="center"><img src="docs/imagenes/reuniones.png" width="640" alt="La próxima reunión, con el botón para unirte, y el calendario"></p>
 
 En **Ajustes → Calendario** pegas la dirección secreta en formato iCal de cada calendario (Google, Outlook o iCloud) y le das nombre y color. El widget **Calendario del mes** muestra el mes con un punto por calendario en cada día con eventos; al tocar un día ves sus eventos.
 

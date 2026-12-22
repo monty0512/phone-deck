@@ -1,0 +1,320 @@
+# Phone Deck
+
+[Español](README.md) · **English**
+
+Turn your phone or tablet into a control panel for your Windows, Mac or Linux PC. No accounts, no cloud.
+
+<p align="center"><img src="docs/images/home.png" width="820" alt="Home: the music playing, the time, the next meeting, the state of the PC and the buttons"></p>
+
+| | |
+|---|---|
+| <img src="docs/images/control.png" alt="Buttons, mixer and system controls"><br>**Control**: buttons for your apps and the volume of each program | <img src="docs/images/music.png" alt="Player with the lyrics of the song"><br>**Music**: lyrics, visualizer, shuffle and repeat |
+| <img src="docs/images/editor.png" alt="Editor on the phone with the kinds of chart"><br>**Editor**: change everything from the phone, even the chart of each widget | <img src="docs/images/charts.png" alt="The same data as a line, a ring, a bar and heat"><br>**Charts**: the PC, the network and AI, drawn the way you like |
+| <img src="docs/images/ai.png" alt="A chat with Claude, sessions and limits"><br>**AI**: talk to Claude and check your limits | <img src="docs/images/calendar.png" alt="The month and the agenda"><br>**Calendar**: the month, your agenda and joining calls |
+| <img src="docs/images/computers.png" alt="Cards for two computers and their clipboard"><br>**Computers**: all at once, and what you copy goes from one to another | <img src="docs/images/folders.png" alt="Groups of buttons as folders"><br>**Groups of buttons**: they change with the app you use |
+| <img src="docs/images/themes.png" alt="Theme gallery"><br>**Themes**: twelve, plus the ones you make | <img src="docs/images/settings.png" alt="Editor, themes, pages, buttons and settings"><br>**Setup**: everything is customized from the phone |
+| <img src="docs/images/desk.png" alt="Profiles and screens"><br>**Desk**: profiles, brightness and screens | <img src="docs/images/market.png" alt="Stocks, funds and currencies"><br>**Market**: stocks, funds and currencies |
+
+*Pictures with sample data.*
+
+## New in 1.1
+
+- **Seven sections ready to use:** Home, Control, Music, Games, Calendar, News and Setup. Six more can be added whenever you like.
+- **Editor on the phone:** move, add, stack and resize widgets with your finger. [How to use it](#from-the-phone).
+- **Designs for what you do:** work, games, music or keeping up, one or several, or from scratch. The previous five are kept.
+- **Your charts:** bar, ring, line, number, area or heat for the PC, the network, the limits of Claude, Codex and Copilot, and AI usage.
+- **Music:** lyrics line by line, visualizer, shuffle, repeat, sound output and full screen.
+- **Twelve themes,** switching by day and by night if you want, and a rest screen.
+- **Several computers at once,** with pages and buttons of their own for each one or each system, and a clipboard between them.
+- **Stacks of widgets** and **groups of buttons** that change with the app you use, with ready-made groups to add.
+- **Mac:** music, windows, buttons, games, the visualizer and Claude work.
+
+## Download
+
+[Releases](https://github.com/monty0512/phone-deck/releases/latest) has the Android app and the installers. There are two ways to use it:
+
+- **Without installing anything on the PC:** install the `PhoneDeck-….apk` app on the phone, choose your system and type on the PC the command it shows. [More details](#a-pc-without-phone-deck-installed).
+- **Installed on the PC:** download the package for your system and follow the steps below.
+
+<p align="center"><img src="docs/images/connect.png" width="640" alt="The app shows the command to connect a Mac"></p>
+
+## Install on Windows
+
+Download `PhoneDeck-<version>-windows-x64.zip`, extract all of it and open `Instalar.cmd`. It includes everything, Node.js too. It installs for your user, without administrator permissions, and is removed from **Settings → Apps**.
+
+Phone Deck stays next to the clock, in the background. To have it start by itself, turn on **Start with the computer** in **Settings → General** or in the icon's menu.
+
+The package has no digital signature. When it comes from the internet, Windows blocks it until you tick **Unblock** in the properties of the .zip, before extracting it.
+
+## Install on Mac and Linux
+
+Download the package for your system: `…-mac-arm64.tar.gz` (Apple Silicon), `…-mac-x64.tar.gz` (Intel) or `…-linux-x64.tar.gz`. Extract it and run `sh install.sh`, without sudo. Phone Deck stays in the background and in the applications menu; its settings are at `http://127.0.0.1:8765`. Remove it with `uninstall.sh`, in the folder where it was installed.
+
+It needs Perl and curl, which macOS and almost every Linux already have.
+
+## Android app
+
+It needs Android 10 or later. The APK is in Releases; with the Wi-Fi connection on, **Settings → Connection** also shows an address to download it from the phone's browser. Android asks for permission to install apps from unknown sources.
+
+The app:
+
+- finds the PC on the Wi-Fi, or takes its address typed by hand
+- pairs with the same 6-digit code and shows the certificate's fingerprint so you can compare it
+- remembers that certificate, so there is no "not private" warning, and blocks the connection if it changes
+- shows the panel in full screen
+- keeps the screen on and lowers the brightness after 2 minutes without a touch
+- opens its options when you swipe from the top edge or press Back: screen, rotation and changing PC
+
+## A PC without Phone Deck installed
+
+For a PC where you can't or don't want to install anything, like the one at work. The phone is the server and the PC only runs a command:
+
+1. In the app, tap **Connect a PC without installing anything**. Choose Windows, Mac or Linux and you get a command like `irm 192.168.1.42:8800/k7q2|iex` (Windows) or `curl 192.168.1.42:8800/k7q2|sh` (Mac and Linux), valid for 10 minutes.
+2. On the PC, open PowerShell (Windows key → `powershell` → Enter), or the Terminal on Mac and Linux, and type it.
+3. On Windows the window minimizes itself; on Mac and Linux leave it open. The phone shows that PC's panel: readings, music with its cover, volume, buttons, closing apps and processes, weather, calendar and AI.
+
+To customize it, open on the PC the address the window shows, or tap **Open settings on the PC** in the app's menu. The design, buttons, AI, calendars, themes and general settings are kept **on the phone** and go with you to any PC.
+
+Closing the window, or tapping **Disconnect** in the app or in its notification, ends the connection and leaves nothing on the PC. Next time, type the command again.
+
+### Several PCs at once
+
+Tap the name of the PC, at the top of the panel, to see the list. **Add a PC** shows a command for the next one; those already there stay connected. When you tap another PC the panel changes at once: the music, the programs, Claude and the buttons are always those of the PC you see.
+
+- Alerts from all of them arrive with the name of their PC, and your answer goes to the PC that asked.
+- If one is turned off it stays as **Not connected** and the rest go on. If it only lost the network it comes back by itself; if its window was closed, tap it in the list to see the command.
+- **Disconnect** in the app's menu disconnects the PC you see; in the Android notification, all of them.
+- All of them must be on the same network as the phone.
+
+The **My computers** widget has a card for each one with its CPU, memory, temperature and battery. Tap it to see that computer; its ⋮ menu locks it or puts it to sleep without changing computer, and sleep asks first.
+
+With several connected, the **Clipboard** widget shows the last thing you copied on each. **Copy here** brings it to the phone, **→ MacBook** passes it to another computer, and links can be opened straight on it. Nothing goes from one to another by itself.
+
+How it works:
+
+- The command downloads, unencrypted, a script that only lives in that window. That is why it is best used on trusted networks: someone on the same Wi-Fi could change that first download.
+- After that everything goes over HTTPS with the phone's own certificate. The script carries its fingerprint and accepts no other, and every request has a key made for that connection only.
+- Settings reach the phone through the command's window. It listens only on the PC's `127.0.0.1` and asks for a secret address, so it opens nothing to the network.
+- It asks for no administrator permissions. Even so, a company's antivirus may warn, and your IT rules may not allow it.
+- On Windows it uses Windows PowerShell 5.1, the one that comes with the system; on Mac and Linux, Perl and curl.
+- The phone downloads the calendars, the weather, the GitHub PRs and the Copilot usage, so the PC needs no internet for those. The GitHub token is kept on the phone.
+- **Join** only opens https links from Meet, Teams, Zoom, Webex, Whereby or Jitsi on the PC: the phone checks the link first.
+- The limits of Claude Code and Codex are read by the command's window with that PC's account. For Claude Code it creates a temporary settings file and deletes it when done.
+- Talking to Claude, tasks, sessions and permissions are handled by that same window. If you close it, the chat and the tasks sent from the panel stop. **Connect** (Settings → AI) is the only thing that writes on the PC: it adds hooks to `~/.claude/settings.json`, with a copy in `settings.json.phonedeck-backup`, and **Disconnect** removes them.
+
+## Run it from the code
+
+You need [Node.js](https://nodejs.org) 22.18 or later.
+
+```
+npm install
+npm run build
+npm start
+```
+
+Settings open at `http://127.0.0.1:8765`. To connect a phone:
+
+1. In **Connection**, turn on **Allow Wi-Fi connection**. If Windows asks about the firewall, allow private networks only.
+2. Press **Create code** and scan the QR.
+3. The browser will warn that it doesn't know the certificate: your own PC makes it. You can compare the SHA-256 fingerprint with the one in Settings before going on.
+
+To make the packages:
+
+- `npm run android` builds the app at `android/app/build/outputs/apk/release/app-release.apk`. It needs the Android SDK and Java 17 or 21. It is signed with the development key of the PC that builds it: good for installing it yourself, not for Google Play.
+- `npm run package` creates in `release/` the package for the system you run it on, with the Android app inside if it is already built.
+
+## What it includes
+
+- **Control:** your own buttons with each app's real icon, volume mixer by app, OBS, lock and sleep
+- **Your PC:** processor, graphics, memory, disks, network and processes; alerts when something gets hot, fills up or disconnects
+- **Tasks:** apps and processes, with Close, Force and End
+- **Desk:** profiles, brightness and screens, windows and tabs, timer, clipboard, files and notes
+- **AI:** limits of Claude, Codex and Copilot, talking to Claude, tasks, sessions, permissions and GitHub PRs
+- **Meetings and calendar:** your iCal calendars, the next call and buttons to join, mute and hang up
+- **Notifications:** from Teams, Slack, WhatsApp and Discord on the panel, answered by dictating
+- **Games:** those from Steam and Epic, and FPS on Windows
+- **News, market and weather**
+- **Search and capture:** find apps and files on the PC, typing or dictating, and capture any of its screens
+- **Automatic pages:** the panel changes page when you open a game or an app, and goes back when you leave it
+- **Your way:** themes of your own to export and import, different designs for each device and a backup in one file
+- **Connection:** by command with nothing installed, over Wi-Fi with a QR or a code, or away from home with Tailscale
+- In English and Spanish, for phone and tablet, in landscape and portrait
+
+## Security
+
+- Settings only answer on the PC itself. The panel uses HTTPS and each device has its own key; the PC keeps only its hash.
+- The pairing code lasts 5 minutes, works once and is cancelled after 5 failed tries.
+- Connections from outside the local network or Tailscale are cut before any answer.
+- A paired panel can see the readings, control the music, the volume and OBS, press your buttons, answer Claude Code's permissions (this can be turned off), lock the PC or put it to sleep, see the notifications of the apps you choose and answer them, capture your screens, search files by name and open them on the PC (never loose programs or scripts) and, if you allow it in Settings, close processes.
+- The panel can also change the pages, the themes and how it looks, and add buttons that open installed apps. Buttons that run commands, shortcuts or anything else are only created and removed in Settings, on the PC itself. The panel gets their name and icon, never what they run.
+- The addresses and tokens of webhooks and GitHub, and the OBS password, are kept unencrypted in `config.json`, in your user's data folder.
+
+## Tasks
+
+The **Tasks** page shows the apps with an open window at the top and every process below, sorted by CPU or memory. It only asks the PC for them while the page is on screen.
+
+- **Close** asks the app to close as with its X, so it may ask whether to save. If it is still open after 5 seconds, or Windows says it isn't responding, **Force** appears.
+- **Force** and **End** close at once and ask first, because anything not saved is lost.
+- It all depends on **Close processes from the panel** in **Settings → General**. Parts of the system, Phone Deck and the command's window are not shown or can't be closed.
+- On Linux, apps with a window are listed with `wmctrl` (X11). Without it you see only the processes.
+
+## Market
+
+In **Settings → Market** you search for stocks, ETFs, cryptocurrencies, currencies (like USD/COP) or indices and add them; drag to sort them (up to 30). The **Market** page shows them with their price, the day's change and a small chart, separated by kind. Tap one to see its chart for 1 day, 1 week, 1 month or 1 year.
+
+- The data comes from Yahoo Finance: stocks and ETFs about 15 minutes late. It is for information only; nothing is bought or sold.
+- It is only asked for while the page is on screen, at most once a minute.
+- Symbols from US exchanges and `-USD` cryptocurrencies are in dollars; one from another exchange (for example `.TO`) shows in its own currency.
+- It also works by command: there, the phone asks for them.
+
+## Notifications and replies
+
+When a message from **Teams, Slack, WhatsApp or Discord** reaches the PC, it shows at the top of the panel with **Reply**. Tap it and the phone listens (with its own speech recognition), you check the text and tap **Send**.
+
+- The PC brings the app to the front, finds the chat with the app's own search (Ctrl+K in Slack and Discord, Ctrl+E in Teams, Ctrl+F in WhatsApp), pastes your reply and presses Enter.
+- **It only sends if the window's title shows that chat.** If it can't confirm it, it leaves the text written but not sent (and copied) and the panel tells you. WhatsApp doesn't show the chat in its title, so there it is always left written for you to send.
+- In **Settings → Notifications** you choose which apps notify; other apps can notify too, but without replies.
+- Windows must allow reading notifications (**Settings → Privacy & security → Notifications**). Their text only goes through the memory of the PC and the open panels; it is not saved.
+- It needs Phone Deck installed on the PC; it is not available by command.
+
+## Desk
+
+The **Desk** page brings together what you do on the PC without touching it:
+
+- **Profiles**: one tap turns a profile on and another turns it off. Turning it on remembers how everything was (brightness of each screen, main volume, microphone, sound output, screen mode, theme and page) and turning it off puts it back. Only one is on: turning on another turns off the first. A profile can also open apps (from the PC's list of installed apps) and close programs and, if you tick it, close what it opened when it is turned off. They are created with **New** and edited or deleted by holding one; also in **Settings → Profiles**. Three come as examples. Windows' "do not disturb" can't be turned on from outside (it has no public function).
+- **Screens**: brightness of each monitor (over DDC/CI; some monitors don't allow it), Extend, Duplicate, Main only or Second only, and turning the screens off.
+- **Windows**: a carousel with a large card for each window. Tapping one brings it to the front on the PC and shows large buttons to minimize, maximize, move it to the other monitor or close it (as with its X, so it may ask whether to save). Chrome, Edge, Brave, Opera, Vivaldi and Firefox also show their tabs: tap one to open it, and its X closes it. Tabs are read from the browser's own window, without an extension.
+- **Timer**: sleep, shut down or lock in 15 min, 30 min, 1 h, 2 h or when the music ends (half a minute without sound). One tap cancels it.
+- **Clipboard**: shows the last thing you copied on the PC, and **Copy here** passes it to the phone; **Send what I copied on the phone** does the opposite. Nothing travels by itself: the PC is only read while the widget is on screen, the history (8) lives in memory, and what a password manager marks as private is not shown.
+- **Files**: what you choose on the phone arrives in **Downloads\Phone Deck** on the PC; what you put in its **Send to phone** folder can be downloaded to the phone (the app saves it in Downloads).
+- **Notes**: a to-do list you type or dictate. It is kept on the PC (or on the phone by command), without accounts.
+
+Everything also works by command, except the icons of the windows.
+
+## Buttons
+
+Each button runs one or several steps in order and stops if one fails: open an app, file or address, send a shortcut, run a command, change a volume, control the music or OBS, call a webhook or Home Assistant, lock or sleep, start the pomodoro and wait.
+
+Each system has its own buttons: the panel shows those for Windows, Mac or Linux depending on the computer you are seeing. The first time you connect a Mac or a Linux PC, a group appears with the apps it has installed. In **Buttons**, the Windows, Mac and Linux tabs show each list, and below you tap that computer's apps to add or remove them.
+
+On the panel, groups are tabs; the grid button shows them all as folders.
+
+- **Show this group when using…** ties a group to one or several apps: when they come to the front on the computer their group appears, and when you leave them the previous one comes back. Those groups have a lightning bolt. The pin on the panel keeps the one you see from changing.
+- **Ready-made groups** adds groups with the most used shortcuts, for example for the browser, VS Code, Photoshop, video calls or documents.
+- The phone vibrates for an instant when you tap a button; turn it off in **Settings → General**.
+
+Shortcuts go to the PC's active window. Windows doesn't deliver them to programs opened as administrator.
+
+For OBS, turn on **Tools → WebSocket Server Settings** and copy the port and the password into **Buttons**.
+
+## Design
+
+You can create as many pages as you want. In **Settings → Layout** the widgets are in a bar at the top and the options of the chosen page or widget in another at the bottom; drag the widgets to the grid, sort them and change their size from the corner. With the keyboard: arrows to move, Delete to remove and Ctrl+Z to undo. The tabs of the pages are also dragged to sort them, and in **Buttons** you drag the groups and the buttons.
+
+The original design has seven sections: Home, Control, Music, Games, Calendar, News and Setup. The large card on **Home** shows what matters most at the moment: a meeting coming up, the game you have open, the music, or the clock with the weather. System, AI, Tasks, Market, Desk and Meetings are added from **Setup → Pages**.
+
+### From the phone
+
+On the **Setup** page, or in **All pages → Customize**:
+
+- **Editor**: tap a widget to change its size, colour or chart, make a stack or remove it; hold it to move it. It also opens by holding an empty part of the panel. Nothing changes until you tap **Save**.
+- **Themes**: try them on the panel before choosing one, and use one by day and another by night.
+- **Pages → Choose a design**: choose what you use it for (work, games, music, keeping up), one or several, or start from scratch.
+- **Pages → Previous designs**: the last five are kept by themselves.
+- **Buttons**: add apps installed on the computer. Commands and shortcuts are only created on the PC.
+
+To sort things quickly, hold a button or the icons at the bottom, drag and tap **Done**.
+
+After some minutes without a touch the **rest screen** appears, a large clock on black. Change the time in **Setup → Settings**.
+
+A **stack** keeps up to 8 widgets in the same place. On the panel you go through them by swiping up or down, or with the dots on the right, and they can also change by themselves every 15, 30 or 60 seconds.
+
+Each page has **Fit to screen**, on from the start: if its widgets don't fit, they shrink to fill exactly the screen of each phone or tablet, without scrolling. Below 60 % they would be hard to read, so then it scrolls again.
+
+Connected devices show the changes while you edit, but they are only kept when you press **Save**. A page without widgets for a kind of device doesn't appear on it.
+
+Tap a widget to choose its chart and its colours. Those of the PC, the network, and the AI limits and usage can be a bar, a ring, a line, a number, an area or heat, depending on the widget; also from the phone's editor, with **Chart**. At the top you can choose a device and give it its own design and theme; the others follow everyone's design.
+
+If you connect by command, at the top you choose a **system** (Windows, Mac or Linux) or a **computer** instead of a device. The panel shows that computer's own design; if it has none, its system's; and if there is none either, everyone's. Each new design starts as a copy of another, and going from one computer to another changes the pages too.
+
+In **Settings → Themes** you make themes with your colours, corners and text size, and see them on the panels while you edit. **Export** saves a `.deskpilot-theme.json` file to share, and **Import theme** loads it.
+
+## Calendar
+
+<p align="center"><img src="docs/images/meetings.png" width="640" alt="The next meeting, with the button to join, and the calendar"></p>
+
+In **Settings → Calendar** you paste the secret iCal address of each calendar (Google, Outlook or iCloud) and give it a name and a colour. The **Month calendar** widget shows the month with a dot for each calendar on every day with events; tap a day to see its events.
+
+If an event has a link from Meet, Teams, Zoom, Webex, Whereby or Jitsi, **Join** appears and opens it on the PC. The panel only sends which event you tapped: the link comes from the calendar kept on the PC.
+
+It is read-only. Phone Deck checks each address every 15 minutes while a panel is open, understands repeating events, exceptions and time zones, and keeps the events from two months back to six ahead. The addresses stay unencrypted in `config.json` and never reach the panels.
+
+## AI
+
+Everything is turned on in **Settings → AI**.
+
+- **Claude's limits:** asked from `claude` (2.1.273 or later) with the account you are signed in to in the terminal. Phone Deck doesn't read your credentials.
+- **Sessions and permissions:** **Connect** adds hooks to `~/.claude/settings.json` and leaves a copy in `settings.json.deskpilot-backup`. Disconnect before moving or deleting Phone Deck.
+- **Questions and plans:** when Claude asks something or proposes a plan, you answer on the panel: one or several options, your own text, approve or ask for changes. You can also answer on the PC; the first answer counts. The panel waits 30 minutes.
+- **Talk to Claude:** uses the PC's `claude` without access to your files or to tools. It counts towards your limits.
+- **Tasks:** off to begin with. They can only be sent to projects where you already used Claude Code, up to three at once. They read the project without asking; to change files, run commands or read outside the project they ask you on the panel, and without an answer they do nothing. Any paired device can send and answer them.
+- **History:** adds up the input and output tokens Claude Code saved on that PC in the last 30 days. It doesn't include claude.ai or other PCs.
+- **Alerts:** when it finishes, asks for permission, you pass a percentage of your limit or the limit resets; each with a banner, vibration or sound.
+- **Permissions:** they only wait while a panel is open, and for 2 minutes at most. If a request doesn't fit whole on the panel, it can only be denied.
+- **Codex:** read from the logs in `~/.codex`.
+- **GitHub and Copilot:** they use a read-only token or, without one, the `gh` account. Copilot's limit is that of the plan you choose.
+- **Meetings:** shows the next meeting in your calendar, tells you 5 minutes before (change it in Settings → Alerts) and opens it on the PC: it pauses the music and lowers the other programs until you hang up. During the call there are buttons for the microphone, camera, hand and hanging up in Meet, Teams and Zoom, with each app's shortcuts: its window comes to the front for a moment. Zoom asks you to confirm on the PC when hanging up, and Teams in the browser has no camera shortcut. Notes are saved with the name of the meeting.
+- **Alerts outside the app:** with the phone locked or in another app, alerts from Claude, the PC and meetings arrive as Android notifications. You can allow, deny, choose an answer or join the meeting from the notification; with the phone locked, Android asks you to unlock it first. A command or change that doesn't fit whole, and plans, can only be opened. They are the same alerts chosen in Settings → Alerts and are turned off in the app (swipe from the top edge → "Alerts outside the app"). Meanwhile the phone stays connected, which uses a little more battery.
+
+## Internet connections
+
+**New version notice:** once a day it asks GitHub for the latest version, without sending any of your data. It comes turned on, nothing installs by itself, and it is turned off in **Settings → General**.
+
+The rest, only if you turn them on: LRCLIB (lyrics; it gets the title, artist, album and length of what is playing), Open-Meteo (weather for the city you choose; on a PC by command the phone asks for it), Yahoo Finance (Market page), `1.1.1.1` (ping), GitHub (PRs and Copilot), the addresses of your calendars, and Claude Code, which asks Anthropic for your limits. Buttons connect to the addresses you give them.
+
+## What works on each system
+
+| | Windows | Linux | macOS |
+|---|---|---|---|
+| CPU, memory, disks, network, processes | yes | yes | yes |
+| CPU temperature | no | if there is a sensor | no |
+| GPU | NVIDIA | NVIDIA and AMD | no |
+| Music | yes | yes | yes |
+| Volume | main, microphone, by app and output | the same, with `pactl` | main and microphone |
+| Keyboard shortcuts | yes | with `xdotool` (X11) or `wtype` (Wayland) | with the Accessibility permission |
+| Open and search apps and files, send files | yes | yes | yes |
+| Clipboard | yes | with `xclip` or `wl-clipboard` | yes |
+| Screen capture | yes | with `grim`, `gnome-screenshot`, `spectacle` or `scrot` | with the Screen Recording permission |
+| Open apps and windows | yes | with `wmctrl` (X11) | with the Accessibility permission; thumbnails, with Screen Recording |
+| Browser tabs | yes | no | Safari, Chrome, Edge, Brave, Vivaldi and Opera, with the Automation permission |
+| Brightness | yes | laptop screen | no |
+| Claude and Codex limits | yes | yes | yes |
+| Talk to Claude, tasks and permissions | yes | yes | yes |
+| Games | Steam and Epic | Steam | Steam, Epic and those from the App Store |
+| Visualizer | yes | no | macOS 14.4 or later, with the system audio permission |
+| FPS, system notifications and calls | yes | no | no |
+
+On macOS you give permission once, in **System Settings → Privacy & Security**, to **Terminal** (by command) or to **node** (installed):
+
+- **Accessibility:** keyboard shortcuts and handling windows.
+- **Screen & System Audio Recording:** the list at the top is for thumbnails and screen capture. The visualizer needs the one below, **System Audio Recording Only**, where Terminal is added by hand: press **+** and choose Applications → Utilities → Terminal. Then quit Terminal completely (Cmd+Q) and connect again.
+- **Automation:** macOS asks for it when you look at a browser's tabs.
+
+Buttons made on Windows also work on the Mac: Phone Deck looks for the app with the same name or its equivalent (Notepad → TextEdit, Explorer → Finder) and changes the shortcuts (Ctrl+C → Cmd+C). If that app isn't on the Mac, it says so.
+
+On Mac and Linux the tests are automatic: it has not been used daily on real computers yet.
+
+## Development
+
+`npm run dev` uses test data in `.dev-data`. `npm run check` checks the types and `npm test` runs the tests.
+
+- `agent/`: the program on the PC
+- `agent/unix.pl`: what Mac and Linux need, installed or by command; `agent/crew.pl` is its Claude Code part and `agent/mac.js` what only macOS can do (music, windows, keys and sound)
+- `installer/`: the installers, the program that packs them and the one that builds the Android app
+- `android/`: the Android app, in Java and without extra libraries
+- `web/`: the panel and the settings
+- `shared/`: what both share; the original design is in `layout.ts`
+
+## License
+
+[MIT](LICENSE)
