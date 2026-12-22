@@ -237,7 +237,7 @@ Cada página tiene **Ajustar a la pantalla**, activado de serie: si sus widgets 
 
 Los dispositivos conectados muestran los cambios mientras editas, pero solo se conservan al pulsar **Guardar**. Una página sin widgets para un tipo de dispositivo no aparece en él.
 
-Al tocar un widget eliges su estilo y sus colores. Arriba puedes elegir un dispositivo y darle un diseño y un tema propios; los demás siguen el diseño de todos.
+Al tocar un widget eliges su gráfico y sus colores. Los de la PC, el consumo de red y los límites y el uso de IA se pueden ver como barra, anillo, línea, número, área o calor, según el widget; también desde el editor del celular, con **Gráfico**. Arriba puedes elegir un dispositivo y darle un diseño y un tema propios; los demás siguen el diseño de todos.
 
 Si te conectas por comando, arriba eliges un **sistema** (Windows, Mac o Linux) o una **computadora** en vez de un dispositivo. El panel muestra el diseño propio de esa computadora; si no tiene, el de su sistema; y si tampoco, el de todos. Cada diseño nuevo empieza como copia de otro, y al pasar de una computadora a otra cambian también las páginas.
 

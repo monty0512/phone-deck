@@ -17,7 +17,9 @@
   import Cross from '@tabler/icons-svelte/icons/x';
   import Grip from '@tabler/icons-svelte/icons/grip-vertical';
   import { onMount, untrack } from 'svelte';
-  import { builtIn, columns, defaultPages, gauges, maxRows, maxStack, place, turns, type Form, type Look, type Page, type Placed, type WidgetType } from '../../shared/layout.ts';
+  import LookPick from './LookPick.svelte';
+  import { isChart, looksOf } from './looks.ts';
+  import { builtIn, columns, defaultPages, maxRows, maxStack, place, turns, type Form, type Look, type Page, type Placed, type WidgetType } from '../../shared/layout.ts';
   import type { Group } from '../../shared/types.ts';
   import { api, ApiError } from './api.ts';
   import Cell from './Cell.svelte';
@@ -340,12 +342,6 @@
 
 <svelte:window bind:innerHeight={windowHeight} onpointermove={dragged} onpointerup={drop} onpointercancel={cancel} onkeydown={shortcut} onpagehide={forget} onbeforeunload={(e) => { if (dirty) e.preventDefault(); }} />
 
-{#snippet chips(label: Key, options: [Look, Key][], value: Look)}
-  <div class="field"><span>{t(label)}</span>
-    <div class="chips">{#each options as [look, name]}<button type="button" aria-pressed={value === look} onclick={() => edit({ look })}>{t(name)}</button>{/each}</div>
-  </div>
-{/snippet}
-
 {#snippet swatches(label: Key, key: 'accent' | 'background', value: string, colors: string[])}
   <div class="field"><span>{t(label)}</span>
     <div class="swatches">
@@ -555,12 +551,8 @@
           <label class="field"><span>{t('text')}</span><textarea rows="5" maxlength="2000" value={w.text} oninput={(e) => edit({ text: e.currentTarget.value }, 'text')}></textarea></label>
         {/if}
           {:else if opened === 'look'}
-        {#if gauges.includes(w.type)}
-          {@render chips('look', [['', 'look_bar'], ['ring', 'look_ring'], ['line', 'look_line'], ['number', 'look_number'], ['ringLine', 'look_ringLine'], ['area', 'look_area'], ['heat', 'look_heat']], w.look)}
-        {:else if w.type === 'calendar'}
-          {@render chips('calLook', [['', 'calAuto'], ['number', 'calDate'], ['full', 'calMonth'], ['line', 'calAgenda']], w.look)}
-        {:else if w.type === 'clock'}
-          {@render chips('clockLook', [['', 'clockBig'], ['full', 'clockFull'], ['sky', 'clockSky']], w.look)}
+        <div class="looks"><LookPick {w} {t} onpick={(look) => edit({ look })} /></div>
+        {#if w.type === 'clock'}
           <label class="field"><span>{t('hours')}</span>
             <select value={w.hours} onchange={(e) => edit({ hours: e.currentTarget.value as Placed['hours'] })}><option value="">{t('hoursAuto')}</option><option value="12">{t('h12')}</option><option value="24">{t('h24')}</option></select>
           </label>
@@ -594,7 +586,7 @@
           {@render stepper('rowsOf', widget.h, form === 'phone' ? phoneRows : maxRows, (n) => setSize(spanOf(widget!, shape), n))}
         </div>
         {#if withMore.includes(w.type)}<button aria-expanded={opened === 'more'} onclick={() => toggle('more')}>{t('widgetOptions')}</button>{/if}
-        {#if gauges.includes(w.type) || w.type === 'calendar' || w.type === 'clock'}<button aria-expanded={opened === 'look'} onclick={() => toggle('look')}>{t('look')}</button>{/if}
+        {#if looksOf(w.type).length}<button aria-expanded={opened === 'look'} onclick={() => toggle('look')}>{t(isChart(w.type) ? 'chart' : 'look')}</button>{/if}
         {#if w.type !== 'stack'}<button aria-expanded={opened === 'accent'} onclick={() => toggle('accent')}><i class="ink" style:background={w.accent || 'var(--accent)'}></i>{t('barColor')}</button>
         <button aria-expanded={opened === 'background'} onclick={() => toggle('background')}><i class="ink" style:background={w.background || 'var(--card)'}></i>{t('barBackground')}</button>{/if}
         {#if widget.type !== 'stack'}<button title={t('makeStackHelp')} onclick={makeStack}><StackIcon size={16} />{t('makeStack')}</button>{/if}
@@ -684,6 +676,7 @@
   .swatch.pick input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
   .props { position: sticky; bottom: 8px; z-index: 3; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .props .strip { flex-wrap: wrap; box-shadow: 0 6px 22px rgb(0 0 0 / .28); }
+  .looks { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
   .options h2 { margin: 0 4px 0 0; white-space: nowrap; }
   .options .field { flex-direction: row; align-items: center; gap: 7px; white-space: nowrap; }
   .props .options { gap: 8px; }

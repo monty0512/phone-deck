@@ -45,6 +45,7 @@
   import Vitals from './Vitals.svelte';
   import Player from './Player.svelte';
   import ConfigHome from './ConfigHome.svelte';
+  import { lookOf } from './looks.ts';
   import { setLyrics } from './edits.ts';
 
   interface Props {
@@ -70,7 +71,7 @@
   {:else if w.type === 'glance'}
     <Glance title={w.title} s={live.snap} view={live.calendar} lang={live.settings.lang} {t} {now} {act} {say} />
   {:else if w.type === 'vitals'}
-    <Vitals title={w.title} s={live.snap} {t} />
+    <Vitals title={w.title} s={live.snap} look={lookOf(w.type, w.look)} history={live.history} {t} />
   {:else if w.type === 'player'}
     <Player id={w.id} lyrics={w.source === 'on'} s={live.snap} {now} {t} {act} {enable} />
   {:else if w.type === 'config'}
@@ -128,7 +129,7 @@
   {:else if w.type === 'ask'}
     <Ask title={w.title} ai={live.ai} {t} />
   {:else if w.type === 'usage'}
-    <Usage title={w.title} ai={live.ai} lang={live.settings.lang} {now} {t} />
+    <Usage title={w.title} look={lookOf(w.type, w.look)} ai={live.ai} lang={live.settings.lang} {now} {t} />
   {:else if w.type === 'capture'}
     <Shot title={w.title} lang={live.settings.lang} {t} {say} />
   {:else if w.type === 'media'}
@@ -138,7 +139,7 @@
   {:else if w.type === 'obs' || w.type === 'system'}
     <Controls type={w.type} title={w.title} s={live.snap} {t} {armed} {sure} {act} {say} />
   {:else if w.type === 'claude' || w.type === 'copilot' || w.type === 'codex' || w.type === 'github' || w.type === 'agents'}
-    <Ai type={w.type} title={w.title} wide={wide && shape.form === 'tablet'} ai={live.ai} settings={live.settings} {t} {now} {act} {say} />
+    <Ai type={w.type} title={w.title} look={lookOf(w.type, w.look)} wide={wide && shape.form === 'tablet'} ai={live.ai} settings={live.settings} {t} {now} {act} {say} />
   {:else}
     <Widget {w} {wide} s={live.snap} settings={live.settings} history={live.history} {t} {now} onmedia={(action) => void act('/api/media', { action })} {onkill} />
   {/if}

@@ -15,14 +15,17 @@
   import { openAi } from './aidesk.ts';
   import PermissionCard from './Permission.svelte';
   import type { AiState, Quota, Settings } from '../../shared/types.ts';
+  import type { Look } from '../../shared/layout.ts';
   import { duration } from './format.ts';
+  import Gauge from './Gauge.svelte';
+  import { limitTrend, noteLimits } from './trends.ts';
   import type { Key, T } from './i18n.ts';
 
   interface Props {
-    type: 'claude' | 'copilot' | 'codex' | 'github' | 'agents'; title: string; wide: boolean; ai: AiState | null; settings: Settings; t: T; now: number;
+    type: 'claude' | 'copilot' | 'codex' | 'github' | 'agents'; title: string; look: Look; wide: boolean; ai: AiState | null; settings: Settings; t: T; now: number;
     act: <R = { ok: boolean }>(path: string, body: object) => Promise<R | null>; say: (text: string) => void;
   }
-  let { type, title, wide, ai, settings, t, now, act, say }: Props = $props();
+  let { type, title, look, wide, ai, settings, t, now, act, say }: Props = $props();
 
   const names = { claude: 'Claude', copilot: 'Copilot', codex: 'Codex' };
   const logos = { claude: Claude, copilot: Copilot, codex: Codex };
@@ -33,8 +36,13 @@
   const until = (at: number) => duration(Math.max(60, (at - now) / 1000));
   const ago = (at: number) => duration(Math.max(0, (now - at) / 1000));
   const colors = { working: 'var(--accent)', waiting: 'var(--warn)', done: 'var(--ok)' };
-
+  $effect(() => { const quotas = type === 'claude' || type === 'copilot' || type === 'codex' ? ai?.[type]?.quotas : null; if (quotas?.length) noteLimits(type, quotas, Date.now()); });
 </script>
+
+{#snippet gauge(q: Quota)}
+  {@const trend = look === 'line' || look === 'ringLine' || look === 'area' ? limitTrend(type, q, now) : null}
+  <Gauge p={q.percent} {look} values={trend?.values} xs={trend?.xs} color={color(q)} />
+{/snippet}
 
 {#snippet problem(tool: 'claude' | 'codex' | 'copilot' | 'github', kind: string)}
   <span class="note">{t(`${tool}_${kind}` as Key)}</span>
@@ -49,18 +57,19 @@
   {:else if tool.problem}{@render problem(type, tool.problem)}
   {:else if wide}
     {@const main = tool.quotas.find((q) => q.fullAt) ?? tool.quotas[0]}
-    <div class="stack">
+    {#if look}
+      <div class="several">{#each tool.quotas.slice(0, 3) as q (q.label)}<div><span class="label"><span class="cut">{label(q)}</span></span>{@render gauge(q)}</div>{/each}</div>
+    {:else}<div class="stack">
       {#each tool.quotas.slice(0, 3) as q}
         <span class="label split"><span>{label(q)}</span><b>{q.total ? `${number(q.used!)} / ${number(q.total)}` : `${number(q.percent)} %`}</b></span>
         <div class="bar"><i style:width="{Math.min(100, q.percent)}%" style:background={color(q)}></i></div>
       {/each}
-    </div>
+    </div>{/if}
     {#if main.fullAt}<span class="label warn"><Warning size="1.1em" />{t('runsOut', { name: label(main), t: until(main.fullAt) })}</span>{/if}
     <span class="label split"><span>{main.resetsAt ? t('resetsIn', { t: until(main.resetsAt) }) : t('notStarted')}</span>{#if main.perHour && main.label === 'session'}<span>{number(main.perHour, 1)} %/h</span>{/if}</span>
   {:else}
     {@const q = tool.quotas.reduce((a, b) => (b.percent > a.percent ? b : a))}
-    <span class="value">{number(q.percent)}%</span>
-    <div class="bar"><i style:width="{Math.min(100, q.percent)}%" style:background={color(q)}></i></div>
+    {@render gauge(q)}
     <span class="label" class:warn={q.fullAt}>{label(q)}{q.resetsAt ? ` · ${until(q.resetsAt)}` : ''}</span>
   {/if}
 {:else if type === 'github'}
@@ -107,6 +116,7 @@
 <style>
   .plan { text-transform: capitalize; }
   b { font-weight: 500; color: var(--text); }
+  .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .warn { color: var(--warn); }
   .bad { color: var(--danger); }
   .list { flex: 1; display: flex; flex-direction: column; }

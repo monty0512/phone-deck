@@ -1,18 +1,23 @@
 <script lang="ts">
   import Chart from '@tabler/icons-svelte/icons/chart-bar';
   import type { AiState, AiUsageRow, Lang } from '../../shared/types.ts';
+  import type { Look } from '../../shared/layout.ts';
+  import Cells from './Cells.svelte';
+  import Spark from './Spark.svelte';
   import { openAi, short } from './aidesk.ts';
   import { api } from './api.ts';
   import { duration } from './format.ts';
+  import { untrack } from 'svelte';
   import type { T } from './i18n.ts';
   import { every } from './net.ts';
 
   /** What Claude Code used on this PC, by day and project, from its own files: small as a widget, `big` in its window. */
-  interface Props { ai: AiState | null; lang: Lang; now: number; t: T; title?: string; big?: boolean }
-  let { ai, lang, now, t, title = '', big = false }: Props = $props();
+  interface Props { ai: AiState | null; lang: Lang; now: number; t: T; title?: string; look?: Look; big?: boolean }
+  let { ai, lang, now, t, title = '', look = '', big = false }: Props = $props();
   let rows = $state.raw<AiUsageRow[] | null>(null);
   let failed = $state(false);
-  let days = $state(7);
+  let days = $state(untrack(() => (!big && look === 'map' ? 28 : 7)));
+  $effect(() => { if (!big) days = look === 'map' ? 28 : 7; });
   $effect(() => every(async () => {
     try { const r = await api<{ rows?: AiUsageRow[]; busy?: boolean }>('GET', '/api/ai/history'); if (r.rows) rows = r.rows; failed = false; } catch { failed = true; }
   }, () => (rows ? 5 * 60_000 : failed ? 15_000 : 1000)));
@@ -68,7 +73,10 @@
   <button class="open" aria-label={t('usageTitle')} onclick={() => openAi({ view: 'usage' })}>
     <span class="label"><Chart size="1.1em" />{title || t('claudeUsage')}</span>
     {#if !rows}<span class="note">{t(failed ? 'usageFailed' : 'usageReading')}</span>
-    {:else}<div class="mini"><span class="value">{short(bars[6].tokens, lang)}</span>{@render chart()}</div><span class="label foot">{t('usageTokensToday')}</span>{/if}
+    {:else}<div class="mini"><span class="value" class:huge={look === 'number'}>{short(bars.at(-1)!.tokens, lang)}</span>
+      {#if look === 'map'}<Cells values={bars.map((b) => b.tokens)} max={most} color="var(--accent)" count={28} columns={14} />
+      {:else if look === 'line' || look === 'area'}<Spark series={[{ values: bars.map((b) => b.tokens), color: 'var(--accent)' }]} max={most} fill={look === 'area'} xs={bars.map((_, i) => i / (bars.length - 1))} />
+      {:else if look !== 'number'}{@render chart()}{/if}</div><span class="label foot">{t('usageTokensToday')}</span>{/if}
   </button>
 {/if}
 
@@ -79,7 +87,7 @@
   .warn { color: var(--warn); }
   .bars { flex: 1; min-height: 1rem; display: flex; align-items: stretch; gap: 5px; }
   .bars.many { gap: 2px; }
-  .bar { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; border: 0; padding: 0; background: none; font: inherit; color: var(--muted); }
+  .bar { flex: 1; min-width: 0; height: auto; border-radius: 0; overflow: visible; display: flex; flex-direction: column; justify-content: flex-end; border: 0; padding: 0; background: none; font: inherit; color: var(--muted); }
   .bar i { display: block; min-height: 2px; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--accent) 55%, var(--card)); }
   .bar.now i, .bar.picked i { background: var(--accent); }
   .bar small { font-size: .75rem; text-align: center; margin-top: 5px; height: 1.2em; flex: none; }

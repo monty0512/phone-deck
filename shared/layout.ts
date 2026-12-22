@@ -11,10 +11,8 @@ export const widgetTypes = [
 ] as const;
 export type WidgetType = (typeof widgetTypes)[number];
 export type Form = 'phone' | 'tablet';
-export const looks = ['', 'ring', 'bar', 'line', 'number', 'full', 'ringLine', 'area', 'heat', 'sky', 'here'] as const;
+export const looks = ['', 'ring', 'bar', 'line', 'number', 'full', 'ringLine', 'area', 'heat', 'map', 'sky', 'here'] as const;
 export type Look = (typeof looks)[number];
-/** Widgets that show one percentage, and can draw it in any of these ways. */
-export const gauges: WidgetType[] = ['cpu', 'gpu', 'mem', 'disk'];
 /** What a widget saved before a field existed gets for it. */
 export const placedDefaults = { background: '', look: '' as Look, seconds: false, hours: '' as Placed['hours'] };
 

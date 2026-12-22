@@ -1,5 +1,6 @@
 <script lang="ts">
   import Undo from '@tabler/icons-svelte/icons/arrow-back-up';
+  import Chart from '@tabler/icons-svelte/icons/chart-donut-3';
   import Check from '@tabler/icons-svelte/icons/check';
   import Down from '@tabler/icons-svelte/icons/chevron-down';
   import Minus from '@tabler/icons-svelte/icons/minus';
@@ -11,11 +12,13 @@
   import Trash from '@tabler/icons-svelte/icons/trash';
   import X from '@tabler/icons-svelte/icons/x';
   import { tick, untrack } from 'svelte';
-  import { maxRows, maxStack, place, type Page, type Placed, type WidgetType } from '../../shared/layout.ts';
+  import { maxRows, maxStack, place, type Look, type Page, type Placed, type WidgetType } from '../../shared/layout.ts';
   import Cell from './Cell.svelte';
   import { lyricsOn, savePages } from './edits.ts';
   import type { Key, T } from './i18n.ts';
   import { isUpright, pageName, spanOf, type Shape } from './layout.ts';
+  import LookPick from './LookPick.svelte';
+  import { isChart, looksOf } from './looks.ts';
   import { freshWidget, library, widgetName } from './library.ts';
   import type { Live } from './live.svelte.ts';
   import { fillScreen, rowsFor, screensOf } from './screens.ts';
@@ -33,7 +36,7 @@
   let past = $state.raw<Page[][]>([]);
   let pageId = $state(untrack(() => (saved.some((p) => p.id === start) ? start : saved[0].id)));
   let chosen = $state('');
-  let drawer = $state<'' | 'size' | 'color' | 'stack' | 'source' | 'pages'>('');
+  let drawer = $state<'' | 'size' | 'color' | 'stack' | 'source' | 'look' | 'pages'>('');
   /** What the library is open for: a new widget or one more for the stack. */
   let adding = $state<'' | 'page' | 'stack'>('');
   let busy = $state(false), leaving = $state(false);
@@ -42,6 +45,9 @@
   const page = $derived(pages.find((p) => p.id === pageId) ?? pages[0]);
   const list = $derived(page[form]);
   const widget = $derived(list.find((w) => w.id === chosen));
+  /** In a stack, the one that shows: its chart is the one that changes. */
+  let part = $state('');
+  const shown = $derived(widget?.stack?.find((x) => x.id === part) ?? widget?.stack?.at(-1) ?? widget);
   const dirty = $derived(pages !== saved);
 
   let box = $state<HTMLElement>();
@@ -62,6 +68,7 @@
   const sized = (w: Placed, c: number, r: number): Placed => ({ ...w, h: Math.max(1, Math.min(mostRows, r)), ...(isUpright(shape) ? { narrow: Math.max(1, Math.min(shape.columns, c)) } : { w: Math.max(1, Math.min(shape.columns, c)) }) });
   const colors = ['', '#111318', '#23262e', '#16324a', '#143d33', '#4a1f2d', '#3a2458', '#5a3412', '#f4eee3', '#ffffff'];
   const accents = ['', '#5b8cff', '#38c6d9', '#3ecf8e', '#f5a524', '#ff6b6b', '#ff4fae', '#a98bff'];
+  const setLook = (look: Look) => { const id = shown!.id; edit((w) => (w.id === id ? { ...w, look } : { ...w, stack: (w.stack ?? []).map((x) => (x.id === id ? { ...x, look } : x)) })); };
   function toStack() {
     edit((w) => ({ ...place(w.id, 'stack', w.w, w.narrow), h: w.h, stack: [{ ...w, id: crypto.randomUUID() }], turn: 0 }));
     adding = 'stack';
@@ -181,7 +188,7 @@
         {#each s.spots as { w, col, row, cols: c, rows: h } (w.id)}
           <article class="cell" class:plain={w.plain} class:on={w.id === chosen} class:held={held?.moving && held.id === w.id} data-id={w.id} data-type={w.type}
             style="{cardStyle(w)};grid-column:{col} / span {c};grid-row:{row} / span {h};{held?.moving && held.id === w.id ? `transform:translate(${held.dx}px,${held.dy}px) scale(1.03)` : ''}">
-            <div class="inside" inert><Cell {w} {shape} {live} {t} {now} armed="" showing={w.stack?.at(-1)?.id ?? ''} sure={() => false} act={none} say={() => {}} onkill={() => {}} /></div>
+            <div class="inside" inert><Cell {w} {shape} {live} {t} {now} armed="" showing={(w.id === chosen ? shown?.id : w.stack?.at(-1)?.id) ?? ''} sure={() => false} act={none} say={() => {}} onkill={() => {}} /></div>
             {#if w.id === chosen}<span class="corner" aria-hidden="true"></span>{/if}
           </article>
         {/each}
@@ -203,9 +210,11 @@
     </div>
   {:else if widget?.type === 'stack' && drawer === 'stack'}
     <div class="drawer">
-      {#each widget.stack ?? [] as x (x.id)}<span class="part">{x.title || widgetName(x.type, t)}<button aria-label="{t('remove')}: {x.title || widgetName(x.type, t)}" onclick={() => dropPart(x.id)}><X size="1.1em" /></button></span>{/each}
+      {#each widget.stack ?? [] as x (x.id)}<span class="part" class:seen={shown?.id === x.id}><button class="name" aria-pressed={shown?.id === x.id} onclick={() => (part = x.id)}>{x.title || widgetName(x.type, t)}</button><button aria-label="{t('remove')}: {x.title || widgetName(x.type, t)}" onclick={() => dropPart(x.id)}><X size="1.1em" /></button></span>{/each}
       {#if (widget.stack?.length ?? 0) < maxStack}<button class="soft" onclick={() => (adding = 'stack')}><Plus size="1.1em" />{t('stackAdd')}</button>{/if}
     </div>
+  {:else if shown && widget && drawer === 'look'}
+    <div class="drawer"><LookPick w={shown} {t} onpick={setLook} /></div>
   {:else if widget && drawer === 'source'}
     <div class="drawer">
       {#if widget.type === 'buttons'}
@@ -219,6 +228,7 @@
     {#if widget}
       <button class="act" aria-pressed={drawer === 'size'} onclick={() => (drawer = drawer === 'size' ? '' : 'size')}><Size size="1.2em" />{t('editorSize')}</button>
       <button class="act" aria-pressed={drawer === 'color'} onclick={() => (drawer = drawer === 'color' ? '' : 'color')}><Palette size="1.2em" />{t('color')}</button>
+      {#if shown && looksOf(shown.type).length}<button class="act" aria-pressed={drawer === 'look'} onclick={() => (drawer = drawer === 'look' ? '' : 'look')}><Chart size="1.2em" />{t(isChart(shown.type) ? 'chart' : 'look')}</button>{/if}
       {#if widget.type === 'buttons' || widget.type === 'button'}<button class="act" aria-pressed={drawer === 'source'} onclick={() => (drawer = drawer === 'source' ? '' : 'source')}><Target size="1.2em" />{t('editorShows')}</button>{/if}
       <button class="act" aria-pressed={drawer === 'stack'} onclick={() => { if (widget.type === 'stack') drawer = drawer === 'stack' ? '' : 'stack'; else toStack(); }}><StackIcon size="1.2em" />{t(widget.type === 'stack' ? 'w_stack' : 'makeStack')}</button>
       <button class="act out" onclick={remove}><Trash size="1.2em" />{t('remove')}</button>
@@ -276,7 +286,9 @@
   .dot { flex: none; width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 2px solid var(--line); }
   .dot.auto { border-style: dashed; }
   .dot[aria-pressed='true'] { outline: 3px solid var(--accent); outline-offset: 1px; }
-  .part { flex: none; display: flex; align-items: center; padding-left: 14px; border: 1px solid var(--line); border-radius: 999px; }
+  .part { flex: none; display: flex; align-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: 999px; }
+  .part .name.name { width: auto; padding: 0 4px 0 14px; color: var(--text); background: none; }
+  .part.seen { border-color: var(--accent); }
   .part button { width: 42px; height: 40px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); }
   .kinds { flex: none; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
   .library { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 10px; }

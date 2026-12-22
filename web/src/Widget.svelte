@@ -21,6 +21,8 @@
   import type { Placed } from '../../shared/layout.ts';
   import type { History } from './layout.ts';
   import Pomodoro from './Pomodoro.svelte';
+  import Gauge from './Gauge.svelte';
+  import { lookOf } from './looks.ts';
   import Spark from './Spark.svelte';
   import Sky from './Sky.svelte';
 
@@ -43,7 +45,7 @@
   const time = $derived(new Date(now).toLocaleTimeString(lang, {
     hour: '2-digit', minute: '2-digit', second: w.seconds ? '2-digit' : undefined, hour12: w.hours === '' ? undefined : w.hours === '12',
   }));
-  const ringLength = 2 * Math.PI * 42;
+  const look = $derived(lookOf(type, w.look));
   const day = (iso: string) => new Date(iso + 'T12:00').toLocaleDateString(lang, { weekday: 'short' });
 </script>
 
@@ -52,35 +54,15 @@
 {/snippet}
 
 {#snippet reading(p: number | null, values: number[] | null)}
-  {#if p === null}<span class="note">{t('unavailable')}</span>
-  {:else if w.look === 'ring'}
-    <div class="ring">
-      <svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" class="track" /><circle cx="50" cy="50" r="42" class="done" style:stroke={level(p)} stroke-dasharray="{(Math.min(100, p) / 100) * ringLength} {ringLength}" /></svg>
-      <span class="value">{percent(p)}</span>
-    </div>
-  {:else if w.look === 'ringLine'}
-    <div class="ringline">
-      <div class="ring small">
-        <svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" class="track" /><circle cx="50" cy="50" r="42" class="done" style:stroke={level(p)} stroke-dasharray="{(Math.min(100, p) / 100) * ringLength} {ringLength}" /></svg>
-        <span class="value">{percent(p)}</span>
-      </div>
-      {#if values}<Spark series={[{ values, color: level(p) }]} max={100} />{/if}
-    </div>
-  {:else if w.look === 'area'}
-    <span class="value">{percent(p)}</span>
-    {#if values}<div class="area"><Spark series={[{ values, color: level(p) }]} max={100} fill /></div>{/if}
-  {:else if w.look === 'heat'}
-    <span class="value">{percent(p)}</span>
-    <div class="heat"><i style:width="{100 - Math.min(100, p)}%"></i></div>
-  {:else if w.look === 'number'}
-    <span class="value huge">{percent(p)}</span>
-  {:else if w.look === 'line' && values}
-    <span class="value">{percent(p)}</span>
-    <Spark series={[{ values, color: level(p) }]} max={100} />
-  {:else}
-    <span class="value">{percent(p)}</span>
-    {@render bar(p)}
-  {/if}
+  {#if p === null}<span class="note">{t('unavailable')}</span>{:else}<Gauge {p} {look} {values} />{/if}
+{/snippet}
+
+{#snippet rates()}
+  <div class="stack"><span aria-label={t('download')}>↓ {rate(s.net?.down ?? 0, lang)}</span><span aria-label={t('upload')}>↑ {rate(s.net?.up ?? 0, lang)}</span></div>
+{/snippet}
+{#snippet traffic()}
+  <span class="label split"><span class="key" style:color="var(--accent)">↓ {rate(s.net?.down ?? 0, lang)}</span><span class="key" style:color="var(--warn)">↑ {rate(s.net?.up ?? 0, lang)}</span></span>
+  <Spark series={[{ values: history.down, color: 'var(--accent)' }, { values: history.up, color: 'var(--warn)' }]} fill={look === 'area'} />
 {/snippet}
 
 {#snippet diskRow(d: Snapshot['disks'][number])}
@@ -127,7 +109,7 @@
   {@render reading(share(s.mem), history.mem)}
 {:else if type === 'net'}
   <span class="label"><Network size="1.1em" />{title || t('network')}</span>
-  {#if s.net}<div class="stack"><span aria-label={t('download')}>↓ {rate(s.net.down, lang)}</span><span aria-label={t('upload')}>↑ {rate(s.net.up, lang)}</span></div>
+  {#if s.net}{#if look}{@render traffic()}{:else}{@render rates()}{/if}
   {:else}<span class="note">{t('loading')}</span>{/if}
 {:else if type === 'ping'}
   <span class="label"><Ping size="1.1em" />{title || t('ping')}</span>
@@ -140,8 +122,9 @@
   {#if w.text}<p class="text">{w.text}</p>{:else}<Setup text={t('noteEmpty')} section="layout" {t} />{/if}
 {:else if type === 'disks'}
   <span class="label"><Server size="1.1em" />{title || t('disks')}</span>
-  {#if s.disks.length === 1}<span class="value">{percent(share(s.disks[0]))}</span>{/if}
-  <div class="stack">{#each s.disks.slice(0, 3) as d}{@render diskRow(d)}{:else}<span class="note">{t('loading')}</span>{/each}</div>
+  {#if look && s.disks.length}<div class="several">{#each s.disks.slice(0, 3) as d (d.name)}<div><span class="label">{d.name}</span><Gauge p={share(d)} {look} /></div>{/each}</div>
+  {:else}{#if s.disks.length === 1}<span class="value">{percent(share(s.disks[0]))}</span>{/if}
+  <div class="stack">{#each s.disks.slice(0, 3) as d}{@render diskRow(d)}{:else}<span class="note">{t('loading')}</span>{/each}</div>{/if}
 {:else if type === 'machine'}
   <span class="label"><Desktop size="1.1em" />{title || t('machine')}</span>
   <span class="name">{s.host}</span>
@@ -151,20 +134,22 @@
   <Pomodoro {title} {t} {now} />
 {:else if type === 'cpuChart'}
   <span class="label split"><span class="label"><Cpu size="1.1em" />{title || s.cpu.name}</span><span>{s.cpu.temp === null ? '' : or(s.cpu.temp, '°C')}</span></span>
-  <span class="value">{percent(s.cpu.pct)}</span>
-  <Spark series={[{ values: history.cpu, color: 'var(--accent)' }]} max={100} />
-  <div class="cores extra">{#each s.cpu.cores as c}<i style:height="{Math.max(4, c)}%"></i>{/each}</div>
-  <span class="label extra">{s.cpu.cores.length} {t('threads')}</span>
+  {#if look}{@render reading(s.cpu.pct, history.cpu)}
+  {:else}<span class="value">{percent(s.cpu.pct)}</span>
+  <Spark series={[{ values: history.cpu, color: 'var(--accent)' }]} max={100} />{/if}
+  {#if look !== 'area'}<div class="cores extra">{#each s.cpu.cores as c}<i style:height="{Math.max(4, c)}%"></i>{/each}</div>
+  <span class="label extra">{s.cpu.cores.length} {t('threads')}</span>{/if}
 {:else if type === 'gpuChart'}
   <span class="label split"><span class="label"><Desktop size="1.1em" />{title || s.gpu?.name || t('gpu')}</span>{#if s.gpu?.fan != null}<span>{t('fan')} {or(s.gpu.fan, '%')}</span>{/if}</span>
   {#if s.gpu}
-    <div class="trio">
+    {#if look}{@render reading(s.gpu.pct, history.gpu)}
+    {:else}<div class="trio">
       <div><span class="label">{t('usage')}</span><span class="value">{or(s.gpu.pct, '%')}</span></div>
       <div><span class="label">{t('temp')}</span><span class="value">{or(s.gpu.temp, '°')}</span></div>
       <div><span class="label">{t('power')}</span><span class="value">{or(s.gpu.power, ' W')}</span></div>
     </div>
-    <Spark series={[{ values: history.gpu, color: 'var(--ok)' }]} max={100} />
-    {#if s.gpu.vramUsed !== null && s.gpu.vramTotal}
+    <Spark series={[{ values: history.gpu, color: 'var(--ok)' }]} max={100} />{/if}
+    {#if look !== 'area' && s.gpu.vramUsed !== null && s.gpu.vramTotal}
       {@const p = (s.gpu.vramUsed / s.gpu.vramTotal) * 100}
       <div class="stack extra"><span class="label split"><span>{t('vram')}</span><span>{bytes(s.gpu.vramUsed, lang)} {t('of')} {bytes(s.gpu.vramTotal, lang)}</span></span>
       {@render bar(p, p >= 80 ? level(p) : 'var(--ok)')}</div>
@@ -172,13 +157,13 @@
   {:else}<span class="note">{t('unavailable')}</span>{/if}
 {:else if type === 'memDetail'}
   <span class="label split"><span class="label"><Memory size="1.1em" />{title || t('memory')}</span><span>{bytes(s.mem.total, lang)}</span></span>
-  <span class="value">{bytes(s.mem.used, lang)}</span>
-  {@render bar(share(s.mem))}
+  {#if look}{@render reading(share(s.mem), history.mem)}
+  {:else}<span class="value">{bytes(s.mem.used, lang)}</span>
+  {@render bar(share(s.mem))}{/if}
   <span class="label split"><span>{t('inUse')} {percent(share(s.mem))}</span><span>{t('free')} {bytes(s.mem.total - s.mem.used, lang)}</span></span>
 {:else if type === 'netChart'}
   <span class="label split"><span class="label"><Network size="1.1em" />{title || t('network')}</span>{#if settings.ping}<span>{t('ping')} {or(s.ping, ' ms')}</span>{/if}</span>
-  <span class="label split"><span class="key" style:color="var(--accent)">↓ {rate(s.net?.down ?? 0, lang)}</span><span class="key" style:color="var(--warn)">↑ {rate(s.net?.up ?? 0, lang)}</span></span>
-  <Spark series={[{ values: history.down, color: 'var(--accent)' }, { values: history.up, color: 'var(--warn)' }]} />
+  {#if look === 'number'}{@render rates()}{:else}{@render traffic()}{/if}
 {:else if type === 'procs'}
   <span class="label"><List size="1.1em" />{title || t('procs')}</span>
   <div class="procs">
