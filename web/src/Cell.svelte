@@ -3,6 +3,7 @@
   import type { Proc } from '../../shared/types.ts';
   import Ai from './Ai.svelte';
   import Calendar from './Calendar.svelte';
+  import Buttons from './Buttons.svelte';
   import Controls from './Controls.svelte';
   import type { T } from './i18n.ts';
   import { spanOf, type Shape } from './layout.ts';
@@ -36,19 +37,28 @@
   import Shot from './Shot.svelte';
   import Ask from './Ask.svelte';
   import Usage from './Usage.svelte';
+  import Computers from './Computers.svelte';
+  import Lyrics from './Lyrics.svelte';
+  import Stack from './Stack.svelte';
 
   interface Props {
     w: Placed; shape: Shape; live: Live; t: T; now: number; armed: string;
     sure: (key: string) => boolean; act: <R = { ok: boolean }>(path: string, body: object) => Promise<R | null>;
-    say: (text: string) => void; onkill: (p: Proc) => void;
+    say: (text: string) => void; onkill: (p: Proc) => void; /** For a stack in the editor: the one to show. */ showing?: string;
   }
-  let { w, shape, live, t, now, armed, sure, act, say, onkill }: Props = $props();
+  let { w, shape, live, t, now, armed, showing, sure, act, say, onkill }: Props = $props();
   const span = $derived(spanOf(w, shape));
   const wide = $derived(span > 1);
 </script>
 
 {#if live.snap && live.settings}
-  {#if w.type === 'mixer'}
+  {#if w.type === 'stack'}
+    <Stack {w} {shape} {live} {t} {now} {armed} {showing} {sure} {act} {say} {onkill} />
+  {:else if w.type === 'computers'}
+    <Computers title={w.title} s={live.snap} {t} {act} {say} />
+  {:else if w.type === 'lyrics'}
+    <Lyrics title={w.title} on={w.source === 'on'} s={live.snap} {now} {t} />
+  {:else if w.type === 'mixer'}
     <Mixer title={w.title} audio={live.snap.audio} problem={live.snap.helperProblem ?? null} {t} {now} {act} />
   {:else if w.type === 'profiles'}
     <Profiles title={w.title} profiles={live.profiles} audio={live.snap.audio} settings={live.settings} pages={live.pages} {t} {act} {say} />
@@ -106,8 +116,10 @@
     <Shot title={w.title} lang={live.settings.lang} {t} {say} />
   {:else if w.type === 'media'}
     <Media {w} s={live.snap} {t} {now} {wide} {act} />
-  {:else if w.type === 'button' || w.type === 'buttons' || w.type === 'obs' || w.type === 'system'}
-    <Controls type={w.type} title={w.title} source={w.source} s={live.snap} groups={live.groups} {t} {armed} {sure} {act} {say} />
+  {:else if w.type === 'button' || w.type === 'buttons'}
+    <Buttons id={w.id} single={w.type === 'button'} title={w.title} source={w.source} s={live.snap} groups={live.groups} {t} {armed} {sure} {act} {say} />
+  {:else if w.type === 'obs' || w.type === 'system'}
+    <Controls type={w.type} title={w.title} s={live.snap} {t} {armed} {sure} {act} {say} />
   {:else if w.type === 'claude' || w.type === 'copilot' || w.type === 'codex' || w.type === 'github' || w.type === 'agents'}
     <Ai type={w.type} title={w.title} wide={wide && shape.form === 'tablet'} ai={live.ai} settings={live.settings} {t} {now} {act} {say} />
   {:else}

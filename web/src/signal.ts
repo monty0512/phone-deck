@@ -6,6 +6,15 @@ export function buzz(): void {
   else navigator.vibrate?.([120, 80, 120]);
 }
 
+/** Whether pressing a button is felt; the panel sets it from the settings. */
+export const feel = { on: false };
+/** A touch of vibration under the finger. */
+export function tap(): void {
+  if (!feel.on) return;
+  if (native?.tick) native.tick();
+  else navigator.vibrate?.(12);
+}
+
 let audio: AudioContext | undefined;
 /** Two short notes, made here so there is no file to load. */
 export function chime(good = false): void {

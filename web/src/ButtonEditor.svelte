@@ -4,20 +4,25 @@
   import Plus from '@tabler/icons-svelte/icons/plus';
   import Trash from '@tabler/icons-svelte/icons/trash';
   import Check from '@tabler/icons-svelte/icons/check';
+  import BoltIcon from '@tabler/icons-svelte/icons/bolt';
+  import Cross from '@tabler/icons-svelte/icons/x';
+  import Wand from '@tabler/icons-svelte/icons/wand';
   import { onMount, untrack } from 'svelte';
   import { groupsOf, systems, withGroups, type System } from '../../shared/systems.ts';
-  import type { Audio, Button, Control, Group, ObsState, RunResult, Step } from '../../shared/types.ts';
+  import { readKeys, readyFor, readyGroup, type ReadyId } from '../../shared/readygroups.ts';
+  import { maxGroupApps, type Audio, type Button, type Control, type Group, type GroupApp, type Lang, type ObsState, type RunResult, type Step } from '../../shared/types.ts';
   import { api, ApiError } from './api.ts';
   import type { Key, T } from './i18n.ts';
   import { iconOf, icons } from './icons.ts';
+  import OpenApps from './OpenApps.svelte';
   import Tile from './Tile.svelte';
   import { systemIcon, systemName } from './systems.ts';
   import { gradient, tileChoices } from './tiles.ts';
   import { moveTo, sortable } from './sortable.ts';
 
   /** `system`: what the connected PC runs. `all`: the lists of every system, on a phone; an installed Phone Deck has only its own. */
-  interface Props { control: Control; system: System; all?: boolean; t: T; save: (next: Control) => Promise<void>; pages?: { id: string; name: string }[]; themes?: { id: string; name: string }[] }
-  let { control, system, all = false, t, save, pages = [], themes = [] }: Props = $props();
+  interface Props { control: Control; system: System; all?: boolean; lang: Lang; t: T; save: (next: Control) => Promise<void>; pages?: { id: string; name: string }[]; themes?: { id: string; name: string }[] }
+  let { control, system, all = false, lang, t, save, pages = [], themes = [] }: Props = $props();
 
   const fresh: { [K in Step['type']]: () => Step } = {
     app: () => ({ type: 'app', target: '', name: '' }),
@@ -87,6 +92,19 @@
     const g = { id: id(), name: t('newGroup'), buttons: [] };
     await store([...groups, g], () => { groupId = g.id; draft = null; });
   }
+  // ---- Groups that come made ----
+  let ready = $state<ReadyId | ''>('');
+  const readyList = $derived(readyFor(tab));
+  const offered = $derived(ready ? readyGroup(ready, tab, lang, id) : null);
+  async function addReady() {
+    const g = offered!;
+    await store([...groups, g], () => { groupId = g.id; draft = null; ready = ''; message = { bad: false, text: t('readyAdded', { name: g.name }) }; });
+  }
+  // ---- The programs that bring a group to the panel ----
+  let picking = $state(false);
+  const setApps = (apps: GroupApp[]) => store(groups.map((g) => { if (g.id !== group.id) return g; const { apps: _, ...rest } = g; return apps.length ? { ...rest, apps } : rest; }));
+  function tie(a: { exe: string; app: string }) { picking = false; void setApps([...(group.apps ?? []), { app: a.exe, name: a.app }]); }
+
   async function removeGroup() {
     if (group.buttons.length && !confirm(t('removeGroupAsk', { name: group.name }))) return;
     draft = null;
@@ -206,20 +224,40 @@
 <div class="card">
   {#if all}
     <div class="systems" role="group" aria-label={t('systemButtons')}>
-      {#each systems as x}{@const Icon = systemIcon[x]}<button aria-pressed={tab === x} onclick={() => { tab = x; draft = null; message = null; }}><Icon size={18} />{systemName[x]}</button>{/each}
+      {#each systems as x}{@const Icon = systemIcon[x]}<button aria-pressed={tab === x} onclick={() => { tab = x; draft = null; message = null; ready = ''; picking = false; }}><Icon size={18} />{systemName[x]}</button>{/each}
       <small>{t(here ? 'systemHere' : 'systemOther', { name: systemName[tab] })}</small>
     </div>
   {/if}
   {#if !known}<p class="muted">{t('systemFirst', { name: systemName[tab] })}</p>{:else}
   <div class="tabs" use:sortable={{ move: (a, b) => (groupOrder = moveTo(groupsShown, (g) => g.id, a, b)), done: sortedGroups }}>
-    {#each groupsShown as g (g.id)}<button data-sort={g.id} title={t('dragToSort')} aria-pressed={g.id === group?.id} onclick={() => { groupId = g.id; draft = null; message = null; }}>{g.name}</button>{/each}
+    {#each groupsShown as g (g.id)}<button data-sort={g.id} title={t('dragToSort')} aria-pressed={g.id === group?.id} onclick={() => { groupId = g.id; draft = null; message = null; ready = ''; picking = false; }}>{#if g.apps?.length}<BoltIcon size={14} />{/if}{g.name}</button>{/each}
     <button class="quiet" onclick={addGroup}><Plus size={16} />{t('group')}</button>
+    <button class="quiet" aria-expanded={!!ready} disabled={groups.length >= 20} onclick={() => { ready = ready ? '' : readyList[0].id; draft = null; message = null; }}><Wand size={16} />{t('readyGroups')}</button>
   </div>
-  {#if group}
+  {#if offered}
+    <div class="ready">
+      <div class="line">{#each readyList as r (r.id)}{@const Icon = iconOf(r.icon)}<button aria-pressed={ready === r.id} onclick={() => (ready = r.id)}><Icon size={16} />{r[lang]}</button>{/each}</div>
+      <div class="offer">
+        {#each offered.buttons as b (b.id)}
+          {@const Icon = iconOf(b.icon)}
+          {@const step = b.steps[0]}
+          <span><Icon size={18} /><b>{b.name}</b><small>{step.type === 'keys' ? readKeys(step.keys, tab) : t('audio_toggle')}</small></span>
+        {/each}
+      </div>
+      {#if offered.apps}<small>{t('readyApps', { list: [...new Set(offered.apps.map((a) => a.name))].join(', ') })}</small>{/if}
+      <div class="line"><button class="primary" onclick={addReady}>{t('readyAdd')}</button><button onclick={() => (ready = '')}>{t('cancel')}</button></div>
+    </div>
+  {:else if group}
     <div class="line">
       <input aria-label={t('groupName')} maxlength="40" value={group.name} onchange={(e) => renameGroup(e.currentTarget)} />
       <button class="danger" onclick={removeGroup}>{t('removeGroup')}</button>
     </div>
+    <div class="line ties">
+      <span title={t('groupAppsHelp')}><BoltIcon size={16} />{t('groupApps')}</span>
+      {#each group.apps ?? [] as a (a.app)}<span class="tie">{a.name || a.app}<button aria-label="{t('remove')}: {a.name || a.app}" onclick={() => setApps(group.apps!.filter((x) => x.app !== a.app))}><Cross size={14} /></button></span>{/each}
+      {#if here && (group.apps?.length ?? 0) < maxGroupApps && !picking}<button class="quiet" onclick={() => (picking = true)}><Plus size={16} />{t('autoAdd')}</button>{/if}
+    </div>
+    {#if picking}<OpenApps taken={(group.apps ?? []).map((a) => a.app)} {t} pick={tie} onclose={() => (picking = false)} />{/if}
     <div class="grid" use:sortable={{ move: (a, b) => (buttonOrder = moveTo(buttonsShown, (x) => x.id, a, b)), done: sortedButtons }}>
       {#each buttonsShown as b (b.id)}
         {@const Icon = iconOf(b.icon)}
@@ -392,6 +430,18 @@
   .end { border-top: 1px solid var(--line); padding-top: 14px; }
   .gap { flex: 1; }
   .quiet { display: inline-flex; align-items: center; gap: 6px; border-style: dashed; color: var(--muted); }
+  .tabs button { display: inline-flex; align-items: center; gap: 5px; }
+  .ready { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: calc(var(--radius) * .8); }
+  .ready .line button { display: inline-flex; align-items: center; gap: 6px; }
+  .ready [aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+  .offer { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 6px 14px; }
+  .offer span { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .offer b { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .offer small { white-space: nowrap; }
+  .ties { font-size: .9rem; color: var(--muted); }
+  .ties > span { display: inline-flex; align-items: center; gap: 6px; }
+  .tie { padding: 4px 4px 4px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--text); }
+  .tie button { display: flex; padding: 4px; border: 0; background: none; color: var(--muted); }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.6rem, 1fr)); gap: 8px; }
   .tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 5rem; padding: 8px 4px; font-size: .85rem; }
   .tile, .tabs button[data-sort] { cursor: grab; }

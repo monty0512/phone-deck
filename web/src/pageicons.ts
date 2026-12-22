@@ -32,6 +32,9 @@ import Ball from '@tabler/icons-svelte/icons/ball-football';
 import Language from '@tabler/icons-svelte/icons/language';
 import Photo from '@tabler/icons-svelte/icons/photo';
 import Camera from '@tabler/icons-svelte/icons/camera';
+import Stack from '@tabler/icons-svelte/icons/stack-2';
+import Lyrics from '@tabler/icons-svelte/icons/microphone-2';
+import Computers from '@tabler/icons-svelte/icons/devices';
 import type { Form, Page, WidgetType } from '../../shared/layout.ts';
 
 type Icon = typeof Home;
@@ -43,11 +46,12 @@ const ofWidget: Record<WidgetType, Icon> = {
   claude: Robot, copilot: Robot, codex: Robot, github: Github, agents: Terminal, ask: Bubble, usage: Chart,
   game: Gamepad, games: Gamepad, meeting: Video, discord: Mic, micMeter: Mic, visualizer: Music, chat: Gamepad,
   speed: Gauge, status: Heartbeat, news: News, parcels: Package, sports: Ball, home: Home, translator: Language, frame: Photo, capture: Camera,
+  computers: Computers, lyrics: Lyrics, stack: Stack,
 };
 
 /** A page's icon: its own for the pages that come with the app, otherwise that of its largest widget. */
 export function pageIcon(p: Page, form: Form): Icon {
   if (ofPage[p.id]) return ofPage[p.id];
   const main = p[form].reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a), p[form][0]);
-  return main ? ofWidget[main.type] : Grid;
+  return main ? ofWidget[main.stack?.[0]?.type ?? main.type] : Grid;
 }

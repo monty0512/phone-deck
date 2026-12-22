@@ -270,6 +270,19 @@ sub uptime {
     (slurp('/proc/uptime') || '0') =~ /^(\d+)/ ? $1 + 0 : 0;
 }
 
+# How full the battery is and whether it is plugged in; nothing on a computer without one.
+sub battery {
+    if ($mac) {
+        my $t = run(3, 'pmset', '-g', 'batt') || '';
+        return $t =~ /InternalBattery.*?(\d+)%/s ? { pct => $1 + 0, charging => yes($t =~ /'AC Power'/) } : undef;
+    }
+    for my $d (glob '/sys/class/power_supply/BAT*') {
+        my $pct = line_of("$d/capacity");
+        return { pct => $pct + 0, charging => yes((line_of("$d/status") || '') =~ /^(Charging|Full|Not charging)$/) } if defined $pct && $pct =~ /^\d+$/;
+    }
+    undef;
+}
+
 my $lastNet;
 sub net {
     my ($down, $up, $found) = (0, 0, 0);
@@ -1417,7 +1430,7 @@ my %orders = (
         { ok => yes(open_target($_[0]{target})) };
     },
     call => sub { { ok => yes(0), result => 'no-call' } },
-    settings => sub { { ok => yes($settingsUrl && open_target($settingsUrl)) } },
+    settings => sub { my $at = ($_[0]{section} || '') =~ /^([a-zA-Z]{1,20})$/ ? "#$1" : ''; { ok => yes($settingsUrl && open_target($settingsUrl . $at)) } },
     options => sub { { apps => apps(), audio => audio() } },
     apps => sub { { list => apps() } },
     'open-app' => sub { my $t = $_[0]{target}; { ok => yes((grep { $_->{target} eq $t } @{ apps() }) && open_target($t)) } },
@@ -1576,6 +1589,7 @@ sub bridge {
     $settingsUrl = "http://127.0.0.1:$port/open/$token";
 }
 
+my $lastBattery;
 my ($lastGpu, $lastDisks, $lastAudio, $lastMedia, $lastMediaAt) = (undef, []);
 my %needs = (net => 0, downloads => 0);
 sub snapshot {
@@ -1585,6 +1599,7 @@ sub snapshot {
     procs() if $mac || $round % 3 == 1;
     $lastGpu = gpu() if $round % 2 == 1;
     $lastDisks = disks() if $round % 30 == 1;
+    $lastBattery = battery() if $round % 30 == 1;
     # On a Mac each of these starts a program that takes a moment.
     $lastAudio = audio() if !$mac || $round % 2 == 1;
     if (!$mac || $round % 2 == 0) { $lastMedia = media(); $lastMediaAt = now_ms() }
@@ -1594,7 +1609,7 @@ sub snapshot {
     my $t = now_ms();
     my $m = $lastMedia ? { %$lastMedia } : undef;
     $m->{at} = least($m->{length}, $m->{at} + $t - $lastMediaAt) if $m && $m->{playing} && $m->{length};
-    { t => $t, host => $hostName, os => $osName, uptime => uptime(), cpu => { name => $cpuName, pct => $pct, cores => [map { int($_ + .5) } @c], temp => cpu_temp() }, mem => mem(),
+    { t => $t, host => $hostName, os => $osName, uptime => uptime(), cpu => { name => $cpuName, pct => $pct, cores => [map { int($_ + .5) } @c], temp => cpu_temp() }, mem => mem(), battery => $lastBattery,
       gpu => $lastGpu, disks => $lastDisks, net => net(), ping => undef, procs => [@allProcs > 6 ? @allProcs[0 .. 5] : @allProcs], media => $m, weather => undef, audio => $lastAudio, obs => undef,
       game => $lastGame, discord => undef, call => undef, levels => levels($needs{levels}), fps => undef, watch => watch($needs{net}, $needs{downloads}), helperProblem => undef };
 }

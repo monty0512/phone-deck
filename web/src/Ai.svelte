@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Setup from './Setup.svelte';
   import Warning from '@tabler/icons-svelte/icons/alert-triangle';
   import Copilot from '@tabler/icons-svelte/icons/brand-github-copilot';
   import Github from '@tabler/icons-svelte/icons/brand-github';
@@ -43,7 +44,7 @@
   {@const Logo = logos[type]}
   {@const tool = ai?.[type]}
   <span class="label split"><span class="label"><Logo size="1.1em" />{title || names[type]}</span>{#if tool?.plan}<span class="plan">{tool.plan}</span>{/if}</span>
-  {#if !ai?.on[type]}<span class="note">{t('turnOnAi')}</span>
+  {#if !ai?.on[type]}<Setup text={t('turnOnAi')} section="ai" {t} />
   {:else if !tool}<span class="note">{t('loading')}</span>
   {:else if tool.problem}{@render problem(type, tool.problem)}
   {:else if wide}
@@ -65,7 +66,7 @@
 {:else if type === 'github'}
   {@const g = ai?.github}
   <span class="label split"><span class="label"><Github size="1.1em" />{title || 'GitHub'}</span>{#if wide && g?.login}<span>{g.login}</span>{/if}</span>
-  {#if !ai?.on.github}<span class="note">{t('turnOnAi')}</span>
+  {#if !ai?.on.github}<Setup text={t('turnOnAi')} section="ai" {t} />
   {:else if !g}<span class="note">{t('loading')}</span>
   {:else if g.problem}{@render problem('github', g.problem)}
   {:else if wide}
@@ -99,7 +100,7 @@
       {#if s.tool === 'claude' && ai?.chat !== undefined}
         <button class="session" onclick={() => openAi({ view: 'session', id: s.id })}><Logo size="1.1em" /><span>{s.project}<small>{t(s.own ? 'fromPanel' : 'fromPc')}</small></span><em style:color={colors[s.state]}>{t(`state_${s.state}`)} · {ago(s.since)}</em><Right size="1.1em" /></button>
       {:else}<div><Logo size="1.1em" /><span>{s.project}<small>{s.tool === 'claude' ? 'Claude Code' : 'Codex'}</small></span><em style:color={colors[s.state]}>{t(`state_${s.state}`)} · {ago(s.since)}</em></div>{/if}
-    {:else}<span class="note">{t('noSessions')}</span>{/each}
+    {:else}{#if ai?.hooks}<span class="note">{t('noSessions')}</span>{:else}<Setup text={t('noSessions')} section="ai" {t} />{/if}{/each}
   </div>
 {/if}
 

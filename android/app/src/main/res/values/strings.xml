@@ -27,6 +27,7 @@
     <string name="retry">Try again</string>
     <string name="change_pc">Change PC</string>
     <string name="pair_again">Pair again</string>
+    <string name="guide_again">See how it works</string>
     <string name="menu_title">App options</string>
     <string name="keep_on">Screen always on</string>
     <string name="keep_on_help">While the app is open</string>

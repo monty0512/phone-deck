@@ -32,6 +32,10 @@ export interface Settings {
   /** Warnings about the PC (shared/alerts.ts) and pages that open by themselves (shared/autopages.ts). */
   alerts: Alerts;
   autoPages: AutoPages;
+  /** A short vibration under the finger when a button is pressed. */
+  vibrate: boolean;
+  /** Asks GitHub once a day whether there is a newer Phone Deck. */
+  updates: boolean;
 }
 
 /** One thing a button does. Only the PC's own settings page can write these. */
@@ -62,7 +66,13 @@ export type SystemAction = 'lock' | 'suspend' | 'shutdown';
 
 /** color: the tile's colour on the panel, by name (web/src/tiles.ts); without it an app icon picks its own. */
 export interface Button { id: string; name: string; icon: string; color?: string; confirm: boolean; steps: Step[] }
-export interface Group { id: string; name: string; buttons: Button[] }
+export interface Group {
+  id: string; name: string; buttons: Button[];
+  /** The programs this group is for: with one of them in front, the panel shows it by itself. `app` as `Watched.front` gives it. */
+  apps?: GroupApp[];
+}
+export interface GroupApp { app: string; name: string }
+export const maxGroupApps = 10;
 export interface Control {
   /** The buttons of Windows PCs. */
   groups: Group[];
@@ -75,7 +85,7 @@ export interface Control {
 /** What a phone learns about the buttons: how they look, never what they run. */
 /** `image` is set when the button shows its app's own icon: the name of that picture. */
 export type PanelButton = Omit<Button, 'steps'> & { image: string };
-export interface PanelGroup { id: string; name: string; buttons: PanelButton[] }
+export interface PanelGroup { id: string; name: string; buttons: PanelButton[]; apps?: string[] }
 
 export interface Volume { volume: number; muted: boolean }
 /** Volumes go from 0 to 100. An app's id is its program name. */
@@ -220,6 +230,8 @@ export interface Snapshot {
   uptime: number;
   cpu: { name: string; pct: number; cores: number[]; temp: number | null };
   mem: { used: number; total: number };
+  /** null or missing: it has none, or cannot tell. */
+  battery?: { pct: number; charging: boolean } | null;
   gpu: Gpu | null;
   disks: Disk[];
   net: { down: number; up: number } | null;

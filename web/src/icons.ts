@@ -51,6 +51,31 @@ import User from '@tabler/icons-svelte/icons/user';
 import Video from '@tabler/icons-svelte/icons/video';
 import Volume from '@tabler/icons-svelte/icons/volume';
 import World from '@tabler/icons-svelte/icons/world';
+import ArrowLeft from '@tabler/icons-svelte/icons/arrow-left';
+import ArrowRight from '@tabler/icons-svelte/icons/arrow-right';
+import Refresh from '@tabler/icons-svelte/icons/refresh';
+import Plus from '@tabler/icons-svelte/icons/plus';
+import Cross from '@tabler/icons-svelte/icons/x';
+import UndoArrow from '@tabler/icons-svelte/icons/arrow-back-up';
+import RedoArrow from '@tabler/icons-svelte/icons/arrow-forward-up';
+import ChevronRight from '@tabler/icons-svelte/icons/chevron-right';
+import ChevronLeft from '@tabler/icons-svelte/icons/chevron-left';
+import Search from '@tabler/icons-svelte/icons/search';
+import ZoomIn from '@tabler/icons-svelte/icons/zoom-in';
+import ZoomOut from '@tabler/icons-svelte/icons/zoom-out';
+import File from '@tabler/icons-svelte/icons/file';
+import Floppy from '@tabler/icons-svelte/icons/device-floppy';
+import Sidebar from '@tabler/icons-svelte/icons/layout-sidebar';
+import CursorText from '@tabler/icons-svelte/icons/cursor-text';
+import PlayerPlay from '@tabler/icons-svelte/icons/player-play';
+import Brush from '@tabler/icons-svelte/icons/brush';
+import Eraser from '@tabler/icons-svelte/icons/eraser';
+import Move from '@tabler/icons-svelte/icons/arrows-move';
+import Crop from '@tabler/icons-svelte/icons/crop';
+import Hand from '@tabler/icons-svelte/icons/hand-stop';
+import Cut from '@tabler/icons-svelte/icons/cut';
+import Checks from '@tabler/icons-svelte/icons/checks';
+import PageBreak from '@tabler/icons-svelte/icons/page-break';
 
 export const icons: Record<string, typeof Bolt> = {
   bolt: Bolt, star: Star, rocket: Rocket, 'target-arrow': Target, sunrise: Sunrise, moon: Moon, coffee: Coffee, bulb: Bulb, home: Home, power: Power, lock: Lock,
@@ -59,5 +84,7 @@ export const icons: Record<string, typeof Bolt> = {
   world: World, link: Link, photo: Photo, music: Music, volume: Volume, headphones: Headphones, microphone: Microphone, camera: Camera, video: Video, broadcast: Broadcast,
   'device-gamepad-2': Gamepad, user: User, 'brand-chrome': Chrome, 'brand-vscode': Vscode, 'brand-github': Github, 'brand-discord': Discord, 'brand-spotify': Spotify,
   briefcase: Briefcase, plane: Plane, book: Book, 'brand-steam': Steam, 'brand-youtube': Youtube, 'brand-twitch': Twitch, 'brand-whatsapp': Whatsapp,
+  'arrow-left': ArrowLeft, 'arrow-right': ArrowRight, refresh: Refresh, plus: Plus, x: Cross, 'arrow-back-up': UndoArrow, 'arrow-forward-up': RedoArrow, 'chevron-right': ChevronRight, 'chevron-left': ChevronLeft, search: Search, 'zoom-in': ZoomIn, 'zoom-out': ZoomOut, file: File,
+  'device-floppy': Floppy, 'layout-sidebar': Sidebar, 'cursor-text': CursorText, 'player-play': PlayerPlay, brush: Brush, eraser: Eraser, 'arrows-move': Move, crop: Crop, 'hand-stop': Hand, cut: Cut, checks: Checks, 'page-break': PageBreak,
 };
 export const iconOf = (name: string) => icons[name] ?? Bolt;

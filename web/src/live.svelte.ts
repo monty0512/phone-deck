@@ -13,6 +13,9 @@ import type { History } from './layout.ts';
 const push = (list: number[], v: number) => [...list, v].slice(-60);
 
 /** Everything the PC sends while a page is open. */
+/** Two things with one id would stop the whole panel; the first one stays. */
+const once = <X extends { id: string }>(list: X[]): X[] => list.filter((x, i) => list.findIndex((y) => y.id === x.id) === i);
+
 export class Live {
   settings = $state.raw<Settings | null>(null);
   pages = $state.raw<Page[]>([]);
@@ -41,8 +44,8 @@ export class Live {
     const es = (this.source = new EventSource(this.url));
     const on = (name: string, f: (data: any) => void) => es.addEventListener(name, (e) => f(JSON.parse(e.data)));
     on('settings', (v) => { this.settings = v; });
-    on('pages', (v) => { this.pages = v; });
-    on('buttons', (v) => { this.groups = v; });
+    on('pages', (v: Page[]) => { this.pages = once(v); });
+    on('buttons', (v: PanelGroup[]) => { this.groups = once(v).map((g) => ({ ...g, buttons: once(g.buttons) })); });
     on('ai', (v) => { this.ai = v; });
     on('calendar', (v) => { this.calendar = v; });
     on('ics', (src: IcsSource) => {

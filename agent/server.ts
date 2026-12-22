@@ -6,7 +6,7 @@ import type net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import QRCode from 'qrcode';
-import type { Page } from '../shared/layout.ts';
+import { inside, type Page } from '../shared/layout.ts';
 import type { AdminState, CustomTheme, DiscordAction, Group, OpenApp, PairInfo, Settings, Step, Tasks } from '../shared/types.ts';
 import { appsGroup, groupsOf, withGroups } from '../shared/systems.ts';
 import { callActions, discordActions, discordKeys } from '../shared/types.ts';
@@ -112,7 +112,7 @@ export class App {
   constructor(o: AppOptions) {
     this.o = o;
     this.autostart = o.autostart ?? null;
-    this.sampler = new Sampler(() => o.store.config.settings, () => o.store.config.control.obs, (s) => this.broadcast('snapshot', s), () => this.streams.size > 0 && this.everyPage.some((p) => [...p.phone, ...p.tablet].some((w) => w.type === 'visualizer')));
+    this.sampler = new Sampler(() => o.store.config.settings, () => o.store.config.control.obs, (s) => this.broadcast('snapshot', s), () => this.streams.size > 0 && this.everyPage.some((p) => inside([...p.phone, ...p.tablet]).some((w) => w.type === 'visualizer')));
     this.calendars = new Calendars(() => o.store.config.calendar, () => this.streams.size > 0, () => this.broadcast('calendar', this.calendars.view()));
     this.crew = new Crew(() => this.ai.tell());
     this.ai = new Ai(() => o.store.config.ai, o.store.dir, () => [...this.streams.keys()].some((r) => !this.editors.has(r)) && canAnswer(this.everyPage), () => this.broadcast('ai', this.ai.state()), this.crew);
@@ -453,6 +453,13 @@ export class App {
       return res.end(got.body);
     }
     // A news link opened in the PC's browser: https only, nothing else.
+    // The widgets of several computers belong to the phone; here there is only this one.
+    if (route === 'GET /api/pcs') return send(res, 200, { list: [] });
+    if (route === 'POST /api/open-settings') {
+      const { section } = await readJson(req);
+      if (typeof section !== 'string' || !/^[a-zA-Z]{1,20}$/.test(section)) throw new HttpError(400, 'bad-section');
+      return send(res, 200, { ok: await desktop.open(`http://127.0.0.1:${this.o.adminPort}/#${section}`) });
+    }
     if (route === 'POST /api/open-link') {
       const { url: link } = await readJson(req);
       let ok = false;

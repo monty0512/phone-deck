@@ -50,8 +50,13 @@
   import DiscordIcon from '@tabler/icons-svelte/icons/brand-discord';
   import Wave from '@tabler/icons-svelte/icons/wave-sine';
   import Twitch from '@tabler/icons-svelte/icons/brand-twitch';
+  import StackIcon from '@tabler/icons-svelte/icons/stack-2';
+  import LyricsIcon from '@tabler/icons-svelte/icons/microphone-2';
+  import Devices from '@tabler/icons-svelte/icons/devices';
+  import Cross from '@tabler/icons-svelte/icons/x';
+  import Grip from '@tabler/icons-svelte/icons/grip-vertical';
   import { onMount, untrack } from 'svelte';
-  import { builtIn, columns, defaultPages, gauges, maxRows, place, type Form, type Look, type Page, type Placed, type WidgetType } from '../../shared/layout.ts';
+  import { builtIn, columns, defaultPages, gauges, maxRows, maxStack, place, turns, type Form, type Look, type Page, type Placed, type WidgetType } from '../../shared/layout.ts';
   import type { Group } from '../../shared/types.ts';
   import { api, ApiError } from './api.ts';
   import Cell from './Cell.svelte';
@@ -82,8 +87,8 @@
   let { saved, device, groups, online, t, save, dirty = $bindable() }: Props = $props();
 
   const library: [Key, [WidgetType, Key, typeof Clock][]][] = [
-    ['cat_daily', [['clock', 'w_clock', Clock], ['weather', 'weather', Cloud], ['media', 'w_media', Music], ['pomodoro', 'pomodoro', Timer], ['calendar', 'w_calendar', CalendarIcon], ['note', 'note', Note], ['machine', 'machine', Desktop]]],
-    ['cat_system', [['cpu', 'cpu', Cpu], ['gpu', 'gpu', Desktop], ['mem', 'memory', Memory], ['net', 'network', Network], ['ping', 'ping', Ping], ['disk', 'disk', Server],
+    ['cat_daily', [['clock', 'w_clock', Clock], ['weather', 'weather', Cloud], ['media', 'w_media', Music], ['pomodoro', 'pomodoro', Timer], ['calendar', 'w_calendar', CalendarIcon], ['note', 'note', Note], ['machine', 'machine', Desktop], ['lyrics', 'w_lyrics', LyricsIcon], ['stack', 'w_stack', StackIcon]]],
+    ['cat_system', [['computers', 'w_computers', Devices], ['cpu', 'cpu', Cpu], ['gpu', 'gpu', Desktop], ['mem', 'memory', Memory], ['net', 'network', Network], ['ping', 'ping', Ping], ['disk', 'disk', Server],
       ['cpuChart', 'w_cpuChart', Chart], ['gpuChart', 'w_gpuChart', Chart], ['memDetail', 'w_memDetail', Memory], ['netChart', 'w_netChart', Chart], ['disks', 'disks', Server], ['procs', 'w_procs', List], ['tasks', 'w_tasks', AppWindow], ['market', 'w_market', ChartLine]]],
     ['cat_control', [['button', 'w_button', Square], ['buttons', 'w_buttons', Grid], ['mixer', 'mixer', Sliders], ['obs', 'recording', Video], ['system', 'systemMedia', Gear]]],
     ['cat_desk', [['capture', 'w_capture', Camera], ['profiles', 'profiles', Bolt], ['screens', 'screens', Sun], ['windows', 'windows', AppWindow], ['timer', 'shutdownTimer', ClockPower], ['clipboard', 'clipboard', ClipboardIcon], ['files', 'sendFiles', FileUpload], ['notes', 'notes', Checklist], ['meeting', 'w_meeting', MeetingIcon]]],
@@ -118,6 +123,10 @@
   const page = $derived(pages.find((p) => p.id === pageId) ?? pages[0]);
   const list = $derived(page[form]);
   const widget = $derived(list.find((w) => w.id === chosen));
+  /** Inside a stack, the widget being set up: the one its place shows here. */
+  let part = $state('');
+  const child = $derived(widget?.type === 'stack' ? widget.stack?.find((x) => x.id === part) ?? widget.stack?.[0] : undefined);
+  const focus = $derived(child ?? widget);
   const shape = $derived(shapeOf(form, upright));
   const other = $derived<Form>(form === 'phone' ? 'tablet' : 'phone');
   // Ordinary screens: the widgets are drawn at their real size and then shrunk to fit.
@@ -178,10 +187,31 @@
   const withList = (next: Placed[]) => withPage({ [form]: next });
 
   /** What a widget shows is the same everywhere; its size belongs to each kind of device. */
-  function edit(patch: Partial<Placed>, key = '') {
-    const apply = (l: Placed[]) => l.map((w) => (w.id === chosen ? { ...w, ...patch } : w));
-    change(withPage({ phone: apply(page.phone), tablet: apply(page.tablet) }), key && `${chosen}.${key}`);
+  function everywhere(to: (w: Placed) => Placed, key = '') {
+    const apply = (l: Placed[]) => l.map((w) => (w.id === chosen ? to(w) : w));
+    change(withPage({ phone: apply(page.phone), tablet: apply(page.tablet) }), key);
   }
+  function edit(patch: Partial<Placed>, key = '') {
+    const at = child?.id;
+    everywhere((w) => (at ? { ...w, stack: w.stack?.map((x) => (x.id === at ? { ...x, ...patch } : x)) } : { ...w, ...patch }), key && `${at ?? chosen}.${key}`);
+  }
+
+  // ---- Stacks ----
+  const inStack = (to: (list: Placed[]) => Placed[], key = '') => everywhere((w) => ({ ...w, stack: to(w.stack ?? []) }), key);
+  function addToStack(type: WidgetType) {
+    const w = create(type, form);
+    inStack((l) => [...l, w]);
+    part = w.id;
+    if (asks.includes(type)) drawer = { id: w.id, what: 'more' };
+  }
+  /** The widget chosen becomes the first of a stack in its same place. */
+  function makeStack() {
+    const id = crypto.randomUUID();
+    everywhere((w) => ({ ...place(w.id, 'stack', w.w, w.narrow), h: w.h, stack: [{ ...w, id }], turn: 0 }));
+    part = id;
+  }
+  /** And the last one left goes back to being just a widget. */
+  const unstack = () => everywhere((w) => ({ ...w.stack![0], id: w.id, w: w.w, h: w.h, narrow: w.narrow }));
   const sized = (w: Placed, cols: number, rows: number): Placed => ({ ...w, h: rows, ...(isUpright(shape) ? { narrow: cols } : { w: cols }) });
   const setSize = (cols: number, rows: number) => change(withList(list.map((w) => (w.id === chosen ? sized(w, cols, rows) : w))));
 
@@ -201,15 +231,17 @@
   const originals = defaultPages();
   function create(type: WidgetType, where: Form, id: string = crypto.randomUUID()): Placed {
     const usual = originals.flatMap((p) => p[where]).find((w) => w.type === type) ?? originals.flatMap((p) => p[other]).find((w) => w.type === type);
-    const w = Math.min(usual?.w ?? (['note', 'calendar', 'game', 'games', 'visualizer', 'chat', 'speed', 'status', 'news', 'parcels', 'sports', 'home', 'translator', 'frame', 'capture', 'ask'].includes(type) ? 2 : 1), columns[where].wide);
+    const w = Math.min(usual?.w ?? (['note', 'calendar', 'game', 'games', 'visualizer', 'chat', 'speed', 'status', 'news', 'parcels', 'sports', 'home', 'translator', 'frame', 'capture', 'ask', 'computers', 'lyrics', 'stack'].includes(type) ? 2 : 1), columns[where].wide);
     // A month needs height: the calendar starts two rows tall.
-    return { ...place(id, type, w, Math.min(usual?.narrow ?? 0, columns[where].upright)), h: ['calendar', 'games', 'chat', 'status', 'news', 'parcels', 'sports', 'translator', 'frame'].includes(type) ? 2 : 1 };
+    return { ...place(id, type, w, Math.min(usual?.narrow ?? 0, columns[where].upright)), h: ['calendar', 'games', 'chat', 'status', 'news', 'parcels', 'sports', 'translator', 'frame', 'computers', 'lyrics', 'stack'].includes(type) ? 2 : 1, ...(type === 'stack' && { stack: [], turn: 0 }) };
   }
+  /** They need something said before they are of any use. */
+  const asks: WidgetType[] = ['note', 'chat', 'home', 'frame', 'lyrics'];
   function add(type: WidgetType) {
     const w = create(type, form);
     change(withList([...list, w]));
     chosen = w.id;
-    if (['note', 'chat', 'home', 'frame'].includes(type)) drawer = { id: w.id, what: 'more' };
+    if (asks.includes(type)) drawer = { id: w.id, what: 'more' };
   }
   function remove() {
     change(withList(list.filter((w) => w.id !== chosen)));
@@ -348,9 +380,9 @@
   type Drawer = 'more' | 'look' | 'accent' | 'background';
   /** What a widget has beyond a line's worth opens over the bar, and closes when another one is chosen. */
   let drawer = $state<{ id: string; what: Drawer } | null>(null);
-  const opened = $derived(drawer?.id === chosen ? drawer.what : '');
-  const toggle = (what: Drawer) => { drawer = opened === what ? null : { id: chosen, what }; };
-  const withMore: WidgetType[] = ['chat', 'discord', 'speed', 'capture', 'parcels', 'status', 'sports', 'news', 'home', 'translator', 'frame', 'note'];
+  const opened = $derived(drawer && drawer.id === focus?.id ? drawer.what : '');
+  const toggle = (what: Drawer) => { drawer = opened === what ? null : { id: focus!.id, what }; };
+  const withMore: WidgetType[] = ['chat', 'discord', 'speed', 'capture', 'parcels', 'status', 'sports', 'news', 'home', 'translator', 'frame', 'note', 'lyrics'];
   let shelf = $state<HTMLElement>();
   let edges = $state({ left: false, right: false });
   function measure() { if (shelf) edges = { left: shelf.scrollLeft > 2, right: shelf.scrollLeft + shelf.clientWidth < shelf.scrollWidth - 2 }; }
@@ -386,7 +418,7 @@
   </div>
 {/snippet}
 {#snippet pick(label: Key, options: [string, string][], usual: string[], most: number)}
-  {@const on = widget!.source.split(',').filter(Boolean).length ? widget!.source.split(',').filter(Boolean) : usual}
+  {@const on = focus!.source.split(',').filter(Boolean).length ? focus!.source.split(',').filter(Boolean) : usual}
   <div class="field"><span>{t(label)}</span>
     <div class="chips">{#each options as [id, name] (id)}
       <button type="button" aria-pressed={on.includes(id)} disabled={!on.includes(id) && on.length >= most}
@@ -397,7 +429,7 @@
 
 {#snippet source(label: Key, none: Key, options: [string, string][])}
   <label class="field"><span>{t(label)}</span>
-    <select value={widget!.source} onchange={(e) => edit({ source: e.currentTarget.value })}>
+    <select value={focus!.source} onchange={(e) => edit({ source: e.currentTarget.value })}>
       <option value="">{t(none)}</option>{#each options as [v, name]}<option value={v}>{name}</option>{/each}
     </select>
   </label>
@@ -443,7 +475,7 @@
           role="button" tabindex="0" aria-label={w.title || nameOf(w.type)} aria-pressed={chosen === w.id}
           style:grid-column={column} style:grid-row={row}
           onpointerdown={(e) => { chosen = w.id; grab(e, null, w.id, w.title || nameOf(w.type)); }} onkeydown={(e) => cellKey(e, w.id)}>
-          <div class="inside" inert><Cell {w} {shape} {live} {t} {now} armed="" sure={() => false} act={async () => null} say={nothing} onkill={nothing} /></div>
+          <div class="inside" inert><Cell {w} {shape} {live} {t} {now} armed="" showing={(chosen === w.id && child?.id) || w.stack?.[0]?.id || '-'} sure={() => false} act={async () => null} say={nothing} onkill={nothing} /></div>
           <!-- svelte-ignore a11y_no_static_element_interactions (the size steppers in the bar below do the same by keyboard) -->
           {#if chosen === w.id}<i class="handle" onpointerdown={stretch}></i>{/if}
         </div>
@@ -479,8 +511,32 @@
     </div>
 
     <div class="props">
-      {#if widget && opened}
-        {@const w = widget}
+      {#if widget?.type === 'stack'}
+        {@const parts = widget.stack ?? []}
+        <div class="strip stack">
+          <h2><StackIcon size={17} />{t('w_stack')}</h2>
+          <div class="parts" title={t('dragToSort')} use:sideways={child?.id} use:sortable={{ move: (a, b) => inStack((l) => moveTo(l, (x) => x.id, a, b), 'sort-stack'), done: () => (typing = '') }}>
+            {#each parts as x (x.id)}
+              <span class="part" data-sort={x.id} class:on={x.id === child?.id}>
+                <button aria-pressed={x.id === child?.id} onclick={() => (part = x.id)}><Grip size={14} />{x.title || nameOf(x.type)}</button>
+                {#if parts.length > 1}<button class="out" aria-label="{t('remove')}: {x.title || nameOf(x.type)}" onclick={() => inStack((l) => l.filter((y) => y.id !== x.id))}><Cross size={14} /></button>{/if}
+              </span>
+            {/each}
+          </div>
+          {#if parts.length < maxStack}
+            <select aria-label={t('stackAdd')} value="" onchange={(e) => { const type = e.currentTarget.value as WidgetType; e.currentTarget.value = ''; if (type) addToStack(type); }}>
+              <option value="">+ {t('stackAdd')}</option>
+              {#each library as [cat, items] (cat)}<optgroup label={t(cat)}>{#each items.filter(([type]) => type !== 'stack') as [type] (type)}<option value={type}>{nameOf(type)}</option>{/each}</optgroup>{/each}
+            </select>
+          {/if}
+          <label class="field side"><span>{t('stackTurn')}</span>
+            <select value={widget.turn ?? 0} onchange={(e) => { const turn = Number(e.currentTarget.value); everywhere((w) => ({ ...w, turn })); }}>{#each turns as n (n)}<option value={n}>{n === 0 ? t('stackNever') : n === 60 ? t('everyMinute') : t('everySeconds', { n: String(n) })}</option>{/each}</select>
+          </label>
+          {#if parts.length === 1}<button onclick={unstack}>{t('unstack')}</button>{/if}
+        </div>
+      {/if}
+      {#if focus && opened}
+        {@const w = focus}
         <div class="strip drawer">
           {#if opened === 'more'}
         {#if w.type === 'chat'}
@@ -544,6 +600,9 @@
             <label class="field"><span>{t('frameFolder')}</span><input maxlength="190" value={w.source.replace(/^pc:/, '')} placeholder="%USERPROFILE%\iCloudPhotos" autocomplete="off" spellcheck="false" oninput={(e) => edit({ source: `pc:${e.currentTarget.value}` }, 'source')} /></label>
             <small class="muted">{t('frameFolderHelp')}</small>
           {/if}
+        {:else if w.type === 'lyrics'}
+          <label class="row"><span>{t('lyricsOn')}</span><input type="checkbox" role="switch" checked={w.source === 'on'} onchange={(e) => edit({ source: e.currentTarget.checked ? 'on' : '' })} /></label>
+          <small class="muted">{t('lyricsHelp')}</small>
         {:else if w.type === 'note'}
           <label class="field"><span>{t('text')}</span><textarea rows="5" maxlength="2000" value={w.text} oninput={(e) => edit({ text: e.currentTarget.value }, 'text')}></textarea></label>
         {/if}
@@ -568,10 +627,10 @@
         </div>
       {/if}
       <div class="strip options">
-      {#if widget}
-        {@const w = widget}
+      {#if widget && focus}
+        {@const w = focus}
         <h2>{nameOf(w.type)}</h2>
-        <label class="field"><span>{t('title')}</span><input maxlength="40" value={w.title} placeholder={nameOf(w.type)} oninput={(e) => edit({ title: e.currentTarget.value }, 'title')} /></label>
+        {#if w.type !== 'stack'}<label class="field"><span>{t('title')}</span><input maxlength="40" value={w.title} placeholder={nameOf(w.type)} oninput={(e) => edit({ title: e.currentTarget.value }, 'title')} /></label>{/if}
         {#if w.type === 'button'}
           <label class="field"><span>{t('whichButton')}</span>
             <select value={w.source} onchange={(e) => edit({ source: e.currentTarget.value })}>
@@ -583,19 +642,20 @@
         {:else if w.type === 'disk'}{@render source('whichDisk', 'mainDisk', (live.snap?.disks ?? []).map((d) => [d.name, d.name]))}
         {/if}
         <div class="sizes" title={t('uprightOnly')}>
-          {@render stepper('columnsOf', spanOf(w, shape), shape.columns, (n) => setSize(n, w.h))}
-          {@render stepper('rowsOf', w.h, form === 'phone' ? phoneRows : maxRows, (n) => setSize(spanOf(w, shape), n))}
+          {@render stepper('columnsOf', spanOf(widget, shape), shape.columns, (n) => setSize(n, widget!.h))}
+          {@render stepper('rowsOf', widget.h, form === 'phone' ? phoneRows : maxRows, (n) => setSize(spanOf(widget!, shape), n))}
         </div>
         {#if withMore.includes(w.type)}<button aria-expanded={opened === 'more'} onclick={() => toggle('more')}>{t('widgetOptions')}</button>{/if}
         {#if gauges.includes(w.type) || w.type === 'calendar' || w.type === 'clock'}<button aria-expanded={opened === 'look'} onclick={() => toggle('look')}>{t('look')}</button>{/if}
-        <button aria-expanded={opened === 'accent'} onclick={() => toggle('accent')}><i class="ink" style:background={w.accent || 'var(--accent)'}></i>{t('barColor')}</button>
-        <button aria-expanded={opened === 'background'} onclick={() => toggle('background')}><i class="ink" style:background={w.background || 'var(--card)'}></i>{t('barBackground')}</button>
+        {#if w.type !== 'stack'}<button aria-expanded={opened === 'accent'} onclick={() => toggle('accent')}><i class="ink" style:background={w.accent || 'var(--accent)'}></i>{t('barColor')}</button>
+        <button aria-expanded={opened === 'background'} onclick={() => toggle('background')}><i class="ink" style:background={w.background || 'var(--card)'}></i>{t('barBackground')}</button>{/if}
+        {#if widget.type !== 'stack'}<button title={t('makeStackHelp')} onclick={makeStack}><StackIcon size={16} />{t('makeStack')}</button>{/if}
         <label class="field"><span>{t('barShowOn')}</span>
           <select value={shownOn} onchange={(e) => showOn(e.currentTarget.value)}><option value="both">{t('onBoth')}</option><option value="phone">{t('onPhone')}</option><option value="tablet">{t('onTablet')}</option></select>
         </label>
         <span class="end">
-          <button aria-label={t('moveWidgetBack')} title={t('moveWidgetBack')} disabled={list[0].id === w.id} onclick={() => move(-1)}><Left size={18} /></button>
-          <button aria-label={t('moveWidgetOn')} title={t('moveWidgetOn')} disabled={list[list.length - 1].id === w.id} onclick={() => move(1)}><Right size={18} /></button>
+          <button aria-label={t('moveWidgetBack')} title={t('moveWidgetBack')} disabled={list[0].id === widget.id} onclick={() => move(-1)}><Left size={18} /></button>
+          <button aria-label={t('moveWidgetOn')} title={t('moveWidgetOn')} disabled={list[list.length - 1].id === widget.id} onclick={() => move(1)}><Right size={18} /></button>
           <button class="danger" title={t('removeWidget')} onclick={remove}><Trash size={17} />{t('barRemove')}</button>
         </span>
       {:else}
@@ -688,6 +748,16 @@
   .options [aria-expanded='true'] { border-color: var(--accent); color: var(--accent); }
   .sizes { display: flex; gap: 8px; }
   .end { display: flex; gap: 8px; margin-left: auto; }
+  .stack h2 { display: flex; align-items: center; gap: 7px; margin: 0; white-space: nowrap; }
+  .stack select, .stack > button { padding: 6px 8px; font-size: .86rem; max-width: 12rem; }
+  .side { flex-direction: row; align-items: center; gap: 7px; white-space: nowrap; }
+  .parts { flex: 0 1 auto; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .part { display: flex; flex: none; border: 1px solid var(--line); border-radius: 999px; }
+  .part.on { border-color: var(--accent); }
+  .part button { display: flex; align-items: center; gap: 5px; border: 0; background: none; padding: 5px 10px; font-size: .86rem; white-space: nowrap; cursor: grab; }
+  .part.on button { color: var(--accent); }
+  .part .out { padding: 5px 9px 5px 2px; color: var(--muted); cursor: pointer; }
+  .part:global(.held) { outline: 1.5px dashed var(--accent); }
   .ink { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line); flex: none; }
   .drawer { gap: 10px 20px; max-height: 40vh; overflow-y: auto; }
   .drawer > .field:has(textarea), .drawer > .field:has(input:not([type])) { flex: 1 1 18rem; }
@@ -705,7 +775,7 @@
     .tools { flex-wrap: wrap; }
     .library { flex-wrap: wrap; }
     .library input { width: 100%; }
-    .props .options { flex-wrap: nowrap; overflow-x: auto; }
-    .options > :global(*) { flex: none; }
+    .props .options, .props .stack { flex-wrap: nowrap; overflow-x: auto; }
+    .options > :global(*), .stack > :global(*) { flex: none; }
   }
 </style>

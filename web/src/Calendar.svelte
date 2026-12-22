@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Setup from './Setup.svelte';
   import CalendarIcon from '@tabler/icons-svelte/icons/calendar';
   import Left from '@tabler/icons-svelte/icons/chevron-left';
   import Right from '@tabler/icons-svelte/icons/chevron-right';
@@ -84,10 +85,10 @@
 
 <!-- Like a phone's calendar widget: the day with its events, and the month. What shows depends on the widget's size
      (or the view chosen in the editor), and everything grows and shrinks with it; the weeks share the height. -->
-<div class="box"><div class="cal {look}">
+<div class="box"><div class="cal {look}" class:unset={!view || !view.calendars.length}>
   {#if !view || !view.calendars.length}
     <span class="label"><CalendarIcon size="1.1em" />{w.title || t('w_calendar')}</span>
-    <p class="note">{t('noCalendars')}</p>
+    <Setup text={t('noCalendars')} section="calendar" {t} />
   {:else}
     <section class="day">
       {#if w.title}<span class="label">{w.title}</span>{/if}
@@ -138,6 +139,7 @@
   .cal { height: 100%; display: grid; gap: 0 clamp(10px, 4cqw, 28px);
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: 'day month'; }
   .wd { color: var(--accent); font-weight: 650; letter-spacing: .05em; text-transform: uppercase; font-size: clamp(.7rem, 4.2cqmin, 1.05rem); }
+  .cal.unset { display: flex; flex-direction: column; gap: 6px; }
   section { min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: clamp(4px, 2cqmin, 10px); }
 
   /* The day: its name, its number and its events */

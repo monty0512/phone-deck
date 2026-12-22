@@ -657,6 +657,10 @@ public class MainActivity extends Activity {
             @android.webkit.JavascriptInterface
             public void buzz() { Phone.buzz(MainActivity.this); }
             @android.webkit.JavascriptInterface
+            public void tick() { Phone.tick(MainActivity.this); }
+            @android.webkit.JavascriptInterface
+            public boolean browse(String url) { return Phone.browse(MainActivity.this, url); }
+            @android.webkit.JavascriptInterface
             public void lock(boolean on) { main.post(() -> pin(on)); }
             @android.webkit.JavascriptInterface
             public String albums() { return Phone.albums(MainActivity.this, () -> main.post(() -> askPhotos())); }
@@ -915,7 +919,8 @@ public class MainActivity extends Activity {
             }), gap(16));
             sheet.addView(button(R.string.link_disconnect, false, v -> { closeMenu(); link.disconnect(link.viewing()); }), gap(8));
         }
-        sheet.addView(button(R.string.change_pc, false, v -> showFinder()), gap(linked ? 8 : 16));
+        sheet.addView(button(R.string.guide_again, false, v -> { closeMenu(); if (web != null) web.evaluateJavascript("dispatchEvent(new Event('phonedeck-guide'))", null); }), gap(linked ? 8 : 16));
+        sheet.addView(button(R.string.change_pc, false, v -> showFinder()), gap(8));
         sheet.addView(button(R.string.close, true, v -> closeMenu()), gap(8));
 
         ScrollView scroll = new ScrollView(this);

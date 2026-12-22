@@ -186,6 +186,10 @@ public static class DpSys {
 
     [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int kind, IntPtr buffer, int size, out int written);
     [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx([In, Out] MemStatus m);
+    [StructLayout(LayoutKind.Sequential)]
+    struct Power { public byte Line, Flag, Percent, Saver; public int Left, Full; }
+
+    [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out Power p);
     [DllImport("kernel32.dll")] static extern ulong GetTickCount64();
     [DllImport("kernel32.dll")] static extern IntPtr GetConsoleWindow();
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
@@ -218,6 +222,13 @@ public static class DpSys {
         MemStatus m = new MemStatus();
         GlobalMemoryStatusEx(m);
         return new ulong[] { m.Total - m.Free, m.Total };
+    }
+
+    // How full the battery is and whether it is plugged in; nothing on a computer without one.
+    public static int[] Battery() {
+        Power p;
+        if (!GetSystemPowerStatus(out p) || p.Flag == 255 || (p.Flag & 128) != 0 || p.Percent > 100) return new int[0];
+        return new int[] { p.Percent, p.Line == 1 ? 1 : 0 };
     }
 
     public static ulong Uptime() { return GetTickCount64() / 1000; }
@@ -651,7 +662,7 @@ function Invoke-Order($o) {
             if (-not $native) { return @{ ok = $false; result = 'no-call' } }
             $r = $DpCalls::Act("$($o.action)"); return @{ ok = ($r -eq 'ok' -or $r -eq 'confirm'); result = $r }
         }
-        'settings' { Start-Process $uiUrl; return @{ ok = $true } }
+        'settings' { Start-Process ($uiUrl + $(if ("$($o.section)" -match '^[a-zA-Z]{1,20}$') { "#$($o.section)" })); return @{ ok = $true } }
         'options' {
             $apps = @(Get-StartApps | ForEach-Object { @{ name = $_.Name.Trim(); target = 'shell:AppsFolder\' + $_.AppID } })
             return @{ apps = $apps; audio = $(if ($native) { $DpNative::Read() }) }
@@ -750,11 +761,13 @@ function Read-Snapshot {
     if ($script:round % 3 -eq 1) { $script:procs = @(Read-Procs) }
     if ($script:round % 2 -eq 1) { $script:gpu = Read-Gpu }
     if ($script:round % 30 -eq 1) { $script:disks = @(Read-Disks) }
+    $battery = $DpSys::Battery()
     $pct = 0; if ($cores.Count) { $pct = ($cores | Measure-Object -Average).Average }
     @{
         t = (& $nowMs); host = $env:COMPUTERNAME; os = $osName; uptime = $DpSys::Uptime()
         cpu = @{ name = $cpuName; pct = $pct; cores = @($cores | ForEach-Object { [Math]::Round($_) }); temp = $null }
         mem = @{ used = $mem[0]; total = $mem[1] }
+        battery = $(if ($battery.Count) { @{ pct = $battery[0]; charging = $battery[1] -eq 1 } } else { $null })
         # PowerShell turns a list of one into a single item; @() keeps every list a list in the JSON.
         gpu = $script:gpu; disks = @($script:disks); net = (Read-Net); ping = $null; procs = @($script:procs)
         media = $(try { Read-Media } catch { $null }); weather = $null; audio = $(if ($native) { try { $script:audioError = $null; $DpNative::Read() } catch { $script:audioError = "$($_.Exception.Message)"; $null } }); obs = $null

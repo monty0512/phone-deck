@@ -61,7 +61,7 @@ export function defaults(): Config {
     settings: {
       lang, theme: 'midnight', themes: [], accent: '', corners: 'round', textSize: 'normal', autoTheme: false,
       units: 'C', city: null, ping: false, allowKill: true, market: [...defaultMarket], notify: [...defaultNotify],
-      alerts: defaultAlerts(), autoPages: defaultAutoPages(),
+      alerts: defaultAlerts(), autoPages: defaultAutoPages(), vibrate: true, updates: true,
     },
     connection: { wifi: false, remote: false, port: 8766 },
     control: defaultControl(lang),
@@ -102,6 +102,8 @@ const settingRules: Rules<Settings> = {
   notify: (v) => Array.isArray(v) && v.length <= 40 && v.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 60),
   alerts: isAlerts,
   autoPages: isAutoPages,
+  vibrate: isBool,
+  updates: isBool,
 };
 
 const hex = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);

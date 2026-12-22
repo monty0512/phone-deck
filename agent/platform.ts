@@ -62,6 +62,12 @@ export function parseNvidia(csv: string): Gpu | null {
   return { name: f[0], pct: num(f[1]), temp: num(f[2]), power: num(f[3]), fan: num(f[4]), vramUsed: bytes(f[5]), vramTotal: bytes(f[6]) };
 }
 
+/** How full the battery is; null on a computer without one. */
+export async function readBattery(): Promise<{ pct: number; charging: boolean } | null> {
+  const b = [await si.battery().catch(() => null)].flat()[0];
+  return b && b.percent !== null && b.percent >= 0 && b.percent <= 100 ? { pct: b.percent, charging: !!b.acConnected } : null;
+}
+
 let noNvidia = false;
 export async function readGpu(): Promise<Gpu | null> {
   if (noNvidia) return null;

@@ -1,4 +1,4 @@
-import { builtIn, columns, looks, maxRows, placedDefaults, widgetTypes, type Form, type Page, type Placed } from '../shared/layout.ts';
+import { builtIn, columns, inside, looks, maxRows, maxStack, placedDefaults, turns, widgetTypes, type Form, type Page, type Placed } from '../shared/layout.ts';
 import { id, isBool, items, shape, text } from './control.ts';
 
 const whole = (min: number, max: number) => (v: unknown) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
@@ -7,12 +7,15 @@ const whole = (min: number, max: number) => (v: unknown) => Number.isInteger(v) 
 export function readPages(v: unknown): Page[] {
   const widgets = (list: unknown, form: Form, at: string) => {
     const color = (x: unknown) => typeof x === 'string' && /^(#[0-9a-f]{6})?$/i.test(x);
-    const read = items<Placed>(list, 40, at, (p, where) => shape<Placed>(p && typeof p === 'object' ? { ...placedDefaults, ...p } : p, {
+    const widget = (p: any, where: string, held: boolean): Placed => ({ ...shape<Placed>(p && typeof p === 'object' ? { ...placedDefaults, ...p } : p, {
       id, type: (x) => widgetTypes.includes(x), w: whole(1, columns[form].wide), h: whole(1, maxRows), narrow: whole(0, columns[form].upright),
       title: text(40, 0), accent: color, background: color, plain: isBool,
       look: (x) => looks.includes(x as never), seconds: isBool, hours: (x) => x === '' || x === '12' || x === '24', source: text(200, 0), text: text(2000, 0),
-    }, where));
-    if (new Set(read.map((p) => p.id)).size !== read.length) throw new Error(`${at}.id`);
+    }, where), ...(p.type !== 'stack' ? {} : held ? (() => { throw new Error(`${where}.type`); })() : {
+      stack: items<Placed>(p.stack ?? [], maxStack, `${where}.stack`, (x, there) => widget(x, there, true)), ...shape<Pick<Placed, 'turn'>>({ turn: p.turn ?? 0 }, { turn: (x) => turns.includes(x) }, where),
+    }) });
+    const read = items<Placed>(list, 40, at, (p, where) => widget(p, where, false)), ids = read.flatMap((p) => [p.id, ...(p.stack ?? []).map((x) => x.id)]);
+    if (new Set(ids).size !== ids.length) throw new Error(`${at}.id`);
     return read;
   };
   const pages = items<Page>(v, Infinity, 'pages', (p, at) => ({
@@ -26,7 +29,7 @@ export function readPages(v: unknown): Page[] {
 }
 
 /** Whether any page can show Claude Code's questions. */
-export const canAnswer = (pages: Page[]) => pages.some((p) => [...p.phone, ...p.tablet].some((w) => w.type === 'agents'));
+export const canAnswer = (pages: Page[]) => pages.some((p) => inside([...p.phone, ...p.tablet]).some((w) => w.type === 'agents'));
 
 /** `list` in the order `ids` gives, if `ids` names every item once and nothing else; otherwise null. */
 export function reorder<T>(list: T[], ids: unknown, idOf: (x: T) => string): T[] | null {

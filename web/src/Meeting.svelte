@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Setup from './Setup.svelte';
   import Hand from '@tabler/icons-svelte/icons/hand-stop';
   import Mic from '@tabler/icons-svelte/icons/microphone';
   import NotesIcon from '@tabler/icons-svelte/icons/notes';
@@ -107,7 +108,7 @@
         {#if one.join}<button class="go" disabled={!!busy} onclick={join}><Video size="1.2em" />{t('joinOnPc')}</button>
         {:else}<span class="small last">{t('noCallLink')}</span>{/if}
       {:else}
-        <span class="note">{t(view?.calendars.length ? 'noMeetings' : 'meetingsConnect')}</span>
+        {#if view?.calendars.length}<span class="note">{t('noMeetings')}</span>{:else}<Setup text={t('meetingsConnect')} section="calendar" {t} />{/if}
       {/if}
     </div>
   {/if}

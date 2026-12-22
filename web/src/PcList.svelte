@@ -14,8 +14,8 @@
   import { pcs, type PcEntry } from './pcs.svelte.ts';
 
   /** Every PC, under the name of the one on screen: a tap changes to it, and one more is added from here too. */
-  interface Props { t: T; now: number; say: (text: string) => void; onclose: () => void }
-  let { t, now, say, onclose }: Props = $props();
+  interface Props { t: T; now: number; say: (text: string) => void; /** Starts with the command for one more. */ adding?: boolean; onclose: () => void }
+  let { t, now, say, adding: start = false, onclose }: Props = $props();
 
   let adding = $state(false), wrong = $state(''), back = $state('');
   const systems = [['windows', 'Windows', Windows], ['mac', 'Mac', Apple], ['linux', 'Linux', Terminal]] as const;
@@ -27,6 +27,7 @@
   const left = $derived(Math.max(0, Math.floor(((pcs.now?.until ?? 0) - now) / 1000)));
   let known = new Set<string>();
 
+  onMount(() => { if (start) add(); });
   onMount(() => { const timer = setInterval(() => pcs.sync(), 1000); return () => clearInterval(timer); });
   onDestroy(() => { if (adding) pcs.addEnd(); });
   // The new one is here: back to the list, where it can be tapped.

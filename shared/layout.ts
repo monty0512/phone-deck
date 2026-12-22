@@ -6,6 +6,7 @@ export const widgetTypes = [
   'claude', 'copilot', 'codex', 'github', 'agents', 'ask', 'usage',
   'game', 'games', 'discord', 'micMeter', 'visualizer', 'chat',
   'speed', 'status', 'news', 'parcels', 'sports', 'home', 'translator', 'frame', 'capture', 'meeting',
+  'computers', 'lyrics', 'stack',
 ] as const;
 export type WidgetType = (typeof widgetTypes)[number];
 export type Form = 'phone' | 'tablet';
@@ -39,7 +40,15 @@ export interface Placed {
   source: string;
   /** Only for notes. */
   text: string;
+  /** Only for a stack: the widgets in the same place, one shown at a time. Their own size is not used. */
+  stack?: Placed[];
+  /** Only for a stack: every how many seconds it goes to the next one by itself; 0 never. */
+  turn?: number;
 }
+export const maxStack = 8;
+export const turns = [0, 15, 30, 60];
+/** The widgets of a page, with those inside its stacks. */
+export const inside = (list: Placed[]): Placed[] => list.flatMap((x) => (x.type === 'stack' ? x.stack ?? [] : [x]));
 /**
  * `name` is '' while one of the original pages keeps its translated name.
  * `fit`: the widgets shrink to fill exactly the screen instead of scrolling. Left out, it is on.
@@ -84,8 +93,8 @@ export const defaultPages = (): Page[] => [
 ];
 
 /** The task manager: open apps and every process. Added once to designs made before it existed. */
-export const tasksPage = (): Page => ({ id: 'tasks', name: '', phone: [w('tasks', 4, 2)], tablet: [w('tasks', 6, 4)] });
-export const marketPage = (): Page => ({ id: 'market', name: '', phone: [w('market', 4, 2)], tablet: [w('market', 6, 4)] });
+export const tasksPage = (): Page => ({ id: 'tasks', name: '', phone: [tall('tasks', 4, 2)], tablet: [w('tasks', 6, 4)] });
+export const marketPage = (): Page => ({ id: 'market', name: '', phone: [tall('market', 4, 2)], tablet: [w('market', 6, 4)] });
 /** Pages added after the first version, by id: saved designs get each one once. */
 export const deskPage = (): Page => ({
   id: 'desk', name: '',
@@ -97,7 +106,7 @@ export const meetingsPage = (): Page => ({ id: 'meetings', name: '', phone: [tal
 /** The AI page as it first was; one left like that becomes the new one, and one someone changed only gets the new widgets. */
 const firstAi = { phone: 'claude1 copilot1 codex1 github1 agents4', tablet: 'claude2 copilot2 codex2 agents3 github3' };
 export function growAi(pages: Page[]): Page[] {
-  if (pages.some((p) => [...p.phone, ...p.tablet].some((x) => x.type === 'ask' || x.type === 'usage'))) return pages;
+  if (pages.some((p) => inside([...p.phone, ...p.tablet]).some((x) => x.type === 'ask' || x.type === 'usage'))) return pages;
   const next = defaultPages().find((p) => p.id === 'ai')!;
   const grow = (list: Placed[], form: Form) => {
     if (list.map((x) => x.type + x.w).join(' ') === firstAi[form] && list.every((x) => x.h === 1 && !x.title && !x.accent && !x.background && !x.plain)) return next[form];

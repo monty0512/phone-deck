@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Setup from './Setup.svelte';
   import Bubble from '@tabler/icons-svelte/icons/message-circle';
   import type { AiState } from '../../shared/types.ts';
   import { openAi, plain, problemKey } from './aidesk.ts';
@@ -14,7 +15,7 @@
 
 <button class="open" onclick={() => openAi({ view: 'chat' })}>
   <span class="label"><Bubble size="1.1em" />{title || t('ask')}</span>
-  {#if !ai?.on.chat || ai.chat === undefined}<span class="note grow">{t(ai?.on.chat ? 'aiProblem_only_windows' : 'chatOff')}</span>
+  {#if !ai?.on.chat || ai.chat === undefined}{#if ai?.on.chat}<span class="note grow">{t('aiProblem_only_windows')}</span>{:else}<Setup text={t('chatOff')} section="ai" {t} />{/if}
   {:else}
     {#if mine}<span class="note one">{mine}</span>{/if}
     <span class="grow" class:note={!last || last.me}>{chat?.problem ? t(problemKey(chat.problem)) : !last ? t('chatStart') : last.me ? t('chatThinking') : plain(last.text)}</span>

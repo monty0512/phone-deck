@@ -4,10 +4,9 @@
   import Plus from '@tabler/icons-svelte/icons/plus';
   import Trash from '@tabler/icons-svelte/icons/trash';
   import { anyGame, defaultAutoPages, maxAutoRules, type AutoPages } from '../../shared/autopages.ts';
-  import type { WindowInfo } from '../../shared/desk.ts';
   import type { Page } from '../../shared/layout.ts';
   import type { Settings } from '../../shared/types.ts';
-  import { api } from './api.ts';
+  import OpenApps from './OpenApps.svelte';
   import type { T } from './i18n.ts';
   import { pageName } from './layout.ts';
 
@@ -25,17 +24,7 @@
     void save({ rules: rest });
   }
 
-  let open = $state.raw<{ exe: string; app: string }[] | null>(null);
-  let picking = $state(false), failed = $state(false);
-  async function pick() {
-    picking = true; open = null; failed = false;
-    try {
-      const { list } = await api<{ list: WindowInfo[] | null }>('GET', '/api/windows');
-      const seen = new Set(auto.rules.map((r) => r.app.toLowerCase()));
-      open = (list ?? []).filter((w) => w.exe && !seen.has(w.exe.toLowerCase()) && !!seen.add(w.exe.toLowerCase())).map((w) => ({ exe: w.exe!, app: w.app })).sort((a, b) => a.app.localeCompare(b.app));
-      failed = !list;
-    } catch { failed = true; }
-  }
+  let picking = $state(false);
   const add = (a: { exe: string; app: string }) => { picking = false; choose(a.exe, a.app, pages[0].id); };
 </script>
 
@@ -58,14 +47,8 @@
       <button class="x" aria-label="{t('remove')}: {r.name || r.app}" onclick={() => choose(r.app, '', '')}><Trash size={17} /></button></div>
   {/each}
   {#if picking}
-    <div class="open">
-      <b>{t('autoPick')}</b>
-      {#if failed}<p class="muted">{t('autoNoApps')}</p>
-      {:else if !open}<p class="muted">{t('loading')}</p>
-      {:else}{#each open as a (a.exe)}<button onclick={() => add(a)}>{a.app}<small>{a.exe.replace(/^ApplicationFrameHost:.*/, '')}</small></button>{:else}<p class="muted">{t('autoNoMore')}</p>{/each}{/if}
-      <button class="cancel" onclick={() => (picking = false)}>{t('cancel')}</button>
-    </div>
-  {:else if auto.rules.length < maxAutoRules}<button class="add" onclick={pick}><Plus size={17} />{t('autoAdd')}</button>{/if}
+    <OpenApps taken={auto.rules.map((r) => r.app)} {t} pick={add} onclose={() => (picking = false)} />
+  {:else if auto.rules.length < maxAutoRules}<button class="add" onclick={() => (picking = true)}><Plus size={17} />{t('autoAdd')}</button>{/if}
   <p class="muted">{t('autoNote')}</p>
 </div>
 
@@ -79,8 +62,4 @@
   .to select { color: var(--text); }
   .x { display: grid; place-items: center; padding: 8px; }
   .add { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; }
-  .open { display: flex; flex-direction: column; gap: 6px; }
-  .open button { display: flex; justify-content: space-between; gap: 12px; text-align: left; }
-  .open button small { color: var(--muted); }
-  .open .cancel { align-self: flex-start; margin-top: 4px; }
 </style>

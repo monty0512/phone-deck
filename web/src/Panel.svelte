@@ -28,8 +28,12 @@
   import Pair from './Pair.svelte';
   import { fitScreen, moveTo } from './sortable.ts';
   import { applyTheme, cardStyle } from './theme.ts';
+  import { feel } from './signal.ts';
   import { fillScreen, rowsFor, screensOf, type Spot } from './screens.ts';
-  import type { Page } from '../../shared/layout.ts';
+  import Setup from './Setup.svelte';
+  import Guide from './Guide.svelte';
+  import UpdateStrip from './UpdateStrip.svelte';
+  import { inside, type Page } from '../../shared/layout.ts';
 
   const browserLang = navigator.language.startsWith('es') ? 'es' : 'en';
   let pairing = $state(false);
@@ -52,6 +56,10 @@
   let overview = $state(false);
   let searching = $state(false);
   let choosing = $state(false);
+  /** Opens the list of computers ready to add one. */
+  let addingPc = $state(false);
+  let guide = $state((() => { try { return !localStorage.guide; } catch { return false; } })());
+  function endGuide() { guide = false; try { localStorage.guide = '1'; } catch { /* private browsing */ } }
   const others = $derived(pcs.now?.list.some((p) => p.asks && p.id !== pcs.now!.viewing));
   const pcName = $derived(pcs.now?.list.find((p) => p.id === pcs.now!.viewing)?.name ?? '');
   /** Another PC on screen: its readings, its windows and its questions take the place of the ones before. */
@@ -107,7 +115,7 @@
   }
   $effect(() => { if (!pager) return; measureBox(); const o = new ResizeObserver(measureBox); o.observe(pager); return () => o.disconnect(); });
   $effect(() => { void form; void width; void height; void live.settings?.textSize; measureBox(); requestAnimationFrame(measureBox); });
-  const agents = $derived(pages.findIndex((p) => p[form].some((w) => w.type === 'agents')));
+  const agents = $derived(pages.findIndex((p) => inside(p[form]).some((w) => w.type === 'agents')));
   const fresh = $derived(now - live.received < 5000);
 
   async function measure() {
@@ -137,10 +145,17 @@
     addEventListener('goto', go);
     const openClaude = (e: Event) => { claude = (e as CustomEvent<AiView>).detail; };
     addEventListener('ai-open', openClaude);
+    const told = (e: Event) => say((e as CustomEvent<string>).detail);
+    addEventListener('phonedeck-say', told);
+    const moreOfThem = () => { pcs.sync(); addingPc = choosing = true; };
+    addEventListener('phonedeck-pcs', moreOfThem);
+    const again = () => { guide = true; };
+    addEventListener('phonedeck-guide', again);
     const opened = onOpening(() => live.ai, (v) => { claude = v; });
-    return () => { clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); opened(); };
+    return () => { clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); removeEventListener('phonedeck-say', told); removeEventListener('phonedeck-pcs', moreOfThem); removeEventListener('phonedeck-guide', again); opened(); };
   });
 
+  $effect(() => { feel.on = live.settings?.vibrate !== false; });
   $effect(() => leaveEvents(live.calendar));
   const minute = $derived(Math.floor(now / 60_000));
   $effect(() => { void minute; if (live.settings) applyTheme(live.settings); });
@@ -236,7 +251,7 @@
       {/if}
       <span class="label">
         {#if pcs.now}
-          <button class="label pcs" aria-haspopup="dialog" title={t('pcs')} onclick={() => { pcs.sync(); choosing = true; }}>
+          <button class="label pcs" aria-haspopup="dialog" title={t('pcs')} onclick={() => { pcs.sync(); addingPc = false; choosing = true; }}>
             <i class="status" class:off={!fresh}></i>
             <span class="host">{pcName || live.snap.host}{fresh ? '' : ` · ${t('pcOff')}`}</span>{#if fresh && latency !== null}<span class="ms">· {latency} ms</span>{/if}
             {#if others}<span class="others" title={t('pcAsks')}><Shield size="1.2em" /></span>{/if}<Down size="1em" />
@@ -257,6 +272,7 @@
         {#if document.fullscreenEnabled}<button aria-label={t('fullscreen')} onclick={fullscreen}><Maximize size="1.2em" /></button>{/if}
       </span>
     </header>
+    {#if live.settings.updates !== false}<UpdateStrip {t} />{/if}
     <div class="over"><AlertStrip snap={live.snap} ai={live.ai} calendar={live.calendar} settings={live.settings} {now} {t} {act} {say} /></div>
     <div class="pager" bind:this={pager} onscroll={scrolled}>
       {#each slides as s (s.page.id + s.at)}
@@ -279,7 +295,7 @@
           {/each}
         </section>
         {/if}
-      {:else}<p class="center">{t('emptyPanel')}</p>{/each}
+      {:else}<div class="center none"><Setup text={t('emptyPanel')} section="layout" {t} /></div>{/each}
     </div>
     <PageStrip {pages} {form} current={pages.indexOf(current!)} at={slide?.at ?? 0} of={slide?.of ?? 1} {t} go={(i, k, now) => goTo(i, k, now)} />
   </div>
@@ -289,7 +305,8 @@
   <Overview {pages} shape={layout} {rows} current={current?.id ?? ''} {arranging} {t} pick={(i) => { overview = false; goTo(i, 0, true); }} move={movePage}
     arrange={() => (arranging = true)} done={finishPages} onclose={() => { overview = false; if (arranging) void finishPages(); }} />
 {/if}
-{#if choosing && live.settings}<PcList {t} {now} {say} onclose={() => { choosing = false; }} />{/if}
+{#if choosing && live.settings}<PcList {t} {now} {say} adding={addingPc} onclose={() => { choosing = addingPc = false; }} />{/if}
+{#if guide && live.settings && live.snap}<Guide {t} lock={canLock} onclose={endGuide} />{/if}
 {#if searching && live.settings}<Search lang={live.settings.lang} {t} {say} onclose={() => (searching = false)} />{/if}
 {#if claude && live.settings}<AiDesk view={claude} ai={live.ai} settings={live.settings} {now} {t} {act} {say} go={(v) => (claude = v)} />{/if}
 {#if asking}
@@ -305,6 +322,7 @@
 
 <style>
   .center { flex: 1; min-height: 100%; display: grid; place-items: center; color: var(--muted); }
+  .none { padding: 24px; }
   .full { min-height: 100vh; }
   .panel { height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }

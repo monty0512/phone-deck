@@ -27,6 +27,7 @@
     <string name="retry">Reintentar</string>
     <string name="change_pc">Cambiar de PC</string>
     <string name="pair_again">Emparejar de nuevo</string>
+    <string name="guide_again">Ver cómo se usa</string>
     <string name="menu_title">Opciones de la app</string>
     <string name="keep_on">Pantalla siempre encendida</string>
     <string name="keep_on_help">Mientras la app esté abierta</string>

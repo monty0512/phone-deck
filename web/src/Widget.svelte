@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Setup from './Setup.svelte';
   import Cloud from '@tabler/icons-svelte/icons/cloud';
   import Fog from '@tabler/icons-svelte/icons/cloud-fog';
   import Rain from '@tabler/icons-svelte/icons/cloud-rain';
@@ -96,7 +97,7 @@
     {#if s.weather}
       {@const Icon = icons[sky(s.weather.code, lang).icon]}
       <span class="label"><Icon size="1.1em" />{deg(s.weather.temp)} · {sky(s.weather.code, lang).text} · {s.weather.city}</span>
-    {:else}<span class="label"><Cloud size="1.1em" />{settings.city ? t('loading') : t('chooseCity')}</span>{/if}
+    {:else}<span class="label"><Cloud size="1.1em" />{settings.city ? t('loading') : t('weather')}</span>{#if !settings.city}<Setup text={t('chooseCity')} section="general" {t} />{/if}{/if}
   {/if}
 {:else if type === 'weather'}
   {#if s.weather && !w.plain}
@@ -113,7 +114,7 @@
     {/if}
   {:else}
     <span class="label"><Cloud size="1.1em" />{title || t('weather')}</span>
-    <span class="note">{settings.city ? t('loading') : t('chooseCity')}</span>
+    {#if settings.city}<span class="note">{t('loading')}</span>{:else}<Setup text={t('chooseCity')} section="general" {t} />{/if}
   {/if}
 {:else if type === 'cpu'}
   <span class="label split"><span class="label"><Cpu size="1.1em" />{title || t('cpu')}</span>{#if s.cpu.temp !== null}<span>{or(s.cpu.temp, '°C')}</span>{/if}</span>
@@ -130,13 +131,13 @@
   {:else}<span class="note">{t('loading')}</span>{/if}
 {:else if type === 'ping'}
   <span class="label"><Ping size="1.1em" />{title || t('ping')}</span>
-  {#if settings.ping}<span class="value">{or(s.ping, ' ms')}</span>{:else}<span class="note">{t('pingOff')}</span>{/if}
+  {#if settings.ping}<span class="value">{or(s.ping, ' ms')}</span>{:else}<Setup text={t('pingOff')} section="general" {t} />{/if}
 {:else if type === 'disk'}
   <span class="label"><Server size="1.1em" />{title || `${t('disk')} ${disk?.name ?? ''}`}</span>
   {#if disk}{@render reading(share(disk), null)}{:else}<span class="note">{t('loading')}</span>{/if}
 {:else if type === 'note'}
   <span class="label"><Note size="1.1em" />{title || t('note')}</span>
-  {#if w.text}<p class="text">{w.text}</p>{:else}<span class="note">{t('noteEmpty')}</span>{/if}
+  {#if w.text}<p class="text">{w.text}</p>{:else}<Setup text={t('noteEmpty')} section="layout" {t} />{/if}
 {:else if type === 'disks'}
   <span class="label"><Server size="1.1em" />{title || t('disks')}</span>
   {#if s.disks.length === 1}<span class="value">{percent(share(s.disks[0]))}</span>{/if}

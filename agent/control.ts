@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { Button, Control, Group, Lang, MediaAction, PanelGroup, RunResult, Step } from '../shared/types.ts';
+import { maxGroupApps, type Button, type Control, type Group, type GroupApp, type Lang, type MediaAction, type PanelGroup, type RunResult, type Step } from '../shared/types.ts';
 import { withGroups, type System } from '../shared/systems.ts';
 import type { Desktop } from './desktop.ts';
 import { parseKeys } from './keys.ts';
@@ -67,6 +67,7 @@ function readGroups(v: any, name: string): Group[] {
       ...(b.color === undefined ? {} : shape<Pick<Button, 'color'>>(b, { color: (c) => typeof c === 'string' && /^[a-z]{1,12}$/.test(c) }, where)),
       steps: readSteps(b.steps, `${where}.steps`),
     })),
+    ...(g.apps === undefined ? {} : { apps: items<GroupApp>(g.apps, maxGroupApps, `${at}.apps`, (a, where) => shape<GroupApp>(a, { app: text(300), name: text(200, 0) }, where)) }),
   }));
   const ids = groups.flatMap((g) => [g.id, ...g.buttons.map((b) => b.id)]);
   if (new Set(ids).size !== ids.length) throw new Error('ids');
@@ -82,7 +83,7 @@ export function readControl(v: any): Control {
 
 /** `image` names the picture a button shows instead of its icon, or ''. */
 export const forPanel = (groups: Group[], image: (b: Button) => string = () => ''): PanelGroup[] =>
-  groups.map((g) => ({ id: g.id, name: g.name, buttons: g.buttons.map((b) => ({ id: b.id, name: b.name, icon: b.icon, ...(b.color ? { color: b.color } : {}), confirm: b.confirm, image: image(b) })) }));
+  groups.map((g) => ({ id: g.id, name: g.name, buttons: g.buttons.map((b) => ({ id: b.id, name: b.name, icon: b.icon, ...(b.color ? { color: b.color } : {}), confirm: b.confirm, image: image(b) })), ...(g.apps?.length ? { apps: g.apps.map((a) => a.app) } : {}) }));
 
 /** What this PC runs, as the lists of buttons call it. */
 export const thisSystem: System = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'mac' : 'linux';

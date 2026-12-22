@@ -31,6 +31,18 @@ final class Phone {
         if (v != null && v.hasVibrator()) v.vibrate(android.os.VibrationEffect.createWaveform(new long[] { 0, 120, 80, 120 }, -1));
     }
 
+    /** The touch of a button. */
+    static void tick(Context c) {
+        android.os.Vibrator v = c.getSystemService(android.os.Vibrator.class);
+        if (v != null && v.hasVibrator()) v.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_CLICK));
+    }
+
+    /** Opens Phone Deck's own page in the phone's browser, and no other. */
+    static boolean browse(Context c, String url) {
+        if (url == null || !url.matches("https://github\\.com/monty0512/phone-deck(/[\\w./-]*)?")) return false;
+        try { c.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (Exception e) { return false; }
+    }
+
     private static boolean canReadPhotos(Context c) {
         String need = android.os.Build.VERSION.SDK_INT >= 33 ? android.Manifest.permission.READ_MEDIA_IMAGES : android.Manifest.permission.READ_EXTERNAL_STORAGE;
         return c.checkSelfPermission(need) == PackageManager.PERMISSION_GRANTED;

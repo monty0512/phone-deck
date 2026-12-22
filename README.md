@@ -9,6 +9,8 @@ Convierte tu teléfono o tablet en un panel de control para tu PC con Windows, M
 | <img src="docs/imagenes/control.png" alt="Botones y mezclador de volumen"><br>**Control**: botones para tus apps y volumen de cada programa | <img src="docs/imagenes/ia.png" alt="Claude, sesiones y límites"><br>**IA**: habla con Claude y mira tus límites |
 | <img src="docs/imagenes/reuniones.png" alt="Próxima reunión y calendario"><br>**Reuniones**: la próxima llamada, y unirte con un toque | <img src="docs/imagenes/escritorio.png" alt="Perfiles y pantallas"><br>**Escritorio**: perfiles, brillo y pantallas |
 | <img src="docs/imagenes/sistema.png" alt="CPU, gráfica, memoria, disco y red"><br>**Sistema**: cómo va tu equipo | <img src="docs/imagenes/mercado.png" alt="Acciones, fondos y monedas"><br>**Mercado**: acciones, fondos y monedas |
+| <img src="docs/imagenes/computadoras.png" alt="Tarjetas de dos computadoras y su portapapeles"><br>**Computadoras**: todas a la vez, y lo que copias pasa de una a otra | <img src="docs/imagenes/musica.png" alt="Letra de la canción, reproductor y visualizador"><br>**Música**: letra, reproductor y visualizador |
+| <img src="docs/imagenes/carpetas.png" alt="Grupos de botones como carpetas"><br>**Grupos de botones**: en pestañas y carpetas, y cambian con la app que usas | |
 
 *Imágenes con datos de ejemplo.*
 
@@ -73,6 +75,10 @@ Toca el nombre de la PC, arriba en el panel, para ver la lista. **Agregar PC** m
 - **Desconectar** en el menú de la app desconecta la PC que ves; en el aviso de Android, todas.
 - Todas deben estar en la misma red que el teléfono.
 
+El widget **Mis computadoras** pone una tarjeta por cada una con su CPU, memoria, temperatura y batería. Se toca para verla, y su menú ⋮ la bloquea o suspende sin cambiar de computadora; suspender pide confirmación.
+
+Con varias conectadas, el widget **Portapapeles** muestra lo último que copiaste en cada una. **Copiar aquí** lo trae al teléfono, **→ MacBook** lo pasa a otra computadora y los enlaces se pueden abrir directo en ella. Nada pasa solo de una a otra.
+
 Cómo está hecho:
 
 - El comando descarga, sin cifrar, un script de PowerShell que solo vive en esa ventana. Por eso conviene usarlo en redes de confianza: alguien en la misma red Wi-Fi podría cambiar esa primera descarga.
@@ -107,10 +113,16 @@ Se abre Ajustes en `http://127.0.0.1:8765`. Para conectar un teléfono:
 - Tareas: los procesos agrupados por app en dos columnas, ordenados por CPU o memoria, con Cerrar, Forzar y Finalizar
 - Mercado: acciones, ETF, cripto, monedas e índices que tú eliges, con mini gráfica y detalle de 1 día a 1 año
 - Avisos de Teams, Slack, WhatsApp y Discord en el panel, para responder dictando
+- Varias computadoras a la vez: tarjetas con el estado de cada una y portapapeles entre ellas
+- Pilas: hasta 8 widgets en el mismo sitio, que se pasan con el dedo o solos
+- Letra de la canción que suena, línea por línea (apagada hasta que la actives)
+- Aviso cuando hay una versión nueva
+- Guía breve la primera vez y botón **Configurar en la PC** en lo que aún no está listo
 - Botones tipo iPhone con el ícono real de cada app y color automático o elegido
 - Estilos de widget nuevos (anillo con línea, área, calor) y reloj y clima con cielo animado y próximas horas
 - Reproductor con la app que suena, su volumen y fondo tomado de la carátula
 - La app de Android abre directo la última PC (o el modo por comando) y las páginas entran con animaciones suaves
+- Grupos de botones en pestañas y carpetas, que cambian solos con la app que usas, y grupos listos para agregar
 - Control: botones propios, mezclador de volumen por app, OBS, bloquear y suspender
 - IA: límites de Claude, Codex y Copilot, sesiones activas, permisos de Claude Code y PR de GitHub
 - Hablar con Claude, mandarle tareas a Claude Code en tus proyectos, el detalle de cada sesión, el historial de uso y alertas de IA
@@ -128,8 +140,6 @@ Se abre Ajustes en `http://127.0.0.1:8765`. Para conectar un teléfono:
 - Captura de cualquiera de tus pantallas, para guardarla, compartirla o copiarla en el PC
 - Copia de seguridad de tu diseño y tus ajustes en un archivo
 - Instalador para Windows, ícono junto al reloj e inicio con Windows
-
-Pendiente: aviso de actualizaciones.
 
 ## Seguridad
 
@@ -188,6 +198,12 @@ Cada botón ejecuta uno o varios pasos en orden y se detiene si uno falla: abrir
 
 Cada sistema tiene sus propios botones: el panel muestra los de Windows, Mac o Linux según la computadora que estés viendo. La primera vez que conectas un Mac o un Linux aparece el grupo **Aplicaciones** con las que tenga instaladas. En **Botones**, las pestañas Windows, Mac y Linux muestran cada lista, y abajo tocas las apps de ese equipo para agregarlas o quitarlas.
 
+En el panel, los grupos son pestañas; el botón de la cuadrícula los muestra todos como carpetas.
+
+- **Mostrar este grupo al usar…** liga un grupo a una o varias apps: al ponerlas al frente en la computadora aparece su grupo, y al salir vuelve el anterior. Esos grupos llevan un rayo. El alfiler del panel fija el que ves para que no cambie.
+- **Grupos listos** agrega grupos ya hechos con los atajos más usados, por ejemplo del navegador, VS Code, Photoshop, videollamadas o documentos.
+- Al tocar un botón el teléfono vibra un instante; se apaga en **Ajustes → General**.
+
 Los atajos van a la ventana activa de la PC. Windows no los entrega a programas abiertos como administrador.
 
 Para OBS, activa **Herramientas → Ajustes del servidor WebSocket** y copia el puerto y la contraseña en **Botones**.
@@ -197,6 +213,8 @@ Para OBS, activa **Herramientas → Ajustes del servidor WebSocket** y copia el 
 Puedes crear todas las páginas que quieras. En **Ajustes → Diseño** los widgets están en una barra arriba y las opciones de la página o del widget elegido en otra abajo; arrastras los widgets a la cuadrícula, los reordenas y cambias su tamaño desde la esquina. Con el teclado: flechas para mover, Supr para quitar y Ctrl+Z para deshacer. Las pestañas de las páginas también se arrastran para ordenarlas, y en **Botones** se arrastran los grupos y los botones.
 
 Desde el teléfono: mantén pulsado un botón para ordenar su grupo, o los puntos de abajo para ordenar las páginas; arrastra y toca **Listo**. Solo cambia el orden: el teléfono sigue sin ver ni cambiar lo que hace cada botón.
+
+Una **pila** guarda hasta 8 widgets en el mismo sitio. En el panel se pasan deslizando arriba o abajo, o con los puntos de la derecha, y con **Cambiar sola** rotan cada 15, 30 o 60 segundos.
 
 Cada página tiene **Ajustar a la pantalla**, activado de serie: si sus widgets no caben, se achican para llenar justo la pantalla de cada teléfono o tablet, sin desplazarse. Por debajo del 60 % se leerían mal, así que ahí vuelve a desplazarse.
 
@@ -235,7 +253,9 @@ Todo se activa en **Ajustes → IA**.
 
 ## Conexiones a internet
 
-Solo si las activas: Open-Meteo (clima de la ciudad elegida; en una PC por comando lo pide el teléfono), Yahoo Finance (página Mercado), `1.1.1.1` (ping), GitHub (PR y Copilot), las direcciones de tus calendarios y Claude Code, que consulta tus límites a Anthropic. Los botones se conectan a las direcciones que tú pongas.
+**Aviso de versión nueva:** una vez al día se pregunta a GitHub cuál es la última versión, sin enviar datos tuyos. Viene activado, nada se instala solo y se apaga en **Ajustes → General**.
+
+Las demás, solo si las activas: LRCLIB (letras; recibe el título, el artista, el álbum y la duración de lo que suena), Open-Meteo (clima de la ciudad elegida; en una PC por comando lo pide el teléfono), Yahoo Finance (página Mercado), `1.1.1.1` (ping), GitHub (PR y Copilot), las direcciones de tus calendarios y Claude Code, que consulta tus límites a Anthropic. Los botones se conectan a las direcciones que tú pongas.
 
 ## Qué funciona en cada sistema
 

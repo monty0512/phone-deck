@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { Store } from '../agent/config.ts';
 import { canAnswer, readPages } from '../agent/pages.ts';
-import { defaultPages, place } from '../shared/layout.ts';
+import { defaultPages, inside, maxStack, place } from '../shared/layout.ts';
 
 const page = (patch: object = {}) => ({ id: 'p', name: 'Mine', phone: [place('a', 'cpu')], tablet: [], ...patch });
 const bad = (widget: object) => () => readPages([page({ phone: [{ ...place('a', 'cpu'), ...widget }] })]);
@@ -27,6 +27,23 @@ test('a layout is checked field by field', () => {
   assert.equal(canAnswer([page()]), false);
   assert.equal(readPages([page({ fit: false })])[0].fit, false);
   assert.throws(() => readPages([page({ fit: 'yes' })]), /fit/);
+});
+
+test('a stack holds widgets, and only one level of them', () => {
+  const stack = (list: object[], more: object = {}) => [page({ phone: [{ ...place('s', 'stack', 2), stack: list, turn: 15, ...more }] })];
+  const good = readPages(stack([place('a', 'cpu'), { ...place('b', 'agents'), extra: 1 }]));
+  assert.deepEqual(good[0].phone[0].stack, [place('a', 'cpu'), place('b', 'agents')]);
+  assert.equal(good[0].phone[0].turn, 15);
+  assert.deepEqual(inside(good[0].phone).map((w) => w.type), ['cpu', 'agents']);
+  assert.equal(canAnswer(good), true);
+  assert.deepEqual(readPages([page({ phone: [place('s', 'stack')] })])[0].phone[0].stack, []);
+  assert.throws(() => readPages(stack([{ ...place('x', 'stack'), stack: [] }])), /stack\.0\.type/);
+  assert.throws(() => readPages(stack([place('a', 'cpu'), place('a', 'mem')])), /phone\.id/);
+  assert.throws(() => readPages(stack([place('s', 'cpu')])), /phone\.id/);
+  assert.throws(() => readPages(stack([{ ...place('a', 'cpu'), accent: 'red' }])), /accent/);
+  assert.throws(() => readPages(stack([], { turn: 7 })), /turn/);
+  assert.throws(() => readPages(stack(Array.from({ length: maxStack + 1 }, (_, i) => place(`w${i}`, 'cpu')))), /stack/);
+  assert.equal('stack' in readPages([page({ phone: [{ ...place('a', 'cpu'), stack: [place('b', 'cpu')] }] })])[0].phone[0], false);
 });
 
 test('pages added later (Tasks, Market) are offered once to a design made before them', () => {

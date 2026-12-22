@@ -213,7 +213,7 @@ final class Link {
     boolean openSettings() {
         Session s;
         synchronized (lock) { s = sessions.get(viewing()); }
-        return s != null && s.openSettings();
+        return s != null && s.openSettings("");
     }
 
     /** Tells a PC's PowerShell window to close. */
@@ -586,6 +586,9 @@ final class Link {
             if (req.method.equals("GET") && p.equals("/api/market")) { reply.json(200, market()); return; }
             if (req.method.equals("GET") && p.equals("/api/market/chart")) { marketChart(req.param("symbol"), req.param("range"), reply); return; }
             if (req.method.equals("GET") && p.equals("/api/task-icon")) { taskIcon(req.param("v"), reply); return; }
+            // The other computers are the panel's business: the settings page a PC opens never reaches them.
+            if (p.equals("/api/pcs")) { if (admin) reply.json(200, "{\"list\":[]}"); else computers(this, req, reply); return; }
+            if (!admin && req.method.equals("GET") && p.equals("/api/clipboard")) { clipboards(this, reply); return; }
             if (desk(req.method + " " + p, req, reply)) return;
             if (req.method.equals("POST") && p.startsWith("/api/")) { order(p.substring(5), req, reply); return; }
             if (p.startsWith("/api/")) { reply.json(404, "{\"error\":\"not-found\"}"); return; }
@@ -862,8 +865,8 @@ final class Link {
         }
 
         /** Opens the settings page in the PC's browser. */
-        boolean openSettings() {
-            try { JSONObject r = ask(new JSONObject().put("do", "settings"), 10_000); return r != null && r.optBoolean("ok"); } catch (Exception e) { return false; }
+        boolean openSettings(String section) {
+            try { JSONObject r = ask(new JSONObject().put("do", "settings").put("section", section), 10_000); return r != null && r.optBoolean("ok"); } catch (Exception e) { return false; }
         }
 
         /** What the panel asked for, passed to the PC as an order. Only the actions a panel may take get through. */
@@ -1046,11 +1049,15 @@ final class Link {
                     reply.send(200, got.type, got.body, "X-Status: " + got.status, "Content-Security-Policy: default-src 'none'; sandbox");
                     return true;
                 }
+                case "POST /api/open-settings": {
+                    String section = body(req).optString("section");
+                    if (!section.matches("[a-zA-Z]{1,20}")) { reply.json(400, "{\"error\":\"bad-section\"}"); return true; }
+                    reply.json(200, new JSONObject().put("ok", openSettings(section)).toString());
+                    return true;
+                }
                 case "POST /api/open-link": {
                     String link = body(req).optString("url");
-                    boolean ok;
-                    try { java.net.URI u = new java.net.URI(link); ok = link.length() <= 2000 && "https".equals(u.getScheme()) && u.getHost() != null && u.getUserInfo() == null; } catch (Exception e) { ok = false; }
-                    if (!ok) { reply.json(400, "{\"error\":\"bad-link\"}"); return true; }
+                    if (!goodLink(link)) { reply.json(400, "{\"error\":\"bad-link\"}"); return true; }
                     answer(reply, ask(new JSONObject().put("do", "open").put("target", link), 15_000));
                     return true;
                 }
@@ -1173,25 +1180,14 @@ final class Link {
                     return true;
                 }
                 case "GET /api/clipboard": {
-                    if (System.currentTimeMillis() - clipAt > 1000) {
-                        clipAt = System.currentTimeMillis();
-                        JSONObject r = ask(new JSONObject().put("do", "clip-read"), 10_000);
-                        synchronized (lock) {
-                            if (r != null && r.optLong("seq", -1) != clipSeq) {
-                                clipSeq = r.optLong("seq", -1);
-                                clipHidden = r.optBoolean("hidden");
-                                String text = r.isNull("text") ? "" : r.optString("text");
-                                if (!clipHidden && !text.trim().isEmpty()) addClip(text, "pc");
-                            }
-                        }
-                    }
+                    readClip();
                     synchronized (lock) { reply.json(200, new JSONObject().put("items", new JSONArray(clips)).put("hidden", clipHidden).toString()); }
                     return true;
                 }
                 case "POST /api/clipboard": {
                     String text = body(req).optString("text");
                     if (text.isEmpty() || text.length() > 20_000) { reply.json(400, "{\"error\":\"bad-text\"}"); return true; }
-                    JSONObject r = ask(new JSONObject().put("do", "clip-write").put("text", text), 10_000);
+                    JSONObject r = writeClip(text);
                     if (r != null && r.optBoolean("ok")) synchronized (lock) { addClip(text, "phone"); }
                     answer(reply, r);
                     return true;
@@ -1361,11 +1357,122 @@ final class Link {
             } catch (Exception ignored) { }
         }
 
+        /** What this PC has copied since the last time; at most once a second. */
+        private void readClip() throws Exception {
+            synchronized (lock) {
+                if (System.currentTimeMillis() - clipAt <= 1000) return;
+                clipAt = System.currentTimeMillis();
+            }
+            JSONObject r = ask(new JSONObject().put("do", "clip-read"), 10_000);
+            synchronized (lock) {
+                if (r == null || r.optLong("seq", -1) == clipSeq) return;
+                clipSeq = r.optLong("seq", -1);
+                clipHidden = r.optBoolean("hidden");
+                String text = r.isNull("text") ? "" : r.optString("text");
+                // What the phone itself put there was not copied on that PC.
+                if (!clipHidden && !text.trim().isEmpty() && !same(text).equals(clipWritten)) addClip(text, "pc");
+            }
+        }
+
+        private String clipWritten = "";
+        private JSONObject writeClip(String text) throws Exception {
+            String before;
+            synchronized (lock) { before = clipWritten; clipWritten = same(text); }
+            JSONObject r = ask(new JSONObject().put("do", "clip-write").put("text", text), 10_000);
+            if (r == null || !r.optBoolean("ok")) synchronized (lock) { clipWritten = before; }
+            return r;
+        }
+        /** Windows ends its lines another way. */
+        private String same(String text) { return text.replace("\r", "").trim(); }
+
+        private JSONObject called() throws Exception { return new JSONObject().put("id", id).put("name", name).put("system", system); }
+
         private void addClip(String text, String from) throws Exception {
             for (int i = clips.size() - 1; i >= 0; i--) if (clips.get(i).optString("text").equals(text)) clips.remove(i);
             clips.add(0, new JSONObject().put("id", clipNext++).put("text", text).put("time", System.currentTimeMillis()).put("from", from));
             while (clips.size() > 8) clips.remove(clips.size() - 1);
         }
+    }
+
+    // ---- Several computers at once: seen side by side, and what is copied on one taken to another ----
+
+    private List<Session> connected() {
+        List<Session> all = new ArrayList<>();
+        synchronized (lock) { for (Session s : sessions.values()) if (s.on && !s.leaving) all.add(s); }
+        return all;
+    }
+
+    private static boolean goodLink(String link) {
+        try {
+            java.net.URI u = new java.net.URI(link);
+            return link.length() <= 2000 && "https".equals(u.getScheme()) && u.getHost() != null && u.getUserInfo() == null;
+        } catch (Exception e) { return false; }
+    }
+
+    private void computers(Session from, Http.Request req, Http.Reply reply) throws Exception {
+        if (req.method.equals("GET")) {
+            JSONArray list = new JSONArray();
+            for (Session s : connected()) {
+                String snap;
+                synchronized (lock) { snap = s.snapshot; }
+                JSONObject now = snap == null ? new JSONObject() : new JSONObject(snap), cpu = now.optJSONObject("cpu"), mem = now.optJSONObject("mem"), battery = now.optJSONObject("battery");
+                double total = mem == null ? 0 : mem.optDouble("total", 0);
+                list.put(s.called().put("viewing", s == from)
+                    .put("cpu", cpu == null || cpu.isNull("pct") ? JSONObject.NULL : cpu.get("pct"))
+                    .put("mem", total > 0 ? (Object) (mem.optDouble("used", 0) / total * 100) : JSONObject.NULL)
+                    .put("temp", cpu == null || cpu.isNull("temp") ? JSONObject.NULL : cpu.get("temp"))
+                    .put("battery", battery == null ? JSONObject.NULL : battery));
+            }
+            reply.json(200, new JSONObject().put("list", list).toString());
+            return;
+        }
+        if (!req.method.equals("POST")) { reply.json(405, "{\"error\":\"method\"}"); return; }
+        JSONObject in = new JSONObject(req.text().isEmpty() ? "{}" : req.text());
+        Session to = null;
+        for (Session s : connected()) if (s.id.equals(in.optString("id"))) to = s;
+        if (to == null) { reply.json(404, "{\"error\":\"no-pc\"}"); return; }
+        switch (in.optString("action")) {
+            case "lock": case "suspend": answer(reply, to.ask(new JSONObject().put("do", "system").put("action", in.getString("action")), 15_000)); return;
+            case "clip": {
+                String text = in.optString("text");
+                if (text.isEmpty() || text.length() > 20_000) { reply.json(400, "{\"error\":\"bad-text\"}"); return; }
+                answer(reply, to.writeClip(text));
+                return;
+            }
+            case "open": {
+                if (!goodLink(in.optString("url"))) { reply.json(400, "{\"error\":\"bad-link\"}"); return; }
+                answer(reply, to.ask(new JSONObject().put("do", "open").put("target", in.getString("url")), 15_000));
+                return;
+            }
+            default: reply.json(400, "{\"error\":\"bad-action\"}");
+        }
+    }
+
+    /** What was copied on every computer connected, newest first, each with where it was. */
+    private void clipboards(Session from, Http.Reply reply) throws Exception {
+        List<Session> all = connected();
+        ExecutorService p = pool;
+        java.util.concurrent.CountDownLatch others = new java.util.concurrent.CountDownLatch(all.size());
+        for (Session s : all) {
+            Runnable read = () -> { try { s.readClip(); } catch (Exception ignored) { } finally { others.countDown(); } };
+            if (p == null) read.run(); else try { p.execute(read); } catch (java.util.concurrent.RejectedExecutionException e) { others.countDown(); }
+        }
+        // One that is slow to answer is read the next time.
+        others.await(3, java.util.concurrent.TimeUnit.SECONDS);
+        List<JSONObject> found = new ArrayList<>();
+        JSONArray pcs = new JSONArray(), items = new JSONArray();
+        boolean hidden;
+        synchronized (lock) {
+            hidden = from.clipHidden;
+            for (Session s : all) {
+                pcs.put(s.called());
+                for (JSONObject c : s.clips) found.add(new JSONObject(c.toString()).put("id", s.id + ":" + c.optLong("id")).put("pc", s.called()));
+            }
+        }
+        found.sort((a, b) -> Long.compare(b.optLong("time"), a.optLong("time")));
+        java.util.Set<String> texts = new java.util.HashSet<>();
+        for (JSONObject c : found) if (items.length() < 12 && texts.add(c.optString("text"))) items.put(c);
+        reply.json(200, new JSONObject().put("items", items).put("hidden", hidden).put("pcs", pcs).toString());
     }
 
     // ---- Settings, kept on the phone ----
@@ -1383,7 +1490,7 @@ final class Link {
                 JSONObject all = defaults().getJSONObject("settings").getJSONObject("alerts");
                 for (java.util.Iterator<String> k = all.keys(); k.hasNext(); ) { String key = k.next(); if (!alerts.has(key)) alerts.put(key, all.get(key)); }
             }
-            if (!s.has("alerts") || !s.has("autoPages")) {
+            if (!s.has("alerts") || !s.has("autoPages") || !s.has("updates")) {
                 JSONObject d = defaults().getJSONObject("settings");
                 for (java.util.Iterator<String> k = d.keys(); k.hasNext(); ) { String key = k.next(); if (!s.has(key)) s.put(key, d.get(key)); }
             }
@@ -2072,7 +2179,12 @@ final class Link {
                 b.remove("steps");
                 shown.put(b.put("image", target == null ? "" : Integer.toHexString(("256:" + target).hashCode())));
             }
-            out.put(new JSONObject().put("id", group.getString("id")).put("name", group.getString("name")).put("buttons", shown));
+            JSONObject seen = new JSONObject().put("id", group.getString("id")).put("name", group.getString("name")).put("buttons", shown);
+            // The programs that bring the group to the panel (shared/autogroups.ts).
+            JSONArray apps = group.optJSONArray("apps"), names = new JSONArray();
+            for (int i = 0; apps != null && i < apps.length(); i++) if (apps.optJSONObject(i) != null) names.put(apps.getJSONObject(i).optString("app"));
+            if (names.length() > 0) seen.put("apps", names);
+            out.put(seen);
         }
         return out;
     }

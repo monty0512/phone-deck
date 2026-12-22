@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Setup from './Setup.svelte';
   import Twitch from '@tabler/icons-svelte/icons/brand-twitch';
   import type { T } from './i18n.ts';
 
@@ -68,7 +69,7 @@
   <span class="label"><Twitch size="1.1em" />{title || (name ? name : t('w_chat'))}
     {#if phase === 'live'}<span class="live">● {t('live')}</span>{:else if phase === 'joining' || phase === 'lost'}<span class="state">{t('connecting')}</span>{/if}
   </span>
-  {#if !name}<span class="note">{t('chatNoChannel')}</span>
+  {#if !name}<Setup text={t('chatNoChannel')} section="layout" {t} />
   {:else}
     <div class="lines">
       {#each lines as l (l.id)}

@@ -90,10 +90,11 @@
   }
 
   onMount(() => {
-    void refresh().then(() => { port = String(data?.connection.port ?? ''); });
+    void refresh().then(() => { port = String(data?.connection.port ?? ''); arrive(); });
+    addEventListener('hashchange', arrive);
     const clock = setInterval(() => { now = Date.now(); }, 1000);
     const poll = setInterval(() => { if (!document.hidden) void refresh(); }, 2000);
-    return () => { clearInterval(clock); clearInterval(poll); };
+    return () => { removeEventListener('hashchange', arrive); clearInterval(clock); clearInterval(poll); };
   });
 
   async function set(patch: Partial<Settings>) {
@@ -109,6 +110,12 @@
       if (e instanceof ApiError && e.message === 'port-busy') portError = 'portBusy';
       else error = 'saveFailed';
     }
+  }
+
+  /** A widget of the panel opens the settings right where it is set up: /settings#calendar. */
+  function arrive() {
+    const to = shown.find(([id]) => id === location.hash.slice(1))?.[0];
+    if (to) { go(to); history.replaceState(null, '', location.pathname + location.search); }
   }
 
   function go(next: typeof section) {
@@ -291,7 +298,7 @@
           {/key}
         {/if}
       {:else if section === 'buttons'}
-        <ButtonEditor control={data.control} system={data.system} all={!!data.phone} {t} save={saveControl} pages={everyPage.map((p) => ({ id: p.id, name: pageName(p, t) || p.id }))} themes={s.themes.map((x) => ({ id: x.id, name: x.name }))} />
+        <ButtonEditor control={data.control} system={data.system} all={!!data.phone} lang={s.lang} {t} save={saveControl} pages={everyPage.map((p) => ({ id: p.id, name: pageName(p, t) || p.id }))} themes={s.themes.map((x) => ({ id: x.id, name: x.name }))} />
       {:else if section === 'profiles'}
         <ProfileSettings {s} pages={everyPage} {t} />
       {:else if section === 'ai'}
@@ -338,6 +345,8 @@
           {#if cities && !s.city}<div class="cities">{#each cities as city}<button onclick={() => { cities = null; void set({ city }); }}>{city.name}</button>{/each}</div>{/if}
           {#if data.autostart !== null}{@render toggle('autostart', 'autostartHelp', data.autostart, async (on) => { try { await change('POST', '/api/admin/autostart', { on }); } catch { error = 'saveFailed'; } })}{/if}
           {@render choice('units', s.units, [['C', '°C'], ['F', '°F']], (units) => set({ units }))}
+          {@render toggle('vibrateSetting', 'vibrateHelp', s.vibrate, (vibrate) => set({ vibrate }))}
+          {@render toggle('updatesSetting', 'updatesHelp', s.updates, (updates) => set({ updates }))}
           {@render toggle('allowKill', 'allowKillHelp', s.allowKill, (allowKill) => set({ allowKill }))}
           {@render toggle('pingSetting', 'pingHelp', s.ping, (ping) => set({ ping }))}
         </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type Bolt from '@tabler/icons-svelte/icons/bolt';
+  import { tap } from './signal.ts';
   import { colorFor, glyphOn, gradient, iconBackground } from './tiles.ts';
 
   /** One icon of a phone's home screen: a rounded square with the name under it. */
@@ -18,7 +19,7 @@
   const ink = $derived(glyphOn(color ?? (image ? 'black' : colorFor(id))));
 </script>
 
-<button class="tile" data-sort={sort} class:busy class:armed class:live {onclick}>
+<button class="tile" data-sort={sort} class:busy class:armed class:live onclick={() => { tap(); onclick(); }}>
   <span class="square" class:full={look?.full && !color} style:background={background} style:color={ink}>
     {#if image}<img src={image} alt="" onload={(e) => (look = iconBackground(e.currentTarget as HTMLImageElement))} onerror={() => (missing = picture)} />{:else if picture}<b class="letter">{[...name.trim()][0]?.toUpperCase() ?? ''}</b>{:else if Icon}<Icon />{/if}
   </span>

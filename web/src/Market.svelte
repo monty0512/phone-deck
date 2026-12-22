@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Setup from './Setup.svelte';
   import X from '@tabler/icons-svelte/icons/x';
   import { onMount } from 'svelte';
   import { marketRanges, type Market, type MarketRange, type Quote } from '../../shared/market.ts';
@@ -72,7 +73,7 @@
           <span class="spark">{#if q.series.length > 1}<Spark series={[{ values: q.series, color: color(q) }]} fit />{/if}</span>
           <span class="price"><b>{money(q, q.price)}</b><small class={tone(q)}>{pct(q)}</small></span>
         </button>
-      {:else}<span class="note">{t('marketEmpty')}</span>{/each}
+      {:else}<Setup text={t('marketEmpty')} section="market" {t} />{/each}
     </div>
     <span class="foot">{t('marketDelay')}{#if data.failed.length} · {t('marketMissing', { list: data.failed.join(', ') })}{/if}</span>
   {/if}

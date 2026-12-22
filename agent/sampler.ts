@@ -7,7 +7,7 @@ import type { Control, Proc, Settings, Snapshot } from '../shared/types.ts';
 import { watchNeeds } from '../shared/alerts.ts';
 import { createDesktop } from './desktop.ts';
 import { Obs } from './obs.ts';
-import { createPlatform, readGpu, type RawProc } from './platform.ts';
+import { createPlatform, readBattery, readGpu, type RawProc } from './platform.ts';
 import { fetchWeather } from './weather.ts';
 
 /** Share of time each core was busy between two readings, 0 to 100. */
@@ -118,6 +118,7 @@ export class Sampler {
     this.obs.start();
     repeat(5000, async () => { this.data.cpu.temp = await this.platform.cpuTemp(); });
     repeat(30_000, async () => { this.data.disks = (await this.platform.disks()) ?? this.data.disks; });
+    repeat(60_000, async () => { this.data.battery = await readBattery(); });
     repeat(5000, async () => { this.data.ping = this.settings().ping ? await tcpPing() : null; });
     repeat(1000, () => this.weather());
   }
