@@ -185,6 +185,8 @@ Todo funciona también en el modo por comando, salvo los iconos de las ventanas.
 
 Cada botón ejecuta uno o varios pasos en orden y se detiene si uno falla: abrir una app, archivo o dirección, enviar un atajo, ejecutar un comando, cambiar un volumen, controlar la música u OBS, llamar a un webhook o a Home Assistant, bloquear o suspender, iniciar el pomodoro y esperar.
 
+Cada sistema tiene sus propios botones: el panel muestra los de Windows, Mac o Linux según la computadora que estés viendo. La primera vez que conectas un Mac o un Linux aparece el grupo **Aplicaciones** con las que tenga instaladas. En **Botones**, las pestañas Windows, Mac y Linux muestran cada lista, y abajo tocas las apps de ese equipo para agregarlas o quitarlas.
+
 Los atajos van a la ventana activa de la PC. Windows no los entrega a programas abiertos como administrador.
 
 Para OBS, activa **Herramientas → Ajustes del servidor WebSocket** y copia el puerto y la contraseña en **Botones**.

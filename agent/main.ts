@@ -59,6 +59,7 @@ try {
   if (has('--tray') && process.platform === 'win32') await warnBusy(e.port, store.config.settings.lang);
   process.exit(1);
 }
+void app.addApps().catch((e) => console.error('apps:', e));
 console.log(`Phone Deck ${version}\nSettings: ${address}\nPreview:  ${address}/panel`);
 if (has('--open')) openSettings();
 

@@ -1,8 +1,12 @@
-import { defaultControl, forPanel, readControl, readSteps } from '../agent/control.ts';
+import { defaultControl, forPanel, readControl, readSteps, thisSystem } from '../agent/control.ts';
+import { appsGroup, groupsOf, systems, withGroups } from '../shared/systems.ts';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { parseKeys } from '../agent/keys.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defaults, mergeConnection, mergeSettings } from '../agent/config.ts';
+import { defaults, Store, mergeConnection, mergeSettings } from '../agent/config.ts';
 import { isAllowed, originOf } from '../agent/network.ts';
 import { findDevice, newDeviceKey, PairingCode } from '../agent/pairing.ts';
 import { parseNvidia } from '../agent/platform.ts';
@@ -99,4 +103,33 @@ test('a phone never learns what a button runs', () => {
   const c = defaultControl('es');
   c.groups[0].buttons[0].steps = [{ type: 'webhook', method: 'GET', url: 'http://home', body: '', auth: 'Bearer secret' }];
   assert.ok(!JSON.stringify(forPanel(c.groups)).match(/secret|home|steps/));
+});
+
+test('every system has buttons of its own', () => {
+  const apps = (...targets: string[]) => targets.map((target) => ({ name: target.replace(/^.*[\\/!]|\.\w+$/g, ''), target }));
+  const mac = appsGroup('mac', apps('/Applications/Notes Plus.app', '/System/Applications/Notes.app', '/Applications/Safari.app', '/System/Library/CoreServices/Finder.app', '/Applications/Otra.app'), 'es');
+  assert.deepEqual(mac.buttons.map((b) => [b.id, b.name]), [['files', 'Finder'], ['app-safari', 'Safari'], ['app-notes', 'Notas']]);
+  const linux = appsGroup('linux', apps('/usr/share/applications/org.gnome.Nautilus.desktop', '/usr/share/applications/firefox_firefox.desktop', '/usr/share/applications/org.gnome.Terminal.desktop', '/usr/share/applications/decode.desktop'), 'en');
+  assert.deepEqual(linux.buttons.map((b) => b.id), ['files', 'app-firefox', 'app-terminal']);
+  const windows = appsGroup('windows', apps('shell:AppsFolder\\Microsoft.Windows.Explorer', 'shell:AppsFolder\\Chrome', 'shell:AppsFolder\\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App'), 'es');
+  assert.deepEqual(windows.buttons.map((b) => b.id), ['app-files', 'app-chrome', 'app-notes']);
+  for (const system of systems) {
+    const c = defaultControl('es', system), own = groupsOf(c, system)!;
+    const next = withGroups(c, system, [appsGroup(system, [], 'es'), ...own]);
+    assert.deepEqual(readControl(next), next);
+    for (const other of systems) if (other !== system) assert.deepEqual(groupsOf(next, other), groupsOf(c, other));
+  }
+  assert.throws(() => readControl({ ...defaultControl('es', 'windows'), mac: [{ id: 'a', name: '', buttons: [] }] }), /mac\.0\.name/);
+});
+
+test('buttons from before stay with the PC they were made on', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskpilot-own-'));
+  const old = { groups: [{ id: 'mine', name: 'Mine', buttons: [] }], obs: { enabled: false, port: 4455, password: '' } };
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ control: old }));
+  const { config } = new Store(dir);
+  assert.deepEqual(config.control.groups, old.groups);
+  assert.deepEqual(groupsOf(config.control, thisSystem), old.groups);
+  assert.equal(config.added.includes('apps'), thisSystem === 'windows');
+  assert.ok(!defaults().added.includes('apps'));
+  fs.rmSync(dir, { recursive: true, force: true });
 });

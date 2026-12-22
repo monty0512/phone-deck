@@ -12,7 +12,8 @@ import type { Note } from '../shared/desk.ts';
 import { readNotes } from './desk.ts';
 import { defaultAi } from './ai.ts';
 import { defaultCalendar, readCalendar } from './calendar.ts';
-import { defaultControl, readControl } from './control.ts';
+import { groupsOf, withGroups } from '../shared/systems.ts';
+import { defaultControl, readControl, thisSystem } from './control.ts';
 import { defaultProfiles, readBefore, readProfiles, type Profiles } from '../shared/profiles.ts';
 import { readPages } from './pages.ts';
 
@@ -159,6 +160,8 @@ export class Store {
       for (const [k, v] of Object.entries(saved.ai ?? {})) mergeAi(this.config.ai, { [k]: v });
       if (Array.isArray(saved.devices)) this.config.devices = saved.devices.map((d: StoredDevice) => ({ ...d, pages: d.pages ? readPages(d.pages) : null, theme: isTheme(d.theme) ? d.theme : '' }));
       if (saved.control !== undefined) this.config.control = readControl(saved.control);
+      // Before every system had buttons of its own, the only ones there were belonged to this PC.
+      if (saved.control !== undefined && !groupsOf(this.config.control, thisSystem)) this.config.control = withGroups(this.config.control, thisSystem, this.config.control.groups);
       if (saved.pages !== undefined) this.config.pages = readPages(saved.pages);
       const added: string[] = Array.isArray(saved.added) ? saved.added.filter((x: unknown) => typeof x === 'string') : [];
       // Pages that came later: a design saved before them gets each once, and keeps it removed if removed.
@@ -176,6 +179,8 @@ export class Store {
         this.config.pages = growAi(this.config.pages);
         added.push('ai-v2');
       }
+      // The group with the usual apps: someone who already has buttons on Windows keeps them as they are.
+      if (thisSystem === 'windows' && !added.includes('apps')) added.push('apps');
       const list = readProfiles(saved.profiles?.list);
       if (list) {
         const active = list.some((p) => p.id === saved.profiles.active) ? saved.profiles.active : null;

@@ -80,7 +80,7 @@
 
 {#if type === 'button'}
   {#if single}<div class="keys one" style:--tile="5.5rem">{@render pad(single, title || single.name)}</div>
-  {:else}<span class="label"><Grid size="1.1em" />{title || t('w_button')}</span><span class="note">{t('pickButton')}</span>{/if}
+  {:else}<span class="label"><Grid size="1.1em" />{title || t('w_button')}</span><span class="note">{t(source && groups.length ? 'otherSystem' : 'pickButton')}</span>{/if}
 {:else if type === 'buttons'}
   <span class="label split">
     <span class="label"><Grid size="1.1em" />{title || t('quick')}</span>

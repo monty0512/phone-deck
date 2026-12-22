@@ -392,6 +392,7 @@ public class MainActivity extends Activity {
         commandScreen = col;
 
         LinearLayout systems = new LinearLayout(this);
+        systems.setBaselineAligned(false);
         left.addView(systems, gap(12));
         TextView title = text("", 20, TEXT, true), how = text("", 14, MUTED, false), cmd = text("", 18, 0xFF7BD88F, false);
         left.addView(title, gap(14));
@@ -418,17 +419,21 @@ public class MainActivity extends Activity {
         };
         for (int i = 0; i < 3; i++) {
             int n = i;
-            TextView tab = tabs[i] = text(names[i], 15, TEXT, true);
+            int letters = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT ? 13 : 15;
+            TextView tab = tabs[i] = text(names[i], letters, TEXT, true);
             android.graphics.drawable.Drawable icon = getDrawable(icons[i]);
             icon.setBounds(0, 0, dp(20), dp(20));
             tab.setCompoundDrawablesRelative(icon, null, null, null);
             tab.setCompoundDrawablePadding(dp(7));
             tab.setGravity(Gravity.CENTER_VERTICAL);
-            tab.setPadding(dp(12), dp(12), dp(12), dp(12));
+            tab.setPadding(dp(9), dp(12), dp(9), dp(12));
+            // Standing up they are narrow: "Windows" gets smaller before it breaks in two lines and out of its row.
+            tab.setMaxLines(1);
+            tab.setAutoSizeTextTypeUniformWithConfiguration(10, letters, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
             tab.setClickable(true);
             tab.setFocusable(true);
             tab.setOnClickListener(v -> pick.accept(n));
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(48), 1f);
             if (i > 0) p.leftMargin = dp(8);
             systems.addView(tab, p);
         }

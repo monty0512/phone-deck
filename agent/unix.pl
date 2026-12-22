@@ -615,6 +615,10 @@ sub apps {
             $desktop{lc $exec} ||= "$folder/$f" if $exec;
         }
     }
+    if ($mac) {
+        # The Finder lives apart, and so does Safari on newer Macs, where the folder does not list it.
+        for my $f ('/System/Library/CoreServices/Finder.app', '/Applications/Safari.app') { push @list, { name => basename($f, '.app'), target => $f } if -e $f && !grep { $_->{target} eq $f } @list }
+    }
     $desktopAt = time;
     @list = sort { lc $a->{name} cmp lc $b->{name} } @list;
     \@list;
@@ -655,7 +659,7 @@ my ($appsKept, $appsAt) = (undef, 0);
 sub app_like {
     my @names = names_of(@_) or return undef;
     ($appsKept, $appsAt) = (apps(), time) if !$appsKept || time - $appsAt > 60;
-    my @all = map { [$_->{target}, plain_name($_->{name}), plain_name($_->{target})] } @$appsKept, $mac ? { name => 'Finder', target => '/System/Library/CoreServices/Finder.app' } : ();
+    my @all = map { [$_->{target}, plain_name($_->{name}), plain_name($_->{target})] } @$appsKept;
     for my $n (@names) { for (@all) { return $_->[0] if $_->[1] eq $n || $_->[2] eq $n } }
     for my $n (grep { length > 3 } @names) { for (@all) { return $_->[0] if index(" $_->[1] ", " $n ") >= 0 || length $_->[1] > 3 && index(" $n ", " $_->[1] ") >= 0 } }
     undef;

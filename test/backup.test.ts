@@ -8,6 +8,7 @@ function state() {
   const c = defaults();
   c.control.obs.password = 'obs-secret';
   c.control.groups[0].buttons[0].steps = [{ type: 'webhook', method: 'POST', url: 'https://example.com/hook', body: '', auth: 'Bearer secret' }];
+  c.control.mac = [{ id: 'm', name: 'Mac', buttons: [{ id: 'mb', name: 'M', icon: 'bolt', confirm: false, steps: [{ type: 'webhook', method: 'POST', url: 'https://example.com/mac', body: '', auth: 'Bearer secret' }] }] }];
   const devices = [{ id: 'd1', name: 'Tablet', pages: c.pages, theme: 'light' }] as Device[];
   return { ...c, devices };
 }
@@ -26,6 +27,7 @@ test('restoring keeps the secrets already here, and skips devices that are gone'
   const control = restoreSteps(b, s).find(([, path]) => path.endsWith('/control'))![2] as typeof s.control;
   assert.equal(control.obs.password, 'obs-secret');
   assert.equal((control.groups[0].buttons[0].steps[0] as any).auth, 'Bearer secret');
+  assert.equal((control.mac![0].buttons[0].steps[0] as any).auth, 'Bearer secret');
   assert.ok(!restoreSteps(b, { ...s, devices: [] }).some(([, path]) => path.includes('d1')));
   // On another PC, a secret that was never there stays empty, and a setting it does not know is left out.
   const other = { ...defaults(), devices: [] };

@@ -4,6 +4,7 @@
   import { makeBackup, readBackup, restoreSteps, type Backup } from '../../shared/backup.ts';
   import type { Parcel } from '../../shared/packages.ts';
   import type { Profiles } from '../../shared/profiles.ts';
+  import { groupsOf, systems } from '../../shared/systems.ts';
   import type { AdminState } from '../../shared/types.ts';
   import { api } from './api.ts';
   import type { Key, T } from './i18n.ts';
@@ -63,7 +64,7 @@
     busy = false;
   }
   const holds = $derived(found ? ([
-    ['backupPages', found.pages.length], ['backupButtons', found.control.groups.reduce((n, g) => n + g.buttons.length, 0)], ['backupProfiles', found.profiles.length],
+    ['backupPages', found.pages.length], ['backupButtons', systems.flatMap((x) => groupsOf(found!.control, x) ?? []).reduce((n, g) => n + g.buttons.length, 0)], ['backupProfiles', found.profiles.length],
     ['backupThemes', found.settings.themes?.length ?? 0], ['backupParcels', found.parcels.length]] as [Key, number][]) : []);
 </script>
 

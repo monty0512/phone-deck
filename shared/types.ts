@@ -1,6 +1,7 @@
 import type { Alerts } from './alerts.ts';
 import type { AutoPages } from './autopages.ts';
 import type { Page } from './layout.ts';
+import type { System } from './systems.ts';
 
 export type Lang = 'es' | 'en';
 export const builtInThemes = ['midnight', 'light', 'amber'] as const;
@@ -63,7 +64,11 @@ export type SystemAction = 'lock' | 'suspend' | 'shutdown';
 export interface Button { id: string; name: string; icon: string; color?: string; confirm: boolean; steps: Step[] }
 export interface Group { id: string; name: string; buttons: Button[] }
 export interface Control {
+  /** The buttons of Windows PCs. */
   groups: Group[];
+  /** Those of the other systems, once a computer with that system has connected (see systems.ts). */
+  mac?: Group[];
+  linux?: Group[];
   obs: { enabled: boolean; port: number; password: string };
 }
 
@@ -274,6 +279,8 @@ export interface AdminState {
   feeds: Record<string, FeedStatus>;
   /** Set when the settings are kept on a phone and this page reached it from a PC connected by command: that PC's name. */
   phone?: string;
+  /** What this PC runs. */
+  system: System;
 }
 
 export interface PairInfo { code: string; expiresAt: number; url: string; qr: string }

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import os from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Button, Control, Group, Lang, MediaAction, PanelGroup, RunResult, Step } from '../shared/types.ts';
+import { withGroups, type System } from '../shared/systems.ts';
 import type { Desktop } from './desktop.ts';
 import { parseKeys } from './keys.ts';
 import type { Obs } from './obs.ts';
@@ -58,9 +59,8 @@ export const readSteps = (v: unknown, at = 'steps'): Step[] => items(v, 20, at, 
   return { type: s.type, ...shape<object>(s, stepRules[s.type as Step['type']] as Record<string, Check>, where) } as Step;
 });
 
-/** A clean copy of what settings sent. Throws an Error naming the first bad field. */
-export function readControl(v: any): Control {
-  const groups = items<Group>(v?.groups, 20, 'groups', (g, at) => ({
+function readGroups(v: any, name: string): Group[] {
+  const groups = items<Group>(v, 20, name, (g, at) => ({
     ...shape<Pick<Group, 'id' | 'name'>>(g, { id, name: text(40) }, at),
     buttons: items<Button>(g.buttons, 60, `${at}.buttons`, (b, where) => ({
       ...shape<PanelGroup['buttons'][number]>(b, { id, name: text(40), icon: (i) => typeof i === 'string' && /^[a-z0-9-]{1,40}$/.test(i), confirm: isBool }, where),
@@ -70,36 +70,48 @@ export function readControl(v: any): Control {
   }));
   const ids = groups.flatMap((g) => [g.id, ...g.buttons.map((b) => b.id)]);
   if (new Set(ids).size !== ids.length) throw new Error('ids');
-  return { groups, obs: shape(v.obs, { enabled: isBool, port: (p) => Number.isInteger(p) && p >= 1 && p <= 65535, password: text(200, 0) }, 'obs') };
+  return groups;
+}
+/** A clean copy of what settings sent. Throws an Error naming the first bad field. */
+export function readControl(v: any): Control {
+  return {
+    groups: readGroups(v?.groups, 'groups'), ...(v.mac !== undefined && { mac: readGroups(v.mac, 'mac') }), ...(v.linux !== undefined && { linux: readGroups(v.linux, 'linux') }),
+    obs: shape(v.obs, { enabled: isBool, port: (p) => Number.isInteger(p) && p >= 1 && p <= 65535, password: text(200, 0) }, 'obs'),
+  };
 }
 
 /** `image` names the picture a button shows instead of its icon, or ''. */
 export const forPanel = (groups: Group[], image: (b: Button) => string = () => ''): PanelGroup[] =>
   groups.map((g) => ({ id: g.id, name: g.name, buttons: g.buttons.map((b) => ({ id: b.id, name: b.name, icon: b.icon, ...(b.color ? { color: b.color } : {}), confirm: b.confirm, image: image(b) })) }));
 
-/** A few buttons that work on any computer, to show what is possible. */
-export function defaultControl(lang: Lang): Control {
-  const es = lang === 'es', win = process.platform === 'win32', mac = process.platform === 'darwin';
+/** What this PC runs, as the lists of buttons call it. */
+export const thisSystem: System = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'mac' : 'linux';
+
+/** A few shortcuts of that system, to show what is possible. */
+export function workGroup(lang: Lang, system: System): Group {
+  const es = lang === 'es', win = system === 'windows', mac = system === 'mac';
   const mod = mac ? 'win' : 'ctrl';
   const button = (key: string, name: string, icon: string, ...steps: Step[]): Button => ({ id: key, name, icon, confirm: false, steps });
   const keys = (k: string): Step => ({ type: 'keys', keys: k });
   return {
-    groups: [{
-      id: 'start', name: es ? 'Trabajo' : 'Work',
-      buttons: [
-        button('browser', 'GitHub', 'brand-github', { type: 'url', url: 'https://github.com' }),
-        ...(win ? [
-          button('files', es ? 'Archivos' : 'Files', 'folder', keys('win+e')),
-          button('desktop', es ? 'Escritorio' : 'Desktop', 'app-window', keys('win+d')),
-          button('capture', es ? 'Captura' : 'Screenshot', 'screenshot', keys('win+printscreen')),
-        ] : []),
-        button('copy', es ? 'Copiar' : 'Copy', 'copy', keys(`${mod}+c`)),
-        button('paste', es ? 'Pegar' : 'Paste', 'clipboard', keys(`${mod}+v`)),
-        button('focus', es ? 'Enfoque' : 'Focus', 'target-arrow', { type: 'audio', target: 'mic', action: 'mute', volume: 0 }, { type: 'pomodoro' }),
-      ],
-    }],
-    obs: { enabled: false, port: 4455, password: '' },
+    id: 'start', name: es ? 'Trabajo' : 'Work',
+    buttons: [
+      button('browser', 'GitHub', 'brand-github', { type: 'url', url: 'https://github.com' }),
+      ...(win ? [
+        button('files', es ? 'Archivos' : 'Files', 'folder', keys('win+e')),
+        button('desktop', es ? 'Escritorio' : 'Desktop', 'app-window', keys('win+d')),
+      ] : []),
+      button('capture', es ? 'Captura' : 'Screenshot', 'screenshot', keys(win ? 'win+printscreen' : mac ? 'shift+win+3' : 'printscreen')),
+      button('copy', es ? 'Copiar' : 'Copy', 'copy', keys(`${mod}+c`)),
+      button('paste', es ? 'Pegar' : 'Paste', 'clipboard', keys(`${mod}+v`)),
+      button('focus', es ? 'Enfoque' : 'Focus', 'target-arrow', { type: 'audio', target: 'mic', action: 'mute', volume: 0 }, { type: 'pomodoro' }),
+    ],
   };
+}
+
+export function defaultControl(lang: Lang, system = thisSystem): Control {
+  const c: Control = { groups: [workGroup(lang, 'windows')], obs: { enabled: false, port: 4455, password: '' } };
+  return system === 'windows' ? c : withGroups(c, system, [workGroup(lang, system)]);
 }
 
 /** Runs through the system's shell. Programs that stay open count as started after 10 seconds. */

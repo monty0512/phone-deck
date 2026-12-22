@@ -7,7 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import QRCode from 'qrcode';
 import type { Page } from '../shared/layout.ts';
-import type { AdminState, CustomTheme, DiscordAction, OpenApp, PairInfo, Settings, Step, Tasks } from '../shared/types.ts';
+import type { AdminState, CustomTheme, DiscordAction, Group, OpenApp, PairInfo, Settings, Step, Tasks } from '../shared/types.ts';
+import { appsGroup, groupsOf, withGroups } from '../shared/systems.ts';
 import { callActions, discordActions, discordKeys } from '../shared/types.ts';
 import type { InstalledApp } from './desktop.ts';
 import { parseKeys } from './keys.ts';
@@ -20,7 +21,7 @@ import { isCustomTheme, isTheme, mergeAi, mergeConnection, mergeSettings, type S
 import { Ai } from './ai.ts';
 import { Crew } from './crew.ts';
 import { Calendars, readCalendar } from './calendar.ts';
-import { forPanel, isMediaAction, isSystemAction, isTarget, isVolume, readControl, readSteps, runAll, runSteps, type Tools } from './control.ts';
+import { forPanel, isMediaAction, isSystemAction, isTarget, isVolume, readControl, readSteps, runAll, runSteps, thisSystem, type Tools } from './control.ts';
 import { profileSteps, readBefore, readProfiles } from '../shared/profiles.ts';
 import { AppIcons, iconTarget } from './icons.ts';
 import { canAnswer, readPages, reorder } from './pages.ts';
@@ -123,11 +124,13 @@ export class App {
     this.icons = new AppIcons(o.store.dir, (target) => this.idle(() => this.sampler.desktop.icon(target)));
   }
 
-  private get buttons() { return forPanel(this.o.store.config.control.groups, (b) => this.icons.get(iconTarget(b))?.name ?? ''); }
+  /** The buttons of this PC's system. */
+  private get groups(): Group[] { return groupsOf(this.o.store.config.control, thisSystem) ?? []; }
+  private get buttons() { return forPanel(this.groups, (b) => this.icons.get(iconTarget(b))?.name ?? ''); }
 
   /** Icons take a moment to read, so the buttons go out first and again once they are ready. */
   private loadIcons(fresh: boolean) {
-    this.icons.load(this.o.store.config.control.groups, fresh)
+    this.icons.load(this.groups, fresh)
       .then((changed) => { if (changed) this.broadcast('buttons', this.buttons); })
       .catch((e) => console.error('icons:', e));
   }
@@ -140,6 +143,21 @@ export class App {
     this.loadIcons(false);
     this.notices.start();
     this.calendars.start();
+  }
+
+  /** Once: a group with the usual apps this PC has, before the others. */
+  async addApps(): Promise<void> {
+    const { config } = this.o.store;
+    if (config.added.includes('apps')) return;
+    const apps = await this.idle(() => this.sampler.desktop.apps());
+    if (!apps.length || config.added.includes('apps')) return;
+    const group = appsGroup(thisSystem, apps, config.settings.lang), taken = new Set(this.groups.flatMap((g) => [g.id, ...g.buttons.map((b) => b.id)]));
+    group.buttons = group.buttons.filter((b) => !taken.has(b.id));
+    if (group.buttons.length && !taken.has(group.id) && this.groups.length < 20) config.control = withGroups(config.control, thisSystem, [group, ...this.groups]);
+    config.added.push('apps');
+    this.o.store.save();
+    this.broadcast('buttons', this.buttons);
+    this.loadIcons(false);
   }
 
   private deviceOf(id: string | null) { return id ? this.o.store.config.devices.find((d) => d.id === id) : undefined; }
@@ -329,7 +347,7 @@ export class App {
       return send(res, 200, { ok: await this.sampler.platform.mediaAction(action) });
     }
     if (route === 'GET /api/icon') {
-      const button = store.config.control.groups.flatMap((g) => g.buttons).find((b) => b.id === url.searchParams.get('b'));
+      const button = this.groups.flatMap((g) => g.buttons).find((b) => b.id === url.searchParams.get('b'));
       const icon = button && this.icons.get(iconTarget(button));
       if (!icon) throw new HttpError(404, 'no-icon');
       res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Length': icon.data.length });
@@ -343,7 +361,7 @@ export class App {
     }
     if (route === 'POST /api/button') {
       const { id } = await readJson(req);
-      const button = store.config.control.groups.flatMap((g) => g.buttons).find((b) => b.id === id);
+      const button = this.groups.flatMap((g) => g.buttons).find((b) => b.id === id);
       if (!button) throw new HttpError(404, 'no-button');
       if (this.running.has(button.id)) throw new HttpError(409, 'running');
       this.running.add(button.id);
@@ -654,7 +672,7 @@ export class App {
         this.broadcast('pages', (id: string | null) => this.pagesFor(id));
         return send(res, 200, { ok: true });
       }
-      const g = store.config.control.groups.find((x) => x.id === group);
+      const g = this.groups.find((x) => x.id === group);
       if (!g) throw new HttpError(404, 'no-group');
       const next = reorder(g.buttons, buttons, (b) => b.id);
       if (!next) throw new HttpError(400, 'bad-order');
@@ -712,7 +730,9 @@ export class App {
     }
     if (route === 'PUT /api/admin/control') {
       const before = store.config.control.obs;
-      store.config.control = checked(readControl)(await readJson(req, 1_000_000));
+      // A list that was not sent (an older backup has only the Windows one) stays as it is.
+      const { mac, linux } = store.config.control;
+      store.config.control = { ...(mac && { mac }), ...(linux && { linux }), ...checked(readControl)(await readJson(req, 1_000_000)) };
       store.save();
       if (JSON.stringify(before) !== JSON.stringify(store.config.control.obs)) this.sampler.obs.restart();
       this.broadcast('buttons', this.buttons);
@@ -897,7 +917,7 @@ export class App {
     const { settings, connection, control, pages, ai, devices } = this.o.store.config;
     const online = new Set(this.streams.values());
     return {
-      version: this.o.version, autostart: this.autostart, settings, connection, control, pages,
+      system: thisSystem, version: this.o.version, autostart: this.autostart, settings, connection, control, pages,
       ai: { claude: ai.claude, codex: ai.codex, answers: ai.answers, chat: ai.chat, tasks: ai.tasks, github: ai.github, copilotCredits: ai.copilotCredits, hasToken: ai.githubToken !== '', hooks: hooksInstalled() },
       fingerprint: this.o.cert.fingerprint,
       addresses: await this.addresses(),

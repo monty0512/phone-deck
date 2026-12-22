@@ -93,9 +93,10 @@
   .l.on { background: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--accent); }
   .tabs .tab.tab { background: none; border: 0; color: var(--muted); font: inherit; font-size: .8rem; padding: 2px 8px; border-radius: 999px; min-height: 0; }
   .tabs [aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
-  /* Covers in rows as tall as the widget allows (two rows when it is tall enough), sliding sideways. */
+  /* A swipe that finds no more games turns the page: with few of them, the widget would not let anyone past.
+     Covers in rows as tall as the widget allows (two rows when it is tall enough), sliding sideways. */
   .shelf { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows, 1), minmax(0, 1fr)); grid-auto-columns: var(--cover);
-    gap: 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; scroll-snap-type: x proximity; }
+    gap: 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; scroll-snap-type: x proximity; }
   .shelf::-webkit-scrollbar { display: none; }
   .box.box { width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: color-mix(in srgb, var(--text) 8%, transparent);
     scroll-snap-align: start; box-shadow: 0 4px 12px rgb(0 0 0 / .3); transition: transform .12s; }

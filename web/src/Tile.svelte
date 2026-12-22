@@ -7,8 +7,11 @@
     name: string; id: string; image?: string; icon?: typeof Bolt; color?: string;
     busy?: boolean; armed?: boolean; live?: boolean; sort?: string; onclick: () => void;
   }
-  let { name, id, image = '', icon: Icon, color, busy = false, armed = false, live = false, sort, onclick }: Props = $props();
+  let { name, id, image: picture = '', icon: Icon, color, busy = false, armed = false, live = false, sort, onclick }: Props = $props();
 
+  // An app without an icon of its own shows its first letter.
+  let missing = $state('');
+  const image = $derived(picture === missing ? '' : picture);
   let look = $state<{ full: boolean; bg: string } | null>(null);
   // A colour someone chose always wins; an app icon otherwise picks its own background.
   const background = $derived(color ? (color === 'white' ? '#fff' : gradient(color)) : image ? (look?.bg ?? 'transparent') : gradient(colorFor(id)));
@@ -17,7 +20,7 @@
 
 <button class="tile" data-sort={sort} class:busy class:armed class:live {onclick}>
   <span class="square" class:full={look?.full && !color} style:background={background} style:color={ink}>
-    {#if image}<img src={image} alt="" onload={(e) => (look = iconBackground(e.currentTarget as HTMLImageElement))} />{:else if Icon}<Icon />{/if}
+    {#if image}<img src={image} alt="" onload={(e) => (look = iconBackground(e.currentTarget as HTMLImageElement))} onerror={() => (missing = picture)} />{:else if picture}<b class="letter">{[...name.trim()][0]?.toUpperCase() ?? ''}</b>{:else if Icon}<Icon />{/if}
   </span>
   <span class="name">{name}</span>
 </button>
@@ -34,6 +37,7 @@
   img { width: 74%; height: 74%; object-fit: contain; }
   /* An icon that brings its own square: a little smaller, on its own colour, so its picture keeps the margin the others have. */
   .full img { width: 84%; height: 84%; object-fit: contain; border-radius: 20%; }
+  .letter { font-size: calc(var(--tile, 3.7rem) * .46); font-weight: 600; line-height: 1; }
   .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--name, .78rem); font-weight: 500; }
   .tile:active .square { transform: scale(.88); filter: brightness(1.15); }
   .busy .square { filter: brightness(.7); }

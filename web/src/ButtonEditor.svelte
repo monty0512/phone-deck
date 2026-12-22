@@ -3,17 +3,21 @@
   import Up from '@tabler/icons-svelte/icons/arrow-up';
   import Plus from '@tabler/icons-svelte/icons/plus';
   import Trash from '@tabler/icons-svelte/icons/trash';
-  import { onMount } from 'svelte';
-  import type { Audio, Button, Control, ObsState, RunResult, Step } from '../../shared/types.ts';
+  import Check from '@tabler/icons-svelte/icons/check';
+  import { onMount, untrack } from 'svelte';
+  import { groupsOf, systems, withGroups, type System } from '../../shared/systems.ts';
+  import type { Audio, Button, Control, Group, ObsState, RunResult, Step } from '../../shared/types.ts';
   import { api, ApiError } from './api.ts';
   import type { Key, T } from './i18n.ts';
   import { iconOf, icons } from './icons.ts';
   import Tile from './Tile.svelte';
+  import { systemIcon, systemName } from './systems.ts';
   import { gradient, tileChoices } from './tiles.ts';
   import { moveTo, sortable } from './sortable.ts';
 
-  interface Props { control: Control; t: T; save: (next: Control) => Promise<void>; pages?: { id: string; name: string }[]; themes?: { id: string; name: string }[] }
-  let { control, t, save, pages = [], themes = [] }: Props = $props();
+  /** `system`: what the connected PC runs. `all`: the lists of every system, on a phone; an installed Phone Deck has only its own. */
+  interface Props { control: Control; system: System; all?: boolean; t: T; save: (next: Control) => Promise<void>; pages?: { id: string; name: string }[]; themes?: { id: string; name: string }[] }
+  let { control, system, all = false, t, save, pages = [], themes = [] }: Props = $props();
 
   const fresh: { [K in Step['type']]: () => Step } = {
     app: () => ({ type: 'app', target: '', name: '' }),
@@ -49,7 +53,12 @@
   let obsForm = $state({ port: '4455', password: '' });
   let obsMessage = $state<Key | ''>('');
 
-  const group = $derived(control.groups.find((g) => g.id === groupId) ?? control.groups[0]);
+  let tab = $state(untrack(() => system));
+  /** The PC's own apps and sounds, and trying things out, only make sense for the system that is connected. */
+  const here = $derived(tab === system);
+  const known = $derived(groupsOf(control, tab) !== undefined);
+  const groups = $derived(groupsOf(control, tab) ?? []);
+  const group = $derived(groups.find((g) => g.id === groupId) ?? groups[0]);
   const id = () => crypto.randomUUID();
   const copy = <V,>(v: V): V => JSON.parse(JSON.stringify(v));
 
@@ -69,24 +78,24 @@
     const step = /steps\.(\d+)/.exec(at);
     message = { bad: true, text: step ? t('badStep', { n: String(Number(step[1]) + 1) }) : t(at ? 'badButton' : 'saveFailed') };
   }
-  async function store(groups: Control['groups'], done?: () => void) {
-    try { await save({ ...control, groups }); message = null; done?.(); } catch (e) { explain(e); }
+  async function store(next: Group[], done?: () => void) {
+    try { await save(withGroups(control, tab, next)); message = null; done?.(); } catch (e) { explain(e); }
   }
-  const withButtons = (buttons: Button[]) => control.groups.map((g) => (g.id === group.id ? { ...g, buttons } : g));
+  const withButtons = (buttons: Button[]) => groups.map((g) => (g.id === group.id ? { ...g, buttons } : g));
 
   async function addGroup() {
     const g = { id: id(), name: t('newGroup'), buttons: [] };
-    await store([...control.groups, g], () => { groupId = g.id; draft = null; });
+    await store([...groups, g], () => { groupId = g.id; draft = null; });
   }
   async function removeGroup() {
     if (group.buttons.length && !confirm(t('removeGroupAsk', { name: group.name }))) return;
     draft = null;
-    await store(control.groups.filter((g) => g.id !== group.id));
+    await store(groups.filter((g) => g.id !== group.id));
   }
   async function renameGroup(input: HTMLInputElement) {
     const name = input.value.trim();
     if (!name) input.value = group.name;
-    else if (name !== group.name) await store(control.groups.map((g) => (g.id === group.id ? { ...g, name } : g)));
+    else if (name !== group.name) await store(groups.map((g) => (g.id === group.id ? { ...g, name } : g)));
   }
 
   function edit(b: Button | null) {
@@ -109,9 +118,9 @@
     await store(withButtons(group.buttons.filter((b) => b.id !== gone)), () => (draft = null));
   }
   // While dragging, the new order shows at once; it is saved when the item is let go.
-  let groupOrder = $state.raw<Control['groups'] | null>(null);
+  let groupOrder = $state.raw<Group[] | null>(null);
   let buttonOrder = $state.raw<Button[] | null>(null);
-  const groupsShown = $derived(groupOrder ?? control.groups);
+  const groupsShown = $derived(groupOrder ?? groups);
   const buttonsShown = $derived(buttonOrder ?? group?.buttons ?? []);
   async function sortedGroups() { const next = groupOrder; if (next) await store(next); groupOrder = null; }
   async function sortedButtons() { const next = buttonOrder; if (next) await store(withButtons(next)); buttonOrder = null; }
@@ -122,6 +131,22 @@
     [list[i], list[j]] = [list[j], list[i]];
     await store(withButtons(list));
   }
+  // The apps of this PC: a tap adds one to the group, another takes it out.
+  let search = $state('');
+  let adding = $state(false);
+  const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const found = $derived(apps.filter((a) => plain(a.name).includes(plain(search.trim()))));
+  /** The button that only opens that app. One that does more is not taken out with a tap. */
+  const opener = (target: string) => group?.buttons.find((b) => b.steps.length === 1 && b.steps[0].type === 'app' && b.steps[0].target === target);
+  async function toggleApp(a: { name: string; target: string }) {
+    if (adding) return;
+    const has = opener(a.target);
+    adding = true;
+    await store(withButtons(has ? group.buttons.filter((b) => b.id !== has.id)
+      : [...group.buttons, { id: id(), name: a.name.trim().slice(0, 40), icon: 'app', confirm: false, steps: [{ type: 'app', target: a.target, name: a.name.slice(0, 200) }] }]));
+    adding = false;
+  }
+
   async function attempt() {
     busy = true;
     message = null;
@@ -174,11 +199,18 @@
   }
 </script>
 
-<datalist id="apps">{#each apps as a}<option value={a.name}></option>{/each}</datalist>
+<datalist id="apps">{#each here ? apps : [] as a}<option value={a.name}></option>{/each}</datalist>
 <datalist id="procs">{#each procs as p}<option value={p}></option>{/each}</datalist>
 <datalist id="scenes">{#each obs?.scenes ?? [] as s}<option value={s}></option>{/each}</datalist>
 
 <div class="card">
+  {#if all}
+    <div class="systems" role="group" aria-label={t('systemButtons')}>
+      {#each systems as x}{@const Icon = systemIcon[x]}<button aria-pressed={tab === x} onclick={() => { tab = x; draft = null; message = null; }}><Icon size={18} />{systemName[x]}</button>{/each}
+      <small>{t(here ? 'systemHere' : 'systemOther', { name: systemName[tab] })}</small>
+    </div>
+  {/if}
+  {#if !known}<p class="muted">{t('systemFirst', { name: systemName[tab] })}</p>{:else}
   <div class="tabs" use:sortable={{ move: (a, b) => (groupOrder = moveTo(groupsShown, (g) => g.id, a, b)), done: sortedGroups }}>
     {#each groupsShown as g (g.id)}<button data-sort={g.id} title={t('dragToSort')} aria-pressed={g.id === group?.id} onclick={() => { groupId = g.id; draft = null; message = null; }}>{g.name}</button>{/each}
     <button class="quiet" onclick={addGroup}><Plus size={16} />{t('group')}</button>
@@ -198,7 +230,20 @@
     </div>
   {/if}
   {#if message && !draft}<p class:error={message.bad} role="status">{message.text}</p>{/if}
+  {/if}
 </div>
+
+{#if here && known && group && apps.length && !draft}
+  <div class="card">
+    <div class="line"><span class="help"><b>{t('appsHere', { name: group.name })}</b><small>{t('appsHereHelp')}</small></span><input type="search" placeholder={t('findApp')} aria-label={t('findApp')} bind:value={search} /></div>
+    <div class="grid apps">
+      {#each found as a (a.target)}
+        {@const has = !!opener(a.target)}
+        <button class="tile" aria-pressed={has} disabled={!has && group.buttons.length >= 60} onclick={() => toggleApp(a)}><img class="app" src={iconUrl(a.target)} alt="" loading="lazy" onerror={(e) => ((e.currentTarget as HTMLElement).style.visibility = 'hidden')} /><span>{a.name}</span>{#if has}<i class="has"><Check size={14} /></i>{/if}</button>
+      {/each}
+    </div>
+  </div>
+{/if}
 
 {#if draft}
   <form class="card" onsubmit={(e) => { e.preventDefault(); void saveDraft(); }}>
@@ -314,7 +359,7 @@
       {/if}
       <span class="gap"></span>
       <button type="button" onclick={() => (draft = null)}>{t('cancel')}</button>
-      <button type="button" disabled={busy} onclick={attempt}>{t(busy ? 'trying' : 'try')}</button>
+      {#if here}<button type="button" disabled={busy} onclick={attempt}>{t(busy ? 'trying' : 'try')}</button>{/if}
       <button class="primary">{t('save')}</button>
     </div>
   </form>
@@ -334,6 +379,13 @@
 <p class="muted">{t('controlSafety')}</p>
 
 <style>
+  .systems { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+  .systems button { display: inline-flex; align-items: center; gap: 7px; }
+  .systems small { margin-left: 4px; }
+  .help { display: flex; flex-direction: column; flex: 2 1 14rem; }
+  .apps { max-height: 19rem; overflow-y: auto; padding: 2px; }
+  .apps .tile { position: relative; cursor: pointer; }
+  .has { position: absolute; top: 5px; right: 5px; display: flex; padding: 2px; border-radius: 50%; background: var(--accent); color: #fff; }
   .tabs, .line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .line > input:not([type='number']), .line > select { flex: 1 1 8rem; }
   .line input[type='number'] { width: 5.5rem; }

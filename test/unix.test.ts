@@ -1,4 +1,5 @@
 /** The helper for Mac and Linux, and its connection to a phone. DESKPILOT_SH runs it somewhere else, such as Git for Windows. */
+import { appsGroup } from '../shared/systems.ts';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -36,7 +37,15 @@ test('answers the installed Phone Deck line by line', { skip }, async () => {
   const lines = readline.createInterface({ input: child.stdout! })[Symbol.asyncIterator]();
   const ask = async (o: object) => { child.stdin!.write(JSON.stringify(o) + '\n'); return JSON.parse((await lines.next()).value!); };
   assert.equal(await ask({ do: 'nothing-like-this' }), null);
-  assert.ok(Array.isArray((await ask({ do: 'apps' })).list));
+  const apps = (await ask({ do: 'apps' })).list;
+  assert.ok(Array.isArray(apps));
+  // The apps a Mac's buttons start with; two of them are not where the others are.
+  if (process.platform === 'darwin') {
+    const ids = appsGroup('mac', apps, 'es').buttons.map((b) => b.id);
+    for (const id of ['files', 'app-safari', 'app-notes', 'app-calculator', 'app-terminal', 'app-settings']) assert.ok(ids.includes(id), `${id} in ${ids}`);
+    assert.equal(new Set(apps.map((a: any) => a.target)).size, apps.length);
+    for (const name of ['Finder', 'Safari']) assert.equal(apps.filter((a: any) => a.name === name).length, 1, name);
+  }
   assert.equal((await ask({ do: 'launch', target: '/no/such/file' })).ok, false);
   assert.equal((await ask({ do: 'press', keys: 'hello+x' })).ok, false);
   assert.equal((await ask({ do: 'open-found', path: '/etc/passwd' })).ok, false, 'only what a search gave');

@@ -2,6 +2,7 @@ import { fullAlerts } from './alerts.ts';
 import type { Page } from './layout.ts';
 import type { Parcel } from './packages.ts';
 import type { Profile } from './profiles.ts';
+import { mapGroups, systems, groupsOf } from './systems.ts';
 import type { AdminState, Control, Settings } from './types.ts';
 
 /** Everything someone set up, in one file. Without passwords, the keys that join phones and PC, or private calendar addresses. */
@@ -16,7 +17,7 @@ type State = Pick<AdminState, 'settings' | 'pages' | 'control' | 'devices'>;
 /** The buttons without their secrets: the OBS password and the authorization of webhooks. */
 function withoutSecrets(c: Control): Control {
   return {
-    groups: c.groups.map((g) => ({ ...g, buttons: g.buttons.map((b) => ({ ...b, steps: b.steps.map((s) => (s.type === 'webhook' ? { ...s, auth: '' } : s)) })) })),
+    ...mapGroups(c, (groups) => groups.map((g) => ({ ...g, buttons: g.buttons.map((b) => ({ ...b, steps: b.steps.map((s) => (s.type === 'webhook' ? { ...s, auth: '' } : s)) })) }))),
     obs: { ...c.obs, password: '' },
   };
 }
@@ -35,7 +36,7 @@ export function readBackup(text: string): Backup | null {
   const list = (x: unknown) => Array.isArray(x) && x.every((y) => typeof y === 'object' && y !== null);
   if (typeof v !== 'object' || v === null || v.app !== 'phone-deck' || v.version !== 1 || !Number.isFinite(v.at)) return null;
   if (typeof v.settings !== 'object' || v.settings === null || !list(v.pages) || !v.pages.length || !list(v.control?.groups) || typeof v.control.obs !== 'object' || v.control.obs === null) return null;
-  if (!v.control.groups.every((g: any) => list(g.buttons) && g.buttons.every((b: any) => list(b.steps)))) return null;
+  for (const groups of [v.control.groups, v.control.mac ?? [], v.control.linux ?? []]) if (!list(groups) || !groups.every((g: any) => list(g.buttons) && g.buttons.every((b: any) => list(b.steps)))) return null;
   if (!list(v.profiles) || !list(v.parcels) || !list(v.designs)) return null;
   return { ...v, from: String(v.from ?? '') };
 }
@@ -44,9 +45,9 @@ export type Change = [method: string, path: string, body: unknown];
 
 /** What to send to leave everything as the backup says. Secrets that are still on this Phone Deck stay. */
 export function restoreSteps(b: Backup, now: State): Change[] {
-  const auth = new Map(now.control.groups.flatMap((g) => g.buttons.flatMap((x) => x.steps.flatMap((s, i) => (s.type === 'webhook' ? [[`${x.id}:${i}:${s.url}`, s.auth] as const] : [])))));
+  const auth = new Map(systems.flatMap((s) => groupsOf(now.control, s) ?? []).flatMap((g) => g.buttons.flatMap((x) => x.steps.flatMap((s, i) => (s.type === 'webhook' ? [[`${x.id}:${i}:${s.url}`, s.auth] as const] : [])))));
   const control: Control = {
-    groups: b.control.groups.map((g) => ({ ...g, buttons: g.buttons.map((x) => ({ ...x, steps: x.steps.map((s, i) => (s.type === 'webhook' && !s.auth ? { ...s, auth: auth.get(`${x.id}:${i}:${s.url}`) ?? '' } : s)) })) })),
+    ...mapGroups(b.control, (groups) => groups.map((g) => ({ ...g, buttons: g.buttons.map((x) => ({ ...x, steps: x.steps.map((s, i) => (s.type === 'webhook' && !s.auth ? { ...s, auth: auth.get(`${x.id}:${i}:${s.url}`) ?? '' } : s)) })) }))),
     obs: { ...b.control.obs, password: b.control.obs.password || now.control.obs.password },
   };
   // A newer Phone Deck may have saved settings this one does not have.

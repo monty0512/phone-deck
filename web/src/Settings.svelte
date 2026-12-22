@@ -19,6 +19,8 @@
   import Tablet from '@tabler/icons-svelte/icons/device-tablet';
   import Users from '@tabler/icons-svelte/icons/devices';
   import { onMount } from 'svelte';
+  import { groupsOf, systems } from '../../shared/systems.ts';
+  import { systemName } from './systems.ts';
   import type { AdminState, Connection, Control, PairInfo, Settings } from '../../shared/types.ts';
   import { api, ApiError } from './api.ts';
   import AiSettings from './AiSettings.svelte';
@@ -126,6 +128,12 @@
     try { await change('PATCH', `/api/admin/devices/${encodeURIComponent(id)}`, { theme }); } catch { error = 'saveFailed'; }
   }
 
+  /** For the design: the buttons of this PC, and after them those only another system has. */
+  const choices = $derived.by(() => {
+    if (!data) return [];
+    const { control, system } = data, own = groupsOf(control, system) ?? [], seen = new Set(own.flatMap((g) => [g.id, ...g.buttons.map((b) => b.id)]));
+    return [...own, ...systems.filter((x) => x !== system).flatMap((x) => (groupsOf(control, x) ?? []).map((g) => ({ ...g, name: `${systemName[x]} · ${g.name}`, buttons: g.buttons.filter((b) => !seen.has(b.id)) })).filter((g) => !seen.has(g.id) || g.buttons.length))];
+  });
   const saveControl = (next: Control) => change('PUT', '/api/admin/control', next);
 
   function savePort() {
@@ -265,12 +273,12 @@
         {/if}
         {#if !target || target.pages}
           {#key design}
-            <LayoutEditor saved={target?.pages ?? data.pages} device={design} groups={data.control.groups} online={data.devices.filter((d) => d.online && (target ? d.id === target.id : !d.pages)).length} {t}
+            <LayoutEditor saved={target?.pages ?? data.pages} device={design} groups={choices} online={data.devices.filter((d) => d.online && (target ? d.id === target.id : !d.pages)).length} {t}
               save={(pages) => change('PUT', `/api/admin/pages${design ? `?device=${encodeURIComponent(design)}` : ''}`, pages)} bind:dirty={unsaved} />
           {/key}
         {/if}
       {:else if section === 'buttons'}
-        <ButtonEditor control={data.control} {t} save={saveControl} pages={data.pages.map((p) => ({ id: p.id, name: pageName(p, t) || p.id }))} themes={s.themes.map((x) => ({ id: x.id, name: x.name }))} />
+        <ButtonEditor control={data.control} system={data.system} all={!!data.phone} {t} save={saveControl} pages={data.pages.map((p) => ({ id: p.id, name: pageName(p, t) || p.id }))} themes={s.themes.map((x) => ({ id: x.id, name: x.name }))} />
       {:else if section === 'profiles'}
         <ProfileSettings {s} pages={data.pages} {t} />
       {:else if section === 'ai'}

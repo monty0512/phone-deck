@@ -340,6 +340,7 @@ final class Link {
                 s.reset();
                 s.snapshot = null;
                 s.appsKept = new JSONArray();
+                s.system = body.optString("system").matches("mac|linux") ? body.getString("system") : "windows";
                 code = "";
                 ended = false;
                 latest = s.id;
@@ -441,6 +442,8 @@ final class Link {
         private boolean clipHidden;
         /** The PC's installed apps, asked again after a few minutes: listing them takes it a moment. */
         private JSONArray appsKept = new JSONArray();
+        /** windows, mac or linux: which buttons it shows. */
+        private volatile String system = "windows";
         private long appsAt;
         /** Pictures of the PC's open apps, by name, kept while the phone runs. */
         private final java.util.Map<String, byte[]> taskIcons = new java.util.concurrent.ConcurrentHashMap<>();
@@ -474,6 +477,45 @@ final class Link {
             int mine;
             synchronized (lock) { mine = epoch; }
             if (p != null) p.execute(() -> background(mine));
+            if (p != null) p.execute(() -> { try { addApps(); tell("buttons", panelButtons(system).toString()); } catch (Exception ignored) { } });
+        }
+
+        /** The first time a system connects, its buttons start with the usual apps that computer has. shared/systems.ts does the same on a PC. */
+        private void addApps() throws Exception {
+            synchronized (starting) {
+                if (!on || !startsNow(system)) return;
+                JSONArray apps = installed();
+                if (apps.length() == 0) return;
+                JSONObject d = defaults();
+                String lang = "es".equals(settings().optString("lang")) ? "es" : "en";
+                JSONArray wanted = d.getJSONObject("starters").getJSONArray(system), buttons = new JSONArray();
+                java.util.Set<String> taken = new java.util.HashSet<>();
+                for (int i = 0; i < wanted.length(); i++) {
+                    JSONObject w = wanted.getJSONObject(i);
+                    java.util.regex.Pattern match = java.util.regex.Pattern.compile(w.getString("match"), java.util.regex.Pattern.CASE_INSENSITIVE);
+                    for (int j = 0; j < apps.length(); j++) {
+                        String target = apps.getJSONObject(j).optString("target"), name = apps.getJSONObject(j).optString("name");
+                        if (!match.matcher(target).find()) continue;
+                        String shown = w.optString(lang, name);
+                        taken.add(w.getString("id"));
+                        buttons.put(new JSONObject().put("id", w.getString("id")).put("name", shown.substring(0, Math.min(40, shown.length()))).put("icon", "app").put("confirm", false)
+                            .put("steps", new JSONArray().put(new JSONObject().put("type", "app").put("target", target).put("name", name))));
+                        break;
+                    }
+                }
+                synchronized (editing) {
+                    if (!startsNow(system)) return;
+                    JSONObject c = control();
+                    boolean windows = system.equals("windows");
+                    JSONArray before = windows ? c.getJSONArray("groups") : new JSONArray().put(d.getJSONObject("work").getJSONObject(lang).getJSONObject(system)), next = new JSONArray();
+                    next.put(new JSONObject().put("id", "apps").put("name", lang.equals("es") ? "Aplicaciones" : "Apps").put("buttons", buttons));
+                    for (int i = 0; i < before.length(); i++) next.put(before.get(i));
+                    // Saving the Mac's list also saves the Windows one as it came: that one can still get its apps.
+                    boolean untouched = !prefs.contains("control") || prefs.getBoolean("windowsNew", false);
+                    prefs.edit().putString("control", c.put(listOf(system), next).toString()).putBoolean("windowsNew", untouched && !windows).apply();
+                }
+            }
+            broadcastButtons();
         }
 
         /** About once a second: the PC's readings and answers come in, and what it has to do goes back. */
@@ -538,7 +580,7 @@ final class Link {
                 return;
             }
             if (req.method.equals("POST") && p.equals("/api/calendar/join")) { join(req, reply); return; }
-            if (req.method.equals("POST") && p.equals("/api/order")) { reorder(req, reply); return; }
+            if (req.method.equals("POST") && p.equals("/api/order")) { reorder(system, req, reply); return; }
             if (req.method.equals("GET") && p.equals("/api/tasks")) { tasks(reply); return; }
             if (req.method.equals("GET") && p.equals("/api/market")) { reply.json(200, market()); return; }
             if (req.method.equals("GET") && p.equals("/api/market/chart")) { marketChart(req.param("symbol"), req.param("range"), reply); return; }
@@ -558,7 +600,7 @@ final class Link {
             OutputStream out = reply.events();
             write(out, "settings", settingsNow().toString());
             write(out, "pages", pagesNow());
-            write(out, "buttons", panelButtons().toString());
+            write(out, "buttons", panelButtons(system).toString());
             write(out, "ai", ai.state().toString());
             write(out, "ics", icsSource().toString());
             String snap;
@@ -605,7 +647,7 @@ final class Link {
             String name;
             name = this.name;
             return new JSONObject()
-                .put("version", version).put("autostart", JSONObject.NULL).put("phone", name)
+                .put("system", system).put("version", version).put("autostart", JSONObject.NULL).put("phone", name)
                 .put("settings", settings()).put("connection", new JSONObject().put("wifi", false).put("remote", false).put("port", 8766))
                 .put("control", control()).put("pages", new JSONArray(pages())).put("ai", ai.form())
                 .put("devices", new JSONArray()).put("addresses", new JSONArray()).put("fingerprint", tls.fingerprint)
@@ -615,7 +657,7 @@ final class Link {
         private void admin(String what, Http.Request req, Http.Reply reply) throws Exception {
             String route = req.method + " " + what;
             switch (route) {
-                case "GET state": reply.json(200, adminState().toString()); return;
+                case "GET state": addApps(); reply.json(200, adminState().toString()); return;
                 case "PATCH settings": {
                     JSONObject patch = new JSONObject(req.text()), s = settings(), known = defaults().getJSONObject("settings");
                     for (java.util.Iterator<String> k = patch.keys(); k.hasNext(); ) {
@@ -646,8 +688,16 @@ final class Link {
                 case "PUT control": {
                     Object c = req.body.length > MAX_SAVED ? null : new org.json.JSONTokener(req.text()).nextValue();
                     if (!(c instanceof JSONObject) || ((JSONObject) c).optJSONArray("groups") == null) { reply.json(400, "{\"error\":\"bad-control\"}"); return; }
-                    prefs.edit().putString("control", c.toString()).apply();
-                    broadcast("buttons", panelButtons().toString());
+                    synchronized (editing) {
+                        // A list that was not sent (an older backup has only the Windows one) stays as it is.
+                        JSONObject now = control(), next = (JSONObject) c;
+                        for (String s : new String[] { "mac", "linux" }) {
+                            if (next.has(s) && next.optJSONArray(s) == null) next.remove(s);
+                            if (!next.has(s) && now.has(s)) next.put(s, now.get(s));
+                        }
+                        prefs.edit().putString("control", next.toString()).putBoolean("windowsNew", false).apply();
+                    }
+                    broadcastButtons();
                     reply.json(200, adminState().toString());
                     return;
                 }
@@ -772,7 +822,7 @@ final class Link {
         }
 
         private void icon(String buttonId, Http.Reply reply) throws Exception {
-            JSONObject b = button(buttonId);
+            JSONObject b = button(system, buttonId);
             String target = b == null ? null : iconTarget(b);
             byte[] png = target == null ? null : iconFor(target);
             if (png == null) { reply.json(404, "{\"error\":\"no-icon\"}"); return; }
@@ -859,7 +909,7 @@ final class Link {
                     break;
                 }
                 case "button": {
-                    JSONObject b = button(in.optString("id"));
+                    JSONObject b = button(system, in.optString("id"));
                     if (b == null) { reply.json(404, "{\"error\":\"no-button\"}"); return; }
                     JSONArray steps = b.optJSONArray("steps");
                     for (int i = 0; steps != null && i < steps.length(); i++) if ("pomodoro".equals(steps.getJSONObject(i).optString("type"))) pomodoro = true;
@@ -1399,7 +1449,7 @@ final class Link {
     }
 
     /** A panel can put the pages and the buttons in another order; it never sees or changes what they do. */
-    private void reorder(Http.Request req, Http.Reply reply) throws Exception {
+    private void reorder(String system, Http.Request req, Http.Reply reply) throws Exception {
         JSONObject in = new JSONObject(req.text());
         if (in.has("pages")) {
             JSONArray next = reorder(new JSONArray(pages()), in.optJSONArray("pages"));
@@ -1409,20 +1459,18 @@ final class Link {
             reply.json(200, "{\"ok\":true}");
             return;
         }
-        JSONObject c = control();
-        JSONArray groups = c.getJSONArray("groups");
-        for (int g = 0; g < groups.length(); g++) {
-            JSONObject group = groups.getJSONObject(g);
-            if (!group.optString("id").equals(in.optString("group"))) continue;
+        synchronized (editing) {
+            JSONObject c = control(), group = null;
+            JSONArray groups = c.optJSONArray(listOf(system));
+            for (int g = 0; groups != null && g < groups.length(); g++) if (groups.getJSONObject(g).optString("id").equals(in.optString("group"))) group = groups.getJSONObject(g);
+            if (group == null) { reply.json(404, "{\"error\":\"no-group\"}"); return; }
             JSONArray next = reorder(group.getJSONArray("buttons"), in.optJSONArray("buttons"));
             if (next == null) { reply.json(400, "{\"error\":\"bad-order\"}"); return; }
             group.put("buttons", next);
             prefs.edit().putString("control", c.toString()).apply();
-            broadcast("buttons", panelButtons().toString());
-            reply.json(200, "{\"ok\":true}");
-            return;
         }
-        reply.json(404, "{\"error\":\"no-group\"}");
+        broadcastButtons();
+        reply.json(200, "{\"ok\":true}");
     }
 
     /** The settings the panel shows, with a theme being tried out on top. */
@@ -1885,6 +1933,26 @@ final class Link {
         return null;
     }
 
+    /** Held while the buttons are read, changed and saved. */
+    private final Object editing = new Object();
+    /** Held while a PC is asked for the apps its system starts with. */
+    private final Object starting = new Object();
+
+    /** Where the buttons of a system are; Windows keeps the name from when there was one list for all. */
+    private static String listOf(String system) { return system.equals("windows") ? "groups" : system; }
+
+    /** Whether nobody has used or changed the buttons of that system yet. */
+    private boolean startsNow(String system) throws Exception {
+        return system.equals("windows") ? !prefs.contains("control") || prefs.getBoolean("windowsNew", false) : !control().has(system);
+    }
+
+    /** The buttons of a system; until its apps are known, only the usual shortcuts. */
+    private JSONArray groups(String system) throws Exception {
+        JSONArray own = control().optJSONArray(listOf(system));
+        if (own != null) return own;
+        return new JSONArray().put(defaults().getJSONObject("work").getJSONObject("es".equals(settings().optString("lang")) ? "es" : "en").getJSONObject(system));
+    }
+
     /** The buttons, kept on the phone, so they come along to any PC. */
     private JSONObject control() throws Exception {
         String saved = prefs.getString("control", null);
@@ -1906,8 +1974,8 @@ final class Link {
         return c;
     }
 
-    private JSONObject button(String id) throws Exception {
-        JSONArray groups = control().getJSONArray("groups");
+    private JSONObject button(String system, String id) throws Exception {
+        JSONArray groups = groups(system);
         for (int g = 0; g < groups.length(); g++) {
             JSONArray buttons = groups.getJSONObject(g).getJSONArray("buttons");
             for (int i = 0; i < buttons.length(); i++) if (buttons.getJSONObject(i).getString("id").equals(id)) return buttons.getJSONObject(i);
@@ -1916,8 +1984,8 @@ final class Link {
     }
 
     /** The buttons as the panel shows them: without their steps. */
-    private JSONArray panelButtons() throws Exception {
-        JSONArray groups = control().getJSONArray("groups"), out = new JSONArray();
+    private JSONArray panelButtons(String system) throws Exception {
+        JSONArray groups = groups(system), out = new JSONArray();
         for (int g = 0; g < groups.length(); g++) {
             JSONObject group = groups.getJSONObject(g);
             JSONArray buttons = group.getJSONArray("buttons"), shown = new JSONArray();
@@ -1939,6 +2007,9 @@ final class Link {
         if (b.length > 11 && new String(b, 8, 4, StandardCharsets.US_ASCII).equals("WEBP")) return "image/webp";
         return "image/jpeg";
     }
+
+    /** Each panel gets those of the PC it shows. */
+    private void broadcastButtons() throws Exception { for (Session s : everyone()) s.tell("buttons", panelButtons(s.system).toString()); }
 
     /** To every panel, settings page and notice, whichever PC it is about. */
     private void broadcast(String event, String data) { for (Session s : everyone()) s.tell(event, data); }
