@@ -184,16 +184,16 @@ test('a phone changes pages, looks and app buttons, and nothing else', async () 
   assert.equal((await call('panel', 'PATCH', '/api/edit/settings', { rest: 7 }, as)).status, 400);
   await call('panel', 'PATCH', '/api/edit/settings', { theme, rest: 5 }, as);
   // A button is one of the apps of this PC: never something written on the phone, and never one that does more.
-  const { control } = store.config, groups = structuredClone(control.groups);
+  const buttonsBefore = store.config.control;
   const mine: Button = { id: 'danger', name: 'x', icon: 'bolt', steps: [{ type: 'command', command: 'echo 1' }] } as never;
-  control.groups[0].buttons = [mine];
-  const group = control.groups[0].id;
+  store.config.control = withGroups(buttonsBefore, thisSystem, [{ id: 'own', name: 'Own', buttons: [mine] }]);
+  const group = 'own';
   assert.ok((await call('panel', 'POST', '/api/edit/button', { group, target: 'cmd /c calc' }, as)).status >= 400);
   assert.ok((await call('panel', 'POST', '/api/edit/button', { group, button: mine }, as)).status >= 400);
   const gone = await call('panel', 'POST', '/api/edit/button', { group, remove: 'danger' }, as);
   assert.deepEqual([gone.status, gone.body.error], [409, 'only-pc']);
-  assert.equal(control.groups[0].buttons.length, 1);
-  control.groups = groups;
+  assert.equal(groupsOf(store.config.control, thisSystem)![0].buttons.length, 1);
+  store.config.control = buttonsBefore;
 });
 
 test('OBS: signs in, shows the scenes, switches and records', { timeout: 30_000 }, async () => {
