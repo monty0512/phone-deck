@@ -21,7 +21,7 @@
   import { onMount } from 'svelte';
   import { groupsOf, systems } from '../../shared/systems.ts';
   import { systemName } from './systems.ts';
-  import type { AdminState, Connection, Control, PairInfo, Settings } from '../../shared/types.ts';
+  import type { AdminState, Connection, Control, Design, PairInfo, Settings } from '../../shared/types.ts';
   import { api, ApiError } from './api.ts';
   import AiSettings from './AiSettings.svelte';
   import ButtonEditor from './ButtonEditor.svelte';
@@ -30,7 +30,9 @@
   import CalendarSettings from './CalendarSettings.svelte';
   import MarketSettings from './MarketSettings.svelte';
   import { pageName } from './layout.ts';
+  import type { Page } from '../../shared/layout.ts';
   import NoticeSettings from './NoticeSettings.svelte';
+  import DesignPicker from './DesignPicker.svelte';
   import ProfileSettings from './ProfileSettings.svelte';
   import Bolt from '@tabler/icons-svelte/icons/bolt';
   import ThemeEditor from './ThemeEditor.svelte';
@@ -63,6 +65,8 @@
 
   function update(next: AdminState) {
     if (pairing && data && next.devices.length > data.devices.length) { pairing = null; justPaired = true; }
+    // On a phone the editor opens with the design this PC shows.
+    if (!data && next.design) design = next.design;
     data = next;
     if (next.phone && !onPhone.includes(section)) section = 'layout';
     applyTheme(next.settings);
@@ -124,14 +128,19 @@
     if (pages === null && !confirm(t('designBackAsk'))) return;
     try { await change('PUT', `/api/admin/pages?device=${encodeURIComponent(id)}`, pages); unsaved = false; } catch { error = 'saveFailed'; }
   }
+  async function putDesign(d: Design, pages: Page[] | null) {
+    try { await change('PUT', `/api/admin/pages?device=${encodeURIComponent(d.id)}`, pages); unsaved = false; } catch { error = 'saveFailed'; }
+  }
+  /** Every page there is, in any design: buttons and rules can go to one that only some PCs have. */
+  const everyPage = $derived([...new Map([...(data?.designs ?? []).flatMap((d) => d.pages ?? []), ...(data?.pages ?? [])].map((p) => [p.id, p])).values()]);
   async function deviceTheme(id: string, theme: string) {
     try { await change('PATCH', `/api/admin/devices/${encodeURIComponent(id)}`, { theme }); } catch { error = 'saveFailed'; }
   }
 
-  /** For the design: the buttons of this PC, and after them those only another system has. */
+  /** For the design: the buttons of the system it is for, or of this PC, and after them those only another system has. */
   const choices = $derived.by(() => {
     if (!data) return [];
-    const { control, system } = data, own = groupsOf(control, system) ?? [], seen = new Set(own.flatMap((g) => [g.id, ...g.buttons.map((b) => b.id)]));
+    const { control } = data, system = data.designs?.find((d) => d.id === design)?.system || data.system, own = groupsOf(control, system) ?? [], seen = new Set(own.flatMap((g) => [g.id, ...g.buttons.map((b) => b.id)]));
     return [...own, ...systems.filter((x) => x !== system).flatMap((x) => (groupsOf(control, x) ?? []).map((g) => ({ ...g, name: `${systemName[x]} · ${g.name}`, buttons: g.buttons.filter((b) => !seen.has(b.id)) })).filter((g) => !seen.has(g.id) || g.buttons.length))];
   });
   const saveControl = (next: Control) => change('PUT', '/api/admin/control', next);
@@ -243,6 +252,8 @@
         {#if data.devices.length}<p class="muted">{t('revokeHelp')}</p>{/if}
       {:else if section === 'layout'}
         {@const target = data.devices.find((d) => d.id === design)}
+        {@const kept = data.designs?.find((d) => d.id === design)}
+        {#if data.designs}<DesignPicker {data} design={kept?.id ?? ''} {t} pick={pickDesign} put={putDesign} />{:else}
         <div class="designs">
           <span class="muted">{t('designFor')}</span>
           <button aria-pressed={!target} onclick={() => pickDesign('')}><Users size={17} />{t('designAll')}</button>
@@ -271,16 +282,18 @@
             </label>
           </div>
         {/if}
-        {#if !target || target.pages}
-          {#key design}
-            <LayoutEditor saved={target?.pages ?? data.pages} device={design} groups={choices} online={data.devices.filter((d) => d.online && (target ? d.id === target.id : !d.pages)).length} {t}
-              save={(pages) => change('PUT', `/api/admin/pages${design ? `?device=${encodeURIComponent(design)}` : ''}`, pages)} bind:dirty={unsaved} />
+        {/if}
+        {#if !(kept ?? target) || (kept ?? target)?.pages}
+          {@const whose = (kept ?? target)?.id ?? ''}
+          {#key whose}
+            <LayoutEditor saved={(kept ?? target)?.pages ?? data.pages} device={whose} groups={choices} online={data.designs ? data.designs.filter((d) => d.shows === whose).length : data.devices.filter((d) => d.online && (target ? d.id === target.id : !d.pages)).length} {t}
+              save={(pages) => change('PUT', `/api/admin/pages${whose ? `?device=${encodeURIComponent(whose)}` : ''}`, pages)} bind:dirty={unsaved} />
           {/key}
         {/if}
       {:else if section === 'buttons'}
-        <ButtonEditor control={data.control} system={data.system} all={!!data.phone} {t} save={saveControl} pages={data.pages.map((p) => ({ id: p.id, name: pageName(p, t) || p.id }))} themes={s.themes.map((x) => ({ id: x.id, name: x.name }))} />
+        <ButtonEditor control={data.control} system={data.system} all={!!data.phone} {t} save={saveControl} pages={everyPage.map((p) => ({ id: p.id, name: pageName(p, t) || p.id }))} themes={s.themes.map((x) => ({ id: x.id, name: x.name }))} />
       {:else if section === 'profiles'}
-        <ProfileSettings {s} pages={data.pages} {t} />
+        <ProfileSettings {s} pages={everyPage} {t} />
       {:else if section === 'ai'}
         <AiSettings ai={data.ai} {t} {change} phone={!!data.phone} />
         <AlertSettings {s} {t} {set} claude />
@@ -291,7 +304,7 @@
       {:else if section === 'alerts'}
         <AlertSettings {s} {t} {set} />
       {:else if section === 'autoPages'}
-        <AutoPages {s} pages={data.pages} {t} {set} />
+        <AutoPages {s} pages={everyPage} {t} {set} />
       {:else if section === 'calendar'}
         <CalendarSettings cal={data.calendar} feeds={data.feeds} {t} {now} {change} />
       {:else if section === 'themes'}

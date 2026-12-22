@@ -119,6 +119,7 @@ Se abre Ajustes en `http://127.0.0.1:8765`. Para conectar un teléfono:
 - Editor visual para cambiar páginas y widgets, con diseños distintos para teléfono y tablet
 - Estilo por widget (anillo, barra, línea o número), color de acento y de fondo, y reloj con segundos, 12/24 h y clima
 - Temas propios, que se pueden exportar e importar, y diseño y tema distintos para cada dispositivo
+- Páginas y widgets propios para cada sistema y cada computadora, al conectarte por comando
 - App para Android
 - Calendario del mes con tus calendarios iCal y botón para unirse a videollamadas
 - Alertas de tu PC (GPU o CPU caliente, memoria, disco, internet y descargas) con franja, vibración o sonido, a tu gusto
@@ -202,6 +203,8 @@ Cada página tiene **Ajustar a la pantalla**, activado de serie: si sus widgets 
 Los dispositivos conectados muestran los cambios mientras editas, pero solo se conservan al pulsar **Guardar**. Una página sin widgets para un tipo de dispositivo no aparece en él.
 
 Al tocar un widget eliges su estilo y sus colores. Arriba puedes elegir un dispositivo y darle un diseño y un tema propios; los demás siguen el diseño de todos.
+
+Si te conectas por comando, arriba eliges un **sistema** (Windows, Mac o Linux) o una **computadora** en vez de un dispositivo. El panel muestra el diseño propio de esa computadora; si no tiene, el de su sistema; y si tampoco, el de todos. Cada diseño nuevo empieza como copia de otro, y al pasar de una computadora a otra cambian también las páginas.
 
 En **Ajustes → Temas** creas temas con tus colores, esquinas y tamaño del texto, y los ves en los paneles mientras los editas. **Exportar** guarda un archivo `.deskpilot-theme.json` para compartirlo, e **Importar** lo carga.
 

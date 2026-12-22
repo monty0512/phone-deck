@@ -261,6 +261,18 @@ export interface CalendarView {
   weekStart: 0 | 1;
 }
 
+/**
+ * The pages of a system (its `id` is the system's) or of one PC ("pc-…"), kept on a phone; null while it uses the next that applies:
+ * a PC its system's, and a system everyone's. `system` is '' for a PC last seen before that was kept.
+ */
+export interface Design {
+  id: string; name: string; system: System | ''; pages: Page[] | null;
+  /** The PC this settings page came from. */
+  here?: boolean;
+  /** Connected: the design it shows. */
+  shows?: string;
+}
+
 export interface AdminState {
   version: string;
   /** null where Phone Deck cannot start with the system. */
@@ -281,6 +293,9 @@ export interface AdminState {
   phone?: string;
   /** What this PC runs. */
   system: System;
+  /** On a phone: the designs of each system and each PC, and the one this PC shows ('' is everyone's). */
+  designs?: Design[];
+  design?: string;
 }
 
 export interface PairInfo { code: string; expiresAt: number; url: string; qr: string }

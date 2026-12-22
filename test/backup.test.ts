@@ -49,3 +49,16 @@ test('a backup from when there was one list of buttons goes to the system of the
   // A phone keeps the lists of every system: those buttons were for Windows.
   assert.equal(sent({ system: 'mac', phone: 'Mac' }).mac, undefined);
 });
+
+test('a phone keeps the designs of its systems and PCs in the backup', () => {
+  const s = state(), page = s.pages[0], pc = 'pc-0123456789ab';
+  const design = (id: string, pages: typeof s.pages | null) => ({ id, name: id.startsWith('pc-') ? 'Mi Mac' : '', system: 'mac' as const, pages });
+  const phone = { ...s, devices: [], phone: 'PC', designs: [design('windows', null), design('mac', [page]), design(pc, [page])] };
+  const b = readBackup(JSON.stringify(makeBackup(phone, s.profiles.list, [], '', 1)))!;
+  assert.deepEqual(b.designs.map((d) => d.id), ['mac', pc]);
+  const sent = restoreSteps(b, { ...phone, designs: [design('windows', [page]), design('mac', null)] }).filter(([, path]) => path.includes('device='));
+  assert.deepEqual(sent.map(([, path, body]) => [path, body === null]), [
+    ['/api/admin/pages?device=mac', false], [`/api/admin/pages?device=${pc}&name=Mi%20Mac`, false], ['/api/admin/pages?device=windows', true]]);
+  // An installed Phone Deck has devices, not systems.
+  assert.ok(!restoreSteps(b, { ...s, devices: [] }).some(([, path]) => path.includes('device=')));
+});

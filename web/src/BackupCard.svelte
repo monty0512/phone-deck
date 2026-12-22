@@ -48,7 +48,10 @@
       const { state, profiles, parcels } = await now();
       const steps = restoreSteps(found!, state);
       // With its secrets: this one never leaves the page.
-      const back = restoreSteps({ ...makeBackup(state, profiles.list, parcels, '', 0), control: state.control, designs: state.devices.map((d) => ({ id: d.id, name: d.name, pages: d.pages, theme: d.theme })) }, state);
+      const back = restoreSteps({ ...makeBackup(state, profiles.list, parcels, '', 0), control: state.control,
+        ...(!state.designs && { designs: state.devices.map((d) => ({ id: d.id, name: d.name, pages: d.pages, theme: d.theme })) }) },
+        // What the restore may have added has to go, too.
+        { ...state, designs: state.designs && found!.designs.map((d) => ({ ...d, system: '' as const })) });
       try {
         for (const [method, path, body] of steps) await api(method, path, body);
         tell('backupRestored');

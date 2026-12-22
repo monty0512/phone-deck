@@ -3,16 +3,16 @@ import type { Page } from './layout.ts';
 import type { Parcel } from './packages.ts';
 import type { Profile } from './profiles.ts';
 import { groupsOf, mapGroups, systems, withGroups } from './systems.ts';
-import type { AdminState, Control, Settings } from './types.ts';
+import type { AdminState, Control, Design, Settings } from './types.ts';
 
 /** Everything someone set up, in one file. Without passwords, the keys that join phones and PC, or private calendar addresses. */
 export interface Backup {
   app: 'phone-deck'; version: 1; at: number; from: string;
   settings: Partial<Settings>; pages: Page[]; control: Control; profiles: Profile[]; parcels: Parcel[];
-  /** Devices with a design of their own; put back only on those still paired. */
+  /** Devices with a design of their own, put back only on those still paired; from a phone, the systems and PCs that have one. */
   designs: { id: string; name: string; pages: Page[] | null; theme: string }[];
 }
-type State = Pick<AdminState, 'settings' | 'pages' | 'control' | 'devices'> & Partial<Pick<AdminState, 'system' | 'phone'>>;
+type State = Pick<AdminState, 'settings' | 'pages' | 'control' | 'devices'> & Partial<Pick<AdminState, 'system' | 'phone' | 'designs'>>;
 
 /** The buttons without their secrets: the OBS password and the authorization of webhooks. */
 function withoutSecrets(c: Control): Control {
@@ -25,7 +25,8 @@ function withoutSecrets(c: Control): Control {
 export function makeBackup(s: State, profiles: Profile[], parcels: Parcel[], from: string, at: number): Backup {
   return {
     app: 'phone-deck', version: 1, at, from, settings: s.settings, pages: s.pages, control: withoutSecrets(s.control), profiles, parcels,
-    designs: s.devices.filter((d) => d.pages || d.theme).map((d) => ({ id: d.id, name: d.name, pages: d.pages, theme: d.theme })),
+    designs: s.designs ? s.designs.filter((d) => d.pages).map((d) => ({ id: d.id, name: d.name, pages: d.pages, theme: '' }))
+      : s.devices.filter((d) => d.pages || d.theme).map((d) => ({ id: d.id, name: d.name, pages: d.pages, theme: d.theme })),
   };
 }
 
@@ -43,6 +44,13 @@ export function readBackup(text: string): Backup | null {
 
 export type Change = [method: string, path: string, body: unknown];
 
+/** On a phone: the designs of the backup, and none of those it did not have. */
+const restoreDesigns = (b: Backup, now: Design[]): Change[] => {
+  const put = b.designs.filter((d) => d.pages && /^(windows|mac|linux|pc-[0-9a-f]{12})$/.test(d.id));
+  const path = (id: string, name: string) => `/api/admin/pages?device=${encodeURIComponent(id)}${id.startsWith('pc-') ? `&name=${encodeURIComponent(name)}` : ''}`;
+  return [...put.map((d): Change => ['PUT', path(d.id, d.name), d.pages]), ...now.filter((d) => d.pages && !put.some((x) => x.id === d.id)).map((d): Change => ['PUT', path(d.id, ''), null])];
+};
+
 /** What to send to leave everything as the backup says. Secrets that are still on this Phone Deck stay. */
 export function restoreSteps(b: Backup, now: State): Change[] {
   // Made before every system had its own list: on an installed Phone Deck, those buttons were this PC's.
@@ -57,6 +65,7 @@ export function restoreSteps(b: Backup, now: State): Change[] {
   return [
     ['PATCH', '/api/admin/settings', settings], ['PUT', '/api/admin/control', control], ['PUT', '/api/admin/pages', b.pages],
     ['POST', '/api/profiles', { list: b.profiles }], ['PUT', '/api/parcels', b.parcels],
+    ...(now.designs ? restoreDesigns(b, now.designs) : []),
     ...b.designs.filter((d) => now.devices.some((x) => x.id === d.id)).flatMap((d): Change[] => [
       ['PUT', `/api/admin/pages?device=${encodeURIComponent(d.id)}`, d.pages], ['PATCH', `/api/admin/devices/${encodeURIComponent(d.id)}`, { theme: d.theme }]]),
   ];

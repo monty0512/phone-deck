@@ -69,7 +69,8 @@ final class Link {
     /** Stands for no PC at all: the page still loads, and every order finds nobody. */
     private final Session none;
     /** What the settings page is trying out: shown on the panel until it saves or gives up. */
-    private String draftPages;
+    /** Pages being tried out in an editor, by the design they are for ('' is everyone's). */
+    private final java.util.Map<String, String> drafts = new java.util.HashMap<>();
     private JSONObject draftTheme;
     private long draftThemeAt;
     private String weather;
@@ -245,7 +246,7 @@ final class Link {
         lock.notifyAll();
         boolean any = false;
         for (Session other : sessions.values()) any |= other.on;
-        if (!any) { ended = true; draftPages = null; draftTheme = null; }
+        if (!any) { ended = true; drafts.clear(); draftTheme = null; }
         changed();
     }
 
@@ -351,7 +352,7 @@ final class Link {
             }
             // A new window starts without what Claude was doing in the one before.
             s.ai.crew(null);
-            remember(s.name);
+            remember(s.name, s.system);
             changed();
             s.begin();
             reply.json(200, "{}");
@@ -372,10 +373,10 @@ final class Link {
     }
 
     /** PCs connected by command, newest first, so the app can offer them again. */
-    private void remember(String name) {
+    private void remember(String name, String system) {
         try {
             JSONArray old = new JSONArray(prefs.getString("linked", "[]")), next = new JSONArray();
-            next.put(new JSONObject().put("name", name).put("at", System.currentTimeMillis()));
+            next.put(new JSONObject().put("name", name).put("at", System.currentTimeMillis()).put("system", system));
             for (int i = 0; i < old.length() && next.length() < 10; i++) if (!old.getJSONObject(i).optString("name").equals(name)) next.put(old.getJSONObject(i));
             prefs.edit().putString("linked", next.toString()).apply();
         } catch (Exception ignored) { }
@@ -385,7 +386,7 @@ final class Link {
         List<String[]> out = new ArrayList<>();
         try {
             JSONArray a = new JSONArray(prefs.getString("linked", "[]"));
-            for (int i = 0; i < a.length(); i++) out.add(new String[] { a.getJSONObject(i).getString("name"), String.valueOf(a.getJSONObject(i).getLong("at")), idOf(a.getJSONObject(i).getString("name")) });
+            for (int i = 0; i < a.length(); i++) out.add(new String[] { a.getJSONObject(i).getString("name"), String.valueOf(a.getJSONObject(i).getLong("at")), idOf(a.getJSONObject(i).getString("name")), a.getJSONObject(i).optString("system") });
         } catch (Exception ignored) { }
         return out;
     }
@@ -549,7 +550,7 @@ final class Link {
             if (back) { changed(); begin(); }
             if (snap != null) tell("snapshot", snap.toString());
             if (!crew.isEmpty()) ai.crew(crew);
-            reply.json(200, "{\"commands\":[" + String.join(",", taken) + "],\"watch\":" + watchNeeds() + "}");
+            reply.json(200, "{\"commands\":[" + String.join(",", taken) + "],\"watch\":" + watchNeeds(this) + "}");
         }
 
         /** Sends one order with the next answer to the PC and waits for its result. */
@@ -580,7 +581,7 @@ final class Link {
                 return;
             }
             if (req.method.equals("POST") && p.equals("/api/calendar/join")) { join(req, reply); return; }
-            if (req.method.equals("POST") && p.equals("/api/order")) { reorder(system, req, reply); return; }
+            if (req.method.equals("POST") && p.equals("/api/order")) { reorder(this, req, reply); return; }
             if (req.method.equals("GET") && p.equals("/api/tasks")) { tasks(reply); return; }
             if (req.method.equals("GET") && p.equals("/api/market")) { reply.json(200, market()); return; }
             if (req.method.equals("GET") && p.equals("/api/market/chart")) { marketChart(req.param("symbol"), req.param("range"), reply); return; }
@@ -599,7 +600,7 @@ final class Link {
         private void stream(Http.Reply reply) throws Exception {
             OutputStream out = reply.events();
             write(out, "settings", settingsNow().toString());
-            write(out, "pages", pagesNow());
+            write(out, "pages", pagesNow(this));
             write(out, "buttons", panelButtons(system).toString());
             write(out, "ai", ai.state().toString());
             write(out, "ics", icsSource().toString());
@@ -649,7 +650,7 @@ final class Link {
             return new JSONObject()
                 .put("system", system).put("version", version).put("autostart", JSONObject.NULL).put("phone", name)
                 .put("settings", settings()).put("connection", new JSONObject().put("wifi", false).put("remote", false).put("port", 8766))
-                .put("control", control()).put("pages", new JSONArray(pages())).put("ai", ai.form())
+                .put("control", control()).put("pages", new JSONArray(pages())).put("designs", designs(this)).put("design", designOf(this)).put("ai", ai.form())
                 .put("devices", new JSONArray()).put("addresses", new JSONArray()).put("fingerprint", tls.fingerprint)
                 .put("androidApp", false).put("calendar", calendar()).put("feeds", new JSONObject(icsStatus));
         }
@@ -677,11 +678,21 @@ final class Link {
                     return;
                 }
                 case "PUT pages": {
-                    if (!req.param("device").isEmpty()) { reply.json(404, "{\"error\":\"no-device\"}"); return; }
-                    if (req.body.length > MAX_SAVED || !(new org.json.JSONTokener(req.text()).nextValue() instanceof JSONArray)) { reply.json(400, "{\"error\":\"bad-pages\"}"); return; }
+                    String whose = req.param("device");
+                    if (!whose.isEmpty() && !isDesign(whose)) { reply.json(404, "{\"error\":\"no-device\"}"); return; }
+                    Object pages = req.body.length > MAX_SAVED ? null : new org.json.JSONTokener(req.text()).nextValue();
+                    boolean drop = !whose.isEmpty() && pages == JSONObject.NULL;
+                    if (!drop && (!(pages instanceof JSONArray) || ((JSONArray) pages).length() == 0)) { reply.json(400, "{\"error\":\"bad-pages\"}"); return; }
+                    if (!whose.isEmpty()) {
+                        if (!keepDesign(whose, drop ? null : pages.toString(), req.param("name"))) { reply.json(400, "{\"error\":\"too-many\"}"); return; }
+                        synchronized (lock) { drafts.remove(whose); }
+                        broadcastPages();
+                        reply.json(200, adminState().toString());
+                        return;
+                    }
                     prefs.edit().putString("pages", new JSONArray(req.text()).toString()).putBoolean("addedTasks", true).putBoolean("addedMarket", true).putBoolean("addedDesk", true).apply();
-                    synchronized (lock) { draftPages = null; }
-                    broadcast("pages", pagesNow());
+                    synchronized (lock) { drafts.remove(""); }
+                    broadcastPages();
                     reply.json(200, adminState().toString());
                     return;
                 }
@@ -703,10 +714,11 @@ final class Link {
                 }
                 case "POST preview": {
                     JSONObject in = new JSONObject(req.text());
-                    if (!in.optString("device").isEmpty()) { reply.json(404, "{\"error\":\"no-device\"}"); return; }
+                    String whose = in.optString("device");
+                    if (!whose.isEmpty() && !isDesign(whose)) { reply.json(404, "{\"error\":\"no-device\"}"); return; }
                     JSONArray draft = in.optJSONArray("pages");
-                    synchronized (lock) { draftPages = draft == null ? null : draft.toString(); }
-                    broadcast("pages", pagesNow());
+                    synchronized (lock) { if (draft == null) drafts.remove(whose); else drafts.put(whose, draft.toString()); }
+                    broadcastPages();
                     reply.json(200, "{}");
                     return;
                 }
@@ -1449,13 +1461,17 @@ final class Link {
     }
 
     /** A panel can put the pages and the buttons in another order; it never sees or changes what they do. */
-    private void reorder(String system, Http.Request req, Http.Reply reply) throws Exception {
+    private void reorder(Session s, Http.Request req, Http.Reply reply) throws Exception {
+        String system = s.system;
         JSONObject in = new JSONObject(req.text());
         if (in.has("pages")) {
-            JSONArray next = reorder(new JSONArray(pages()), in.optJSONArray("pages"));
-            if (next == null) { reply.json(400, "{\"error\":\"bad-order\"}"); return; }
-            prefs.edit().putString("pages", next.toString()).apply();
-            broadcast("pages", pagesNow());
+            synchronized (editing) {
+                String whose = designOf(s);
+                JSONArray next = reorder(new JSONArray(pagesOf(whose)), in.optJSONArray("pages"));
+                if (next == null) { reply.json(400, "{\"error\":\"bad-order\"}"); return; }
+                prefs.edit().putString(whose.isEmpty() ? "pages" : DESIGN + whose, next.toString()).apply();
+            }
+            broadcastPages();
             reply.json(200, "{\"ok\":true}");
             return;
         }
@@ -1489,9 +1505,70 @@ final class Link {
         return s.put("themes", next).put("theme", t.optString("id"));
     }
 
-    private String pagesNow() throws Exception {
-        synchronized (lock) { if (draftPages != null) return draftPages; }
-        return pages();
+    // ---- Designs: everyone's, and those of a system ("mac") or of one PC ("pc-" and its id) that has its own ----
+
+    private static final String DESIGN = "design.", DESIGN_NAME = "designName.";
+
+    private static boolean isDesign(String whose) { return whose.matches("windows|mac|linux|pc-[0-9a-f]{12}"); }
+
+    /** Which design a PC shows: its own, or its system's, or everyone's (''). */
+    private String designOf(Session s) {
+        if (s.id.isEmpty()) return "";
+        return prefs.contains(DESIGN + "pc-" + s.id) ? "pc-" + s.id : prefs.contains(DESIGN + s.system) ? s.system : "";
+    }
+
+    private String pagesOf(String whose) throws Exception {
+        String own = whose.isEmpty() ? null : prefs.getString(DESIGN + whose, null);
+        return own == null ? pages() : own;
+    }
+
+    private String pagesNow(Session s) throws Exception {
+        String whose = designOf(s);
+        synchronized (lock) { if (drafts.containsKey(whose)) return drafts.get(whose); }
+        return pagesOf(whose);
+    }
+
+    private void broadcastPages() throws Exception { for (Session s : everyone()) s.tell("pages", pagesNow(s)); }
+
+    /** Keeps the design of a system or a PC; without pages, it goes back to the next one that applies. False if there are too many. */
+    private boolean keepDesign(String whose, String pages, String name) {
+        synchronized (editing) {
+            if (pages == null) { prefs.edit().remove(DESIGN + whose).remove(DESIGN_NAME + whose).apply(); return true; }
+            int n = 0;
+            for (String k : prefs.getAll().keySet()) if (k.startsWith(DESIGN)) n++;
+            if (n >= 30 && !prefs.contains(DESIGN + whose)) return false;
+            android.content.SharedPreferences.Editor e = prefs.edit().putString(DESIGN + whose, pages);
+            if (whose.startsWith("pc-")) {
+                String known = name;
+                for (String[] pc : linked()) if (whose.equals("pc-" + pc[2])) known = pc[0];
+                known = known.replaceAll("[^\\p{L}\\p{N} ._-]", "").trim();
+                e.putString(DESIGN_NAME + whose, known.isEmpty() ? "PC" : known.substring(0, Math.min(60, known.length())));
+            }
+            e.apply();
+            return true;
+        }
+    }
+
+    /** What the settings page chooses from: the three systems, the PCs that connected, and any other PC whose design is still here. */
+    private JSONArray designs(Session here) throws Exception {
+        JSONArray out = new JSONArray();
+        for (String s : new String[] { "windows", "mac", "linux" }) out.put(design(s, "", s));
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String[] pc : linked()) if (seen.add("pc-" + pc[2])) {
+            Session s;
+            synchronized (lock) { s = sessions.get(pc[2]); }
+            JSONObject d = design("pc-" + pc[2], pc[0], s != null ? s.system : pc[3]);
+            if (s != null && s.on) d.put("shows", designOf(s));
+            out.put(d.put("here", pc[2].equals(here.id)));
+        }
+        for (String k : new java.util.TreeSet<>(prefs.getAll().keySet()))
+            if (k.startsWith(DESIGN + "pc-") && seen.add(k.substring(DESIGN.length()))) out.put(design(k.substring(DESIGN.length()), prefs.getString(DESIGN_NAME + k.substring(DESIGN.length()), "PC"), ""));
+        return out;
+    }
+
+    private JSONObject design(String whose, String name, String system) throws Exception {
+        String own = prefs.getString(DESIGN + whose, null);
+        return new JSONObject().put("id", whose).put("name", name).put("system", system).put("pages", own == null ? JSONObject.NULL : new JSONArray(own));
     }
 
     private static final int MAX_SAVED = 4_000_000;
@@ -1840,10 +1917,10 @@ final class Link {
     }
 
     /** What the alerts that are on need the PC to look at (shared/alerts.ts, watchNeeds). */
-    private JSONObject watchNeeds() throws Exception {
+    private JSONObject watchNeeds(Session s) throws Exception {
         JSONObject a = settings().optJSONObject("alerts");
         // A Mac listens to its own sound only for a visualizer: while it does, macOS says so on its menu bar.
-        JSONObject n = new JSONObject().put("levels", pagesNow().contains("\"type\":\"visualizer\""));
+        JSONObject n = new JSONObject().put("levels", pagesNow(s).contains("\"type\":\"visualizer\""));
         if (a == null) return n.put("net", false).put("downloads", false);
         return n.put("net", alertOn(a.optJSONObject("net"))).put("downloads", alertOn(a.optJSONObject("download")));
     }
