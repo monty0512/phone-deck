@@ -15,7 +15,7 @@
     "package": "npm run build && node installer/package.ts",
     "android": "node installer/android.ts",
     "check": "tsc -p tsconfig.json && svelte-check --tsconfig web/tsconfig.json",
-    "test": "node --test \"test/*.test.ts\""
+    "test": "node --test --test-timeout=240000 \"test/*.test.ts\""
   },
   "dependencies": {
     "qrcode": "^1.5.4",
