@@ -475,12 +475,14 @@ sub ask_players {
     for my $app (mac_player()) {
         my $long = $app eq 'Spotify' ? '(duration of t)' : '((duration of t) * 1000)';
         my $o = osa(80, "tell application \"$app\"", 'set s to player state as text', 'if s is "stopped" then return ""', 'set t to current track', 'set d to (character id 31)',
-            "return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & ((round $long) as text) & d & ((round (player position * 1000)) as text)", 'end tell');
+            "return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & ((round $long) as text) & d & ((round (player position * 1000)) as text)"
+            . ($app eq 'Spotify' ? ' & d & (shuffling as text) & d & (repeating as text)' : ' & d & (shuffle enabled as text) & d & (song repeat as text)'), 'end tell');
         return { denied => 1 } unless defined $o;
-        my ($s, $title, $artist, $album, $length, $at) = split /\x1f/, $o;
+        my ($s, $title, $artist, $album, $length, $at, $mix, $again) = split /\x1f/, $o;
         next unless defined $title;
         s/\D//g for $length, $at;
-        my $m = { title => $title, artist => $artist, album => $album, playing => yes($s eq 'playing'), length => ($length || 0) + 0, at => ($at || 0) + 0, app => $app, when => now_ms() };
+        my $m = { title => $title, artist => $artist, album => $album, playing => yes($s eq 'playing'), length => ($length || 0) + 0, at => ($at || 0) + 0, app => $app, when => now_ms(),
+            shuffle => defined $mix ? yes($mix eq 'true') : undef, repeat => defined $again ? { true => 'all', false => 'off', all => 'all', one => 'one', off => 'off' }->{$again} : undef };
         return { media => $m } if $s eq 'playing';
         push @paused, $m;
     }
@@ -509,7 +511,8 @@ sub mac_media {
         my $r = mac_ask({ do => 'art' }, 4) || {};
         if ($r->{data} && $r->{title} eq $m->{title}) { $artIs = "data:image/jpeg;base64,$r->{data}" } elsif (++$artTries >= 5) { $artIs = 'icon' }
     }
-    { title => $m->{title}, artist => $m->{artist}, album => $m->{album}, playing => yes($m->{playing}), length => $m->{length}, at => $m->{at}, seek => yes($m->{length}), source => $app, art => $artIs eq 'icon' ? "app:$app" : $artIs };
+    { title => $m->{title}, artist => $m->{artist}, album => $m->{album}, playing => yes($m->{playing}), length => $m->{length}, at => $m->{at}, seek => yes($m->{length}), source => $app, art => $artIs eq 'icon' ? "app:$app" : $artIs,
+        shuffle => $m->{shuffle}, repeat => $m->{repeat} };
 }
 sub prop { my ($who, @names) = @_; my $o = run(2, 'busctl', '--user', '--json=short', 'get-property', $who, @mpris, @names); defined $o ? map { eval { $reader->decode($_)->{data} } } split /\n/, $o : () }
 sub linux_media {
@@ -523,9 +526,12 @@ sub linux_media {
         # Browsers do not always say these two.
         my ($at) = prop($who, 'Position');
         my ($seek) = prop($who, 'CanSeek');
+        my ($mix) = prop($who, 'Shuffle');
+        my ($again) = prop($who, 'LoopStatus');
         my $length = ($v->('mpris:length') || 0) / 1000;
         my $m = { title => $v->('xesam:title'), artist => $v->('xesam:artist'), album => $v->('xesam:album'), playing => yes($state eq 'Playing'), length => int $length,
-            at => int(($at || 0) / 1000), seek => yes($seek && $length > 0), source => $who =~ /MediaPlayer2\.([^.]+)/ ? $1 : '', art => $v->('mpris:artUrl'), who => $who, track => $v->('mpris:trackid') };
+            at => int(($at || 0) / 1000), seek => yes($seek && $length > 0), source => $who =~ /MediaPlayer2\.([^.]+)/ ? $1 : '', art => $v->('mpris:artUrl'), who => $who, track => $v->('mpris:trackid'),
+            shuffle => defined $mix ? yes($mix) : undef, repeat => $again ? { None => 'off', Playlist => 'all', Track => 'one' }->{$again} : undef };
         if ($state eq 'Playing') { $paused = $m; last }
         $paused ||= $m;
     }
@@ -551,17 +557,23 @@ sub media {
     $m;
 }
 sub media_act {
-    my ($action, $at) = @_;
+    my ($action, $at, $mode) = @_;
+    $mode = '' unless defined $mode;
     media() unless $player;
     return 0 unless $player;
     if ($mac) {
-        my $r = mac_ask({ do => 'media-act', action => $action, at => $at }, 4);
+        my $r = mac_ask({ do => 'media-act', action => $action, at => $at, mode => $mode }, 4);
         return 1 if $r && $r->{ok};
         return 0 unless $player =~ /^(Spotify|Music)$/;
-        my $do = { toggle => 'playpause', next => 'next track', previous => 'previous track', seek => 'set player position to ' . sprintf('%.1f', ($at || 0) / 1000) }->{$action} or return 0;
+        my $app = $player eq 'Spotify';
+        my $do = $action eq 'shuffle' ? 'set ' . ($app ? 'shuffling' : 'shuffle enabled') . ' to ' . ($mode eq 'on' ? 'true' : 'false')
+            : $action eq 'repeat' ? ($app ? 'set repeating to ' . ($mode eq 'off' ? 'false' : 'true') : "set song repeat to $mode")
+            : { toggle => 'playpause', next => 'next track', previous => 'previous track', seek => 'set player position to ' . sprintf('%.1f', ($at || 0) / 1000) }->{$action} or return 0;
         return defined osa(8, "tell application \"$player\" to $do") ? 1 : 0;
     }
     if ($action eq 'seek') { return $trackId && works(3, 'busctl', '--user', 'call', $player, @mpris, 'SetPosition', 'ox', $trackId, int(($at || 0) * 1000)) }
+    if ($action eq 'shuffle') { return works(3, 'busctl', '--user', 'set-property', $player, @mpris, 'Shuffle', 'b', $mode eq 'on' ? 'true' : 'false') }
+    if ($action eq 'repeat') { return works(3, 'busctl', '--user', 'set-property', $player, @mpris, 'LoopStatus', 's', { all => 'Playlist', one => 'Track' }->{$mode} || 'None') }
     my $do = { toggle => 'PlayPause', next => 'Next', previous => 'Previous' }->{$action} or return 0;
     works(3, 'busctl', '--user', 'call', $player, @mpris, $do);
 }
@@ -1420,7 +1432,7 @@ sub task_icon {
 }
 my $settingsUrl = '';
 my %orders = (
-    media => sub { { ok => yes(media_act($_[0]{action}, $_[0]{at})) } },
+    media => sub { { ok => yes(media_act($_[0]{action}, $_[0]{at}, $_[0]{mode})) } },
     audio => sub { my $o = shift; { ok => yes($o->{output} ? set_output($o->{output}) : set_volume($o->{target}, $o->{volume}, $o->{muted})) } },
     system => sub { { ok => yes(system_act($_[0]{action})) } },
     open => sub { { ok => yes(($_[0]{target} || '') =~ m{^https://} && open_target($_[0]{target})) } },

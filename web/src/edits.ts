@@ -1,0 +1,27 @@
+import type { Page, Placed } from '../../shared/layout.ts';
+import type { Settings } from '../../shared/types.ts';
+import { api } from './api.ts';
+
+/** The parts of the setup that can be done on the phone itself. */
+export type Tool = 'home' | 'editor' | 'themes' | 'pages' | 'buttons' | 'settings' | 'designs' | 'before';
+export const configure = (tool: Tool) => dispatchEvent(new CustomEvent<Tool>('config-open', { detail: tool }));
+
+const did = (r: Promise<{ ok: boolean }>) => r.then((x) => x.ok, () => false);
+export const savePages = (pages: Page[]) => did(api('PUT', '/api/edit/pages', pages));
+export const saveSettings = (patch: Partial<Settings>) => did(api('PATCH', '/api/edit/settings', patch));
+
+/** The same change on every widget, those inside stacks included. */
+export function everyWidget(pages: Page[], change: (w: Placed) => Placed): Page[] {
+  const one = (w: Placed): Placed => (w.type === 'stack' ? { ...w, stack: (w.stack ?? []).map(change) } : change(w));
+  return pages.map((p) => ({ ...p, phone: p.phone.map(one), tablet: p.tablet.map(one) }));
+}
+
+const sings = (w: Placed) => w.type === 'lyrics' || w.type === 'player';
+const all = (pages: Page[]) => pages.flatMap((p) => [...p.phone, ...p.tablet]).flatMap((w) => w.stack ?? [w]);
+const kept = () => { try { return localStorage.lyrics === '1'; } catch { return false; } };
+/** The song's name leaves for LRCLIB only once someone said yes, here or in the editor on the PC. */
+export const lyricsOn = (pages: Page[]) => { const w = all(pages).filter(sings); return w.length ? w.some((x) => x.source === 'on') : kept(); };
+export async function setLyrics(pages: Page[], on: boolean): Promise<boolean> {
+  try { if (on) localStorage.lyrics = '1'; else delete localStorage.lyrics; } catch { /* private browsing */ }
+  return all(pages).some(sings) ? savePages(everyWidget(pages, (w) => (sings(w) ? { ...w, source: on ? 'on' : '' } : w))) : true;
+}

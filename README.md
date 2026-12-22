@@ -109,7 +109,10 @@ Se abre Ajustes en `http://127.0.0.1:8765`. Para conectar un teléfono:
 
 ## Qué hay en esta versión
 
-- Páginas Inicio, Sistema, Control, IA, Tareas y Mercado, adaptadas a teléfono y tablet
+- Siete secciones: Inicio, Control, Música, Juegos, Calendario, Noticias y Configuración, y otras seis para agregar, adaptadas a teléfono y tablet
+- Música: aleatorio, repetir, letra que se toca para saltar, salida de audio y pantalla completa; deslizar la carátula cambia de canción
+- Editor en el propio teléfono, diseños según para qué lo uses y los cinco anteriores guardados
+- Doce temas, con cambio automático de día y de noche, y pantalla de reposo
 - Tareas: los procesos agrupados por app en dos columnas, ordenados por CPU o memoria, con Cerrar, Forzar y Finalizar
 - Mercado: acciones, ETF, cripto, monedas e índices que tú eliges, con mini gráfica y detalle de 1 día a 1 año
 - Avisos de Teams, Slack, WhatsApp y Discord en el panel, para responder dictando
@@ -147,7 +150,7 @@ Se abre Ajustes en `http://127.0.0.1:8765`. Para conectar un teléfono:
 - El código de emparejamiento dura 5 minutos, sirve una vez y se anula tras 5 intentos fallidos.
 - Las conexiones desde fuera de la red local o de Tailscale se cortan antes de responder.
 - Un panel emparejado puede ver las métricas, controlar la música, el volumen y OBS, tocar tus botones, responder los permisos de Claude Code (se puede desactivar), bloquear o suspender la PC, ver los avisos de las apps que elijas y responderlos, capturar tus pantallas, buscar archivos por nombre y abrirlos en la PC (nunca programas sueltos ni scripts) y, si lo permites en Ajustes, cerrar procesos.
-- Los botones solo se crean en Ajustes, en la propia PC. El panel recibe su nombre y su ícono, nunca lo que ejecutan.
+- Desde el panel también se cambian las páginas, los temas y los ajustes de aspecto, y se agregan botones que abren apps instaladas. Los que ejecutan comandos, atajos u otra cosa solo se crean y se quitan en Ajustes, en la propia PC. El panel recibe su nombre y su ícono, nunca lo que ejecutan.
 - Las direcciones, los tokens de los webhooks y de GitHub y la contraseña de OBS se guardan sin cifrar en `config.json`, en la carpeta de datos de tu usuario.
 
 ## Tareas
@@ -212,7 +215,21 @@ Para OBS, activa **Herramientas → Ajustes del servidor WebSocket** y copia el 
 
 Puedes crear todas las páginas que quieras. En **Ajustes → Diseño** los widgets están en una barra arriba y las opciones de la página o del widget elegido en otra abajo; arrastras los widgets a la cuadrícula, los reordenas y cambias su tamaño desde la esquina. Con el teclado: flechas para mover, Supr para quitar y Ctrl+Z para deshacer. Las pestañas de las páginas también se arrastran para ordenarlas, y en **Botones** se arrastran los grupos y los botones.
 
-Desde el teléfono: mantén pulsado un botón para ordenar su grupo, o los puntos de abajo para ordenar las páginas; arrastra y toca **Listo**. Solo cambia el orden: el teléfono sigue sin ver ni cambiar lo que hace cada botón.
+El diseño original trae siete secciones: Inicio, Control, Música, Juegos, Calendario, Noticias y Configuración. La tarjeta grande de **Inicio** muestra lo más importante del momento: una reunión cercana, el juego abierto, la música o el reloj con el clima. Sistema, IA, Tareas, Mercado, Escritorio y Reuniones se agregan desde **Configuración → Páginas**.
+
+### Desde el teléfono
+
+En la página **Configuración**, o en **Todas las páginas → Personalizar**:
+
+- **Modo editor**: toca un widget para cambiar su tamaño, su color, hacer una pila o quitarlo; mantenlo pulsado para moverlo. También se abre manteniendo pulsada una parte libre del panel. Nada cambia hasta tocar **Guardar**.
+- **Temas**: se prueban en el panel antes de elegirlos, y puedes usar uno de día y otro de noche.
+- **Páginas → Elegir un diseño**: eliges para qué lo usas (trabajo, juegos, música, estar al día), uno o varios, o empiezas de cero.
+- **Páginas → Diseños anteriores**: los últimos cinco se guardan solos.
+- **Botones**: agrega apps instaladas en la computadora. Los comandos y los atajos solo se crean en la PC.
+
+Para ordenar rápido, mantén pulsado un botón o los iconos de abajo, arrastra y toca **Listo**.
+
+Tras unos minutos sin tocarlo aparece la **pantalla de reposo**, un reloj grande sobre negro. El tiempo se cambia en **Configuración → Ajustes**.
 
 Una **pila** guarda hasta 8 widgets en el mismo sitio. En el panel se pasan deslizando arriba o abajo, o con los puntos de la derecha, y con **Cambiar sola** rotan cada 15, 30 o 60 segundos.
 

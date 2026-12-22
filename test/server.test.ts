@@ -14,6 +14,8 @@ import { thisSystem } from '../agent/control.ts';
 import { groupsOf, listOf, withGroups } from '../shared/systems.ts';
 import type { Button } from '../shared/types.ts';
 import { App } from '../agent/server.ts';
+import { compose } from '../shared/designs.ts';
+import { oldPages } from '../shared/layout.ts';
 
 const ADMIN = 18765, PANEL = 18766;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskpilot-test-'));
@@ -23,6 +25,7 @@ let cookie = '';
 before(async () => {
   const store = new Store(dir);
   store.config.connection.port = PANEL;
+  store.config.pages = oldPages();   // with the AI page, for the Claude Code tests
   const webDir = path.join(dir, 'web');
   fs.mkdirSync(webDir);
   fs.writeFileSync(path.join(webDir, 'index.html'), 'panel');
@@ -158,6 +161,39 @@ test('a phone can press buttons, but not write them', { timeout: 30_000 }, async
   assert.deepEqual((await call('admin', 'GET', '/api/admin/state')).body.pages.map((p: { id: string }) => p.id), [...ids].reverse());
   await order({ pages: ids });
   home.close();
+});
+
+test('a phone changes pages, looks and app buttons, and nothing else', async () => {
+  const as = { cookie };
+  const { store } = (app as unknown as { o: { store: Store } }).o;
+  const was = structuredClone(store.config.pages);
+  assert.equal((await call('panel', 'PUT', '/api/edit/pages', compose(['music']))).status, 401);
+  // Its design changes, and the one before is kept and can come back.
+  assert.equal((await call('panel', 'PUT', '/api/edit/pages', compose(['music']), as)).status, 200);
+  assert.deepEqual(store.config.pages.map((p) => p.id), ['home', 'music', 'control', 'config']);
+  const kept = (await call('panel', 'GET', '/api/edit/before', undefined, as)).body.list;
+  assert.deepEqual(kept[0].pages, was);
+  assert.equal((await call('panel', 'PUT', '/api/edit/pages', kept[0].pages, as)).status, 200);
+  assert.deepEqual(store.config.pages, was);
+  assert.equal((await call('panel', 'PUT', '/api/edit/pages', [{ id: 'x' }], as)).status, 400);
+  // How it looks, yes; what it is allowed to do, no.
+  const { theme } = store.config.settings;
+  assert.equal((await call('panel', 'PATCH', '/api/edit/settings', { theme: 'neon', rest: 10 }, as)).status, 200);
+  assert.equal(store.config.settings.theme, 'neon');
+  assert.equal((await call('panel', 'PATCH', '/api/edit/settings', { theme, confirm: false }, as)).status, 400);
+  assert.equal((await call('panel', 'PATCH', '/api/edit/settings', { rest: 7 }, as)).status, 400);
+  await call('panel', 'PATCH', '/api/edit/settings', { theme, rest: 5 }, as);
+  // A button is one of the apps of this PC: never something written on the phone, and never one that does more.
+  const { control } = store.config, groups = structuredClone(control.groups);
+  const mine: Button = { id: 'danger', name: 'x', icon: 'bolt', steps: [{ type: 'command', command: 'echo 1' }] } as never;
+  control.groups[0].buttons = [mine];
+  const group = control.groups[0].id;
+  assert.ok((await call('panel', 'POST', '/api/edit/button', { group, target: 'cmd /c calc' }, as)).status >= 400);
+  assert.ok((await call('panel', 'POST', '/api/edit/button', { group, button: mine }, as)).status >= 400);
+  const gone = await call('panel', 'POST', '/api/edit/button', { group, remove: 'danger' }, as);
+  assert.deepEqual([gone.status, gone.body.error], [409, 'only-pc']);
+  assert.equal(control.groups[0].buttons.length, 1);
+  control.groups = groups;
 });
 
 test('OBS: signs in, shows the scenes, switches and records', { timeout: 30_000 }, async () => {

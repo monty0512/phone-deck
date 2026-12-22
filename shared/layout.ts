@@ -7,6 +7,7 @@ export const widgetTypes = [
   'game', 'games', 'discord', 'micMeter', 'visualizer', 'chat',
   'speed', 'status', 'news', 'parcels', 'sports', 'home', 'translator', 'frame', 'capture', 'meeting',
   'computers', 'lyrics', 'stack',
+  'now', 'glance', 'vitals', 'player', 'config',
 ] as const;
 export type WidgetType = (typeof widgetTypes)[number];
 export type Form = 'phone' | 'tablet';
@@ -55,7 +56,7 @@ export const inside = (list: Placed[]): Placed[] => list.flatMap((x) => (x.type 
  */
 export interface Page { id: string; name: string; phone: Placed[]; tablet: Placed[]; fit?: boolean }
 
-export const builtIn = ['home', 'system', 'control', 'ai', 'tasks', 'market', 'desk', 'meetings'];
+export const builtIn = ['home', 'control', 'music', 'games', 'calendar', 'news', 'config', 'system', 'ai', 'tasks', 'market', 'desk', 'meetings'];
 export const columns = { phone: { upright: 2, wide: 4 }, tablet: { upright: 4, wide: 6 } };
 export const maxRows = 4;
 
@@ -64,8 +65,40 @@ const w = (type: WidgetType, width = 1, narrow = 0) => place(type, type, width, 
 
 const tall = (type: WidgetType, width: number, narrow: number) => ({ ...w(type, width, narrow), h: 2 });
 
-/** The approved design, used until someone changes it. */
-export const defaultPages = (): Page[] => [
+const named = (id: string, p: Placed, look: Look = ''): Placed => ({ ...p, id, look });
+
+/** The seven sections, used until someone changes them. */
+export const defaultPages = (): Page[] => [homePage(), controlPage(), musicPage(), gamesPage(), calendarPage(), newsPage(), configPage()];
+
+/** What matters now (a meeting, a game, the music or the time), what comes next, the PC's state and the apps. */
+export const homePage = (): Page => ({
+  id: 'home', name: '',
+  phone: [tall('now', 2, 2), w('glance'), w('vitals'), w('buttons', 2, 2)],
+  tablet: [tall('now', 4, 4), w('glance', 2, 2), w('vitals', 2, 2), tall('buttons', 6, 4)],
+});
+export const controlPage = (): Page => ({
+  id: 'control', name: '',
+  phone: [tall('buttons', 2, 2), w('mixer', 2, 2), w('system', 2, 2)],
+  tablet: [tall('buttons', 3, 4), tall('mixer', 3, 4), w('system', 3, 4), w('screens', 3, 4)],
+});
+export const musicPage = (): Page => ({ id: 'music', name: '', phone: [tall('media', 2, 2), tall('player', 2, 2)], tablet: [{ ...tall('media', 3, 4), h: 3 }, { ...tall('player', 3, 4), h: 3 }] });
+export const gamesPage = (): Page => ({ id: 'games', name: '', phone: [w('game', 4, 2), w('games', 4, 2)], tablet: [tall('game', 6, 4), tall('games', 6, 4)] });
+export const calendarPage = (): Page => ({
+  id: 'calendar', name: '',
+  phone: [named('month', tall('calendar', 2, 2), 'full'), named('agenda', tall('calendar', 2, 2), 'line')],
+  tablet: [named('month', { ...tall('calendar', 3, 4), h: 3 }, 'full'), named('agenda', { ...tall('calendar', 3, 4), h: 3 }, 'line')],
+});
+export const newsPage = (): Page => ({ id: 'news', name: '', phone: [tall('news', 4, 2)], tablet: [{ ...tall('news', 6, 4), h: 3 }] });
+export const configPage = (): Page => ({ id: 'config', name: '', phone: [tall('config', 4, 2)], tablet: [tall('config', 6, 4)] });
+
+/** The sections that can be added whenever someone wants them. */
+export const morePages = (): Page[] => [...firstPages().filter((p) => p.id !== 'home' && p.id !== 'control'), tasksPage(), marketPage(), deskPage(), meetingsPage()];
+/** Every section there is, each once. */
+export const allPages = (): Page[] => [...defaultPages(), ...morePages()];
+/** What a panel showed before the seven sections: kept for whoever never changed it. */
+export const oldPages = (): Page[] => [...firstPages(), tasksPage(), marketPage(), deskPage(), meetingsPage()];
+
+const firstPages = (): Page[] => [
   {
     id: 'home', name: '',
     phone: [w('clock', 2), w('media', 2, 2), w('weather'), w('cpu'), w('gpu'), w('mem'), w('net')],
@@ -86,10 +119,6 @@ export const defaultPages = (): Page[] => [
     phone: [tall('ask', 2, 2), tall('agents', 2, 2), w('claude'), w('usage'), w('copilot'), w('codex'), w('github', 4)],
     tablet: [tall('ask', 3, 4), tall('agents', 3, 4), w('claude', 2), w('usage', 2), w('copilot', 2), w('codex', 3), w('github', 3, 4)],
   },
-  tasksPage(),
-  marketPage(),
-  deskPage(),
-  meetingsPage(),
 ];
 
 /** The task manager: open apps and every process. Added once to designs made before it existed. */
@@ -107,7 +136,7 @@ export const meetingsPage = (): Page => ({ id: 'meetings', name: '', phone: [tal
 const firstAi = { phone: 'claude1 copilot1 codex1 github1 agents4', tablet: 'claude2 copilot2 codex2 agents3 github3' };
 export function growAi(pages: Page[]): Page[] {
   if (pages.some((p) => inside([...p.phone, ...p.tablet]).some((x) => x.type === 'ask' || x.type === 'usage'))) return pages;
-  const next = defaultPages().find((p) => p.id === 'ai')!;
+  const next = morePages().find((p) => p.id === 'ai')!;
   const grow = (list: Placed[], form: Form) => {
     if (list.map((x) => x.type + x.w).join(' ') === firstAi[form] && list.every((x) => x.h === 1 && !x.title && !x.accent && !x.background && !x.plain)) return next[form];
     const [ask, usage] = (['ask', 'usage'] as const).map((type) => next[form].find((x) => x.type === type)!);

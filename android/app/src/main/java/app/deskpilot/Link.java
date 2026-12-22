@@ -94,6 +94,11 @@ final class Link {
         String v = "";
         try { v = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName; } catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
         this.version = v;
+        // The seven sections are for new phones: one used before them that never changed its pages keeps those it had.
+        if (!prefs.getBoolean("sections", false)) {
+            if (!prefs.contains("pages") && (prefs.contains("settings") || prefs.contains("control") || !linked().isEmpty())) try { savePages(defaults().getJSONArray("old").toString()); } catch (Exception ignored) { }
+            prefs.edit().putBoolean("sections", true).apply();
+        }
     }
 
     void listen(Listener l) { listeners.add(l); }
@@ -589,6 +594,7 @@ final class Link {
             // The other computers are the panel's business: the settings page a PC opens never reaches them.
             if (p.equals("/api/pcs")) { if (admin) reply.json(200, "{\"list\":[]}"); else computers(this, req, reply); return; }
             if (!admin && req.method.equals("GET") && p.equals("/api/clipboard")) { clipboards(this, reply); return; }
+            if (!admin && p.startsWith("/api/edit/")) { edit(this, req.method + " " + p.substring(10), req, reply); return; }
             if (desk(req.method + " " + p, req, reply)) return;
             if (req.method.equals("POST") && p.startsWith("/api/")) { order(p.substring(5), req, reply); return; }
             if (p.startsWith("/api/")) { reply.json(404, "{\"error\":\"not-found\"}"); return; }
@@ -663,20 +669,7 @@ final class Link {
             switch (route) {
                 case "GET state": addApps(); reply.json(200, adminState().toString()); return;
                 case "PATCH settings": {
-                    JSONObject patch = new JSONObject(req.text()), s = settings(), known = defaults().getJSONObject("settings");
-                    for (java.util.Iterator<String> k = patch.keys(); k.hasNext(); ) {
-                        String key = k.next();
-                        Object v = patch.get(key);
-                        // Only the settings Phone Deck has, each with the kind of value it holds.
-                        if (!known.has(key) || !sameKind(known.get(key), v, key)) { reply.json(400, "{\"error\":\"bad-value:" + key.replaceAll("\\W", "") + "\"}"); return; }
-                        s.put(key, v);
-                    }
-                    if (patch.has("city") || patch.has("units")) synchronized (lock) { weatherAt = 0; weather = null; }
-                    prefs.edit().putString("settings", s.toString()).apply();
-                    // Choosing a theme ends one left on trial by an editor that was closed without leaving it.
-                    if (patch.has("theme")) synchronized (lock) { draftTheme = null; }
-                    broadcast("settings", settingsNow().toString());
-                    if (patch.has("city") || patch.has("units")) pool.execute(() -> refreshWeather(true));
+                    if (!change(new JSONObject(req.text()), reply)) return;
                     reply.json(200, adminState().toString());
                     return;
                 }
@@ -686,6 +679,7 @@ final class Link {
                     Object pages = req.body.length > MAX_SAVED ? null : new org.json.JSONTokener(req.text()).nextValue();
                     boolean drop = !whose.isEmpty() && pages == JSONObject.NULL;
                     if (!drop && (!(pages instanceof JSONArray) || ((JSONArray) pages).length() == 0)) { reply.json(400, "{\"error\":\"bad-pages\"}"); return; }
+                    if (!drop) remember(whose, (JSONArray) pages);
                     if (!whose.isEmpty()) {
                         if (!keepDesign(whose, drop ? null : pages.toString(), req.param("name"))) { reply.json(400, "{\"error\":\"too-many\"}"); return; }
                         synchronized (lock) { drafts.remove(whose); }
@@ -693,7 +687,7 @@ final class Link {
                         reply.json(200, adminState().toString());
                         return;
                     }
-                    prefs.edit().putString("pages", new JSONArray(req.text()).toString()).putBoolean("addedTasks", true).putBoolean("addedMarket", true).putBoolean("addedDesk", true).apply();
+                    savePages(pages.toString());
                     synchronized (lock) { drafts.remove(""); }
                     broadcastPages();
                     reply.json(200, adminState().toString());
@@ -881,6 +875,8 @@ final class Link {
                         double at = in.optDouble("at", -1);
                         if (!(at >= 0 && at <= 86_400_000)) { reply.json(400, "{\"error\":\"bad-position\"}"); return; }
                         o.put("at", Math.round(at));
+                    } else if (a.equals("shuffle") && in.opt("on") instanceof Boolean) { o.put("mode", in.getBoolean("on") ? "on" : "off");
+                    } else if (a.equals("repeat") && in.optString("mode").matches("off|all|one")) { o.put("mode", in.getString("mode"));
                     } else if (!a.matches("toggle|next|previous")) { reply.json(400, "{\"error\":\"bad-action\"}"); return; }
                     o.put("do", "media").put("action", a);
                     break;
@@ -941,7 +937,7 @@ final class Link {
             for (int i = 0; r.optBoolean("ok") && ran != null && i < ran.length(); i++) {
                 JSONObject s = ran.getJSONObject(i);
                 if ("page".equals(s.optString("type"))) r.put("page", s.optString("page"));
-                if ("theme".equals(s.optString("type")) && s.optString("theme").matches("auto|midnight|light|amber|c-[\\w-]{1,40}")) setTheme(s.optString("theme"));
+                if ("theme".equals(s.optString("type")) && s.optString("theme").matches("auto|" + THEMES)) setTheme(s.optString("theme"));
             }
             reply.json(200, r.toString());
         }
@@ -1490,7 +1486,7 @@ final class Link {
                 JSONObject all = defaults().getJSONObject("settings").getJSONObject("alerts");
                 for (java.util.Iterator<String> k = all.keys(); k.hasNext(); ) { String key = k.next(); if (!alerts.has(key)) alerts.put(key, all.get(key)); }
             }
-            if (!s.has("alerts") || !s.has("autoPages") || !s.has("updates")) {
+            if (!s.has("alerts") || !s.has("autoPages") || !s.has("updates") || !s.has("rest")) {
                 JSONObject d = defaults().getJSONObject("settings");
                 for (java.util.Iterator<String> k = d.keys(); k.hasNext(); ) { String key = k.next(); if (!s.has(key)) s.put(key, d.get(key)); }
             }
@@ -1505,7 +1501,7 @@ final class Link {
     /** The AI page's new widgets, once (shared/layout.ts, growAi). */
     private JSONArray growAi(JSONArray pages) throws Exception {
         if (pages.toString().matches("(?s).*\"type\":\"(ask|usage)\".*")) return pages;
-        JSONArray all = defaults().getJSONArray("pages");
+        JSONArray all = defaults().getJSONArray("more");
         JSONObject fresh = null;
         for (int i = 0; i < all.length(); i++) if ("ai".equals(all.getJSONObject(i).optString("id"))) fresh = all.getJSONObject(i);
         for (int i = 0; fresh != null && i < pages.length(); i++) {
@@ -1538,7 +1534,7 @@ final class Link {
         // Pages that came later: a design saved before one gets it once, and keeps it removed if removed.
         for (String[] later : LATER_PAGES) {
             if (prefs.getBoolean(later[1], false)) continue;
-            JSONArray list = new JSONArray(saved), all = defaults().getJSONArray("pages");
+            JSONArray list = new JSONArray(saved), all = defaults().getJSONArray("more");
             boolean has = false;
             for (int i = 0; i < list.length(); i++) if (later[0].equals(list.getJSONObject(i).optString("id"))) has = true;
             for (int i = 0; !has && i < all.length(); i++) if (later[0].equals(all.getJSONObject(i).optString("id"))) list.put(all.getJSONObject(i));
@@ -1612,6 +1608,117 @@ final class Link {
         return s.put("themes", next).put("theme", t.optString("id"));
     }
 
+    /** Puts these settings and tells every panel; when one is wrong it answers so, and nothing changes. */
+    private boolean change(JSONObject patch, Http.Reply reply) throws Exception {
+        JSONObject s = settings(), known = defaults().getJSONObject("settings");
+        for (java.util.Iterator<String> k = patch.keys(); k.hasNext(); ) {
+            String key = k.next();
+            Object v = patch.get(key);
+            // Only the settings Phone Deck has, each with the kind of value it holds.
+            if (!known.has(key) || !sameKind(known.get(key), v, key)) { reply.json(400, "{\"error\":\"bad-value:" + key.replaceAll("\\W", "") + "\"}"); return false; }
+            s.put(key, v);
+        }
+        if (patch.has("city") || patch.has("units")) synchronized (lock) { weatherAt = 0; weather = null; }
+        prefs.edit().putString("settings", s.toString()).apply();
+        // Choosing a theme ends one left on trial by an editor that was closed without leaving it.
+        if (patch.has("theme")) synchronized (lock) { draftTheme = null; }
+        broadcast("settings", settingsNow().toString());
+        if (patch.has("city") || patch.has("units")) pool.execute(() -> refreshWeather(true));
+        return true;
+    }
+
+    // ---- Changes made on the phone itself (agent/server.ts, edit) ----
+
+    private static final java.util.Set<String> OWN = new java.util.HashSet<>(java.util.Arrays.asList("lang", "theme", "accent", "corners", "textSize", "autoTheme", "dayTheme", "nightTheme", "rest", "units", "city", "vibrate"));
+
+    private void edit(Session s, String route, Http.Request req, Http.Reply reply) throws Exception {
+        switch (route) {
+            case "PUT pages": {
+                Object pages = req.body.length > MAX_SAVED ? null : new org.json.JSONTokener(req.text()).nextValue();
+                if (!(pages instanceof JSONArray) || ((JSONArray) pages).length() == 0) { reply.json(400, "{\"error\":\"bad-pages\"}"); return; }
+                String whose = designOf(s);
+                remember(whose, (JSONArray) pages);
+                if (!whose.isEmpty()) keepDesign(whose, pages.toString(), s.name);
+                else savePages(pages.toString());
+                synchronized (lock) { drafts.remove(whose); }
+                broadcastPages();
+                reply.json(200, "{\"ok\":true}");
+                return;
+            }
+            case "GET before": {
+                JSONArray all = new JSONArray(prefs.getString("before", "[]")), out = new JSONArray();
+                for (int i = 0; i < all.length(); i++) if (all.getJSONObject(i).optString("whose").equals(designOf(s))) out.put(all.get(i));
+                reply.json(200, new JSONObject().put("list", out).toString());
+                return;
+            }
+            case "PATCH settings": {
+                JSONObject patch = new JSONObject(req.text());
+                for (java.util.Iterator<String> k = patch.keys(); k.hasNext(); ) if (!OWN.contains(k.next())) { reply.json(400, "{\"error\":\"bad-value\"}"); return; }
+                if (change(patch, reply)) reply.json(200, "{\"ok\":true}");
+                return;
+            }
+            case "GET cities": s.admin("cities", req, reply); return;
+            case "POST button": {
+                JSONObject in = body(req), app = null;
+                boolean add = !in.has("remove");
+                JSONArray apps = add ? s.installed() : new JSONArray();
+                // Only an app from the PC's own list: a phone cannot make a button run anything else.
+                for (int i = 0; i < apps.length(); i++) if (apps.getJSONObject(i).optString("target").equals(in.optString("target"))) app = apps.getJSONObject(i);
+                if (add && app == null) { reply.json(404, "{\"error\":\"no-app\"}"); return; }
+                synchronized (editing) {
+                    JSONObject c = control(), group = null;
+                    JSONArray groups = groups(s.system);
+                    for (int g = 0; g < groups.length(); g++) if (groups.getJSONObject(g).optString("id").equals(in.optString("group"))) group = groups.getJSONObject(g);
+                    if (group == null) { reply.json(404, "{\"error\":\"no-group\"}"); return; }
+                    JSONArray buttons = group.getJSONArray("buttons"), next = new JSONArray();
+                    for (int i = 0; i < buttons.length(); i++) {
+                        JSONObject b = buttons.getJSONObject(i);
+                        if (add || !b.optString("id").equals(in.optString("remove"))) { next.put(b); continue; }
+                        // One that does more than open an app cannot be made again from here.
+                        JSONArray steps = b.getJSONArray("steps");
+                        for (int k = 0; k < steps.length(); k++) if (!"app".equals(steps.getJSONObject(k).optString("type"))) { reply.json(409, "{\"error\":\"only-pc\"}"); return; }
+                    }
+                    if (add) {
+                        if (next.length() >= 40) { reply.json(400, "{\"error\":\"too-many\"}"); return; }
+                        String name = app.optString("name").trim();
+                        next.put(new JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("name", name.substring(0, Math.min(40, name.length()))).put("icon", "app").put("confirm", false)
+                            .put("steps", new JSONArray().put(new JSONObject().put("type", "app").put("target", app.optString("target")).put("name", app.optString("name")))));
+                    }
+                    group.put("buttons", next);
+                    prefs.edit().putString("control", c.put(listOf(s.system), groups).toString()).putBoolean("windowsNew", false).apply();
+                }
+                broadcastButtons();
+                reply.json(200, "{\"ok\":true}");
+                return;
+            }
+            default: reply.json(404, "{\"error\":\"not-found\"}");
+        }
+    }
+
+    private void savePages(String pages) {
+        android.content.SharedPreferences.Editor e = prefs.edit().putString("pages", pages).putBoolean("aiV2", true);
+        for (String[] later : LATER_PAGES) e.putBoolean(later[1], true);
+        e.apply();
+    }
+
+    /** Keeps the design a change replaces: the last five of each (shared/designs.ts). */
+    private void remember(String whose, JSONArray next) throws Exception {
+        synchronized (editing) {
+            String now = whose.isEmpty() || prefs.contains(DESIGN + whose) ? pagesOf(whose) : null;
+            if (now == null || new JSONArray(now).toString().equals(next.toString())) return;
+            JSONArray all = new JSONArray(prefs.getString("before", "[]")), out = new JSONArray().put(new JSONObject().put("at", System.currentTimeMillis()).put("whose", whose).put("pages", new JSONArray(now)));
+            String same = new JSONArray(now).toString();
+            int mine = 1;
+            for (int i = 0; i < all.length() && out.length() < 60; i++) {
+                JSONObject b = all.getJSONObject(i);
+                boolean own = b.optString("whose").equals(whose);
+                if (own && (b.getJSONArray("pages").toString().equals(same) || ++mine > 5)) continue;
+                out.put(b);
+            }
+            prefs.edit().putString("before", out.toString()).apply();
+        }
+    }
+
     // ---- Designs: everyone's, and those of a system ("mac") or of one PC ("pc-" and its id) that has its own ----
 
     private static final String DESIGN = "design.", DESIGN_NAME = "designName.";
@@ -1678,6 +1785,8 @@ final class Link {
         return new JSONObject().put("id", whose).put("name", name).put("system", system).put("pages", own == null ? JSONObject.NULL : new JSONArray(own));
     }
 
+    /** Every theme there is (shared/types.ts), or one someone made. */
+    private static final String THEMES = "midnight|light|amber|oled|graphite|ocean|neon|arcade|cream|pastel|aurora|cover|c-[\\w-]{1,40}";
     private static final int MAX_SAVED = 4_000_000;
 
     /** A setting may only change to the same kind of value it has; the city may also be cleared. */
@@ -2027,7 +2136,7 @@ final class Link {
     private JSONObject watchNeeds(Session s) throws Exception {
         JSONObject a = settings().optJSONObject("alerts");
         // A Mac listens to its own sound only for a visualizer: while it does, macOS says so on its menu bar.
-        JSONObject n = new JSONObject().put("levels", pagesNow(s).contains("\"type\":\"visualizer\""));
+        JSONObject n = new JSONObject().put("levels", pagesNow(s).matches("(?s).*\"type\":\"(visualizer|player)\".*"));
         if (a == null) return n.put("net", false).put("downloads", false);
         return n.put("net", alertOn(a.optJSONObject("net"))).put("downloads", alertOn(a.optJSONObject("download")));
     }
@@ -2067,7 +2176,7 @@ final class Link {
                 case "audio": ok = s.optString("target").matches("master|mic") && s.optString("action").matches("set|mute|unmute") && vol >= 0 && vol <= 100; break;
                 case "output": ok = !s.optString("id").isEmpty() && s.optString("id").length() <= 500; break;
                 case "display": ok = s.optString("mode").matches("extend|clone|internal|external"); break;
-                case "theme": ok = s.optString("theme").matches("auto|midnight|light|amber|c-[\\w-]{1,40}"); break;
+                case "theme": ok = s.optString("theme").matches("auto|" + THEMES); break;
                 case "close": ok = s.optString("name").matches("[^\\\\/:*?\"<>|]{1,100}"); break;
                 case "app": ok = !s.optString("target").isEmpty() && s.optString("target").length() <= 1000; break;
                 default: ok = false;

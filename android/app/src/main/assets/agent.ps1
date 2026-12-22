@@ -441,15 +441,19 @@ function Read-Media {
         $cover = $script:coverName
     } else { $script:coverKey = '' }
     @{ title = $m.Title; artist = $m.Artist; album = $m.AlbumTitle; playing = $playing; length = [int64]$length
-       at = [int64][Math]::Max(0, [Math]::Min($at, $length)); seek = ([bool]$info.Controls.IsPlaybackPositionEnabled -and $length -gt 0); cover = $cover; source = $session.SourceAppUserModelId }
+       at = [int64][Math]::Max(0, [Math]::Min($at, $length)); seek = ([bool]$info.Controls.IsPlaybackPositionEnabled -and $length -gt 0); cover = $cover; source = $session.SourceAppUserModelId
+       shuffle = $(if ($info.Controls.IsShuffleEnabled) { $info.IsShuffleActive -eq $true })
+       repeat = $(if ($info.Controls.IsRepeatEnabled) { switch ("$($info.AutoRepeatMode)") { 'List' { 'all' } 'Track' { 'one' } default { 'off' } } }) }
 }
 
-function Invoke-Media($action, $at) {
+function Invoke-Media($action, $at, $mode) {
     $session = Get-Session
     if (-not $session) { return $false }
     $op = switch ($action) {
         'toggle' { $session.TryTogglePlayPauseAsync() } 'next' { $session.TrySkipNextAsync() } 'previous' { $session.TrySkipPreviousAsync() }
         'seek' { $session.TryChangePlaybackPositionAsync([int64]$at * 10000) }
+        'shuffle' { $session.TryChangeShuffleActiveAsync($mode -eq 'on') }
+        'repeat' { $session.TryChangeAutoRepeatModeAsync([Windows.Media.MediaPlaybackAutoRepeatMode]$(switch ($mode) { 'all' { 'List' } 'one' { 'Track' } default { 'None' } })) }
     }
     if ($op) { [bool](Wait-Operation $op ([bool])) } else { $false }
 }
@@ -638,7 +642,7 @@ function Add-FilePart($o) {
 # One order from the phone; the answer goes back with the next reading.
 function Invoke-Order($o) {
     switch ($o.do) {
-        'media' { return @{ ok = (Invoke-Media $o.action $o.at) } }
+        'media' { return @{ ok = (Invoke-Media $o.action $o.at $o.mode) } }
         'audio' {
             if ($o.output) { return @{ ok = ($native -and $DpNative::SetOutput($o.output)) } }
             return @{ ok = (Set-Volume $o.target $o.volume $o.muted) }

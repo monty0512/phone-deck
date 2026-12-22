@@ -1,4 +1,4 @@
-import type { Control, Group, Lang } from './types.ts';
+import type { Button, Control, Group, Lang } from './types.ts';
 
 /** Every system has buttons of its own: the apps and the shortcuts of one do not work on another. */
 export type System = 'windows' | 'mac' | 'linux';
@@ -49,3 +49,6 @@ export function appsGroup(system: System, apps: { name: string; target: string }
   });
   return { id: 'apps', name: appsName[lang], buttons };
 }
+
+/** A button that opens an app of the PC. */
+export const appButton = (id: string, app: { name: string; target: string }): Button => ({ id, name: app.name.trim().slice(0, 40), icon: 'app', confirm: false, steps: [{ type: 'app', target: app.target, name: app.name.slice(0, 200) }] });

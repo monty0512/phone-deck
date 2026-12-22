@@ -16,6 +16,8 @@ export interface Platform {
   procs(): Promise<RawProc[] | null>;
   media(): Promise<Media | null>;
   mediaAction(action: 'toggle' | 'next' | 'previous'): Promise<boolean>;
+  /** Shuffle: 'on' or 'off'. Repeat: 'off', 'all' or 'one'. */
+  mediaMode(what: 'shuffle' | 'repeat', mode: string): Promise<boolean>;
   /** The picture of what is playing, when `media()` said there is one. */
   cover(): Promise<{ type: string; data: Buffer } | null>;
   seek(ms: number): Promise<boolean>;
@@ -44,6 +46,7 @@ class UnixPlatform implements Platform {
   private readonly player = new UnixMedia();
   media() { return this.player.read(); }
   mediaAction(action: 'toggle' | 'next' | 'previous') { return this.player.act(action); }
+  mediaMode(what: 'shuffle' | 'repeat', mode: string) { return this.player.act(what, 0, mode); }
   cover() { return this.player.cover(); }
   seek(ms: number) { return this.player.act('seek', ms); }
   async cpuTemp() { return (await si.cpuTemperature()).main || null; }

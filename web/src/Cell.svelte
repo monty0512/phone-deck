@@ -40,6 +40,12 @@
   import Computers from './Computers.svelte';
   import Lyrics from './Lyrics.svelte';
   import Stack from './Stack.svelte';
+  import Now from './Now.svelte';
+  import Glance from './Glance.svelte';
+  import Vitals from './Vitals.svelte';
+  import Player from './Player.svelte';
+  import ConfigHome from './ConfigHome.svelte';
+  import { setLyrics } from './edits.ts';
 
   interface Props {
     w: Placed; shape: Shape; live: Live; t: T; now: number; armed: string;
@@ -49,6 +55,7 @@
   let { w, shape, live, t, now, armed, showing, sure, act, say, onkill }: Props = $props();
   const span = $derived(spanOf(w, shape));
   const wide = $derived(span > 1);
+  const enable = () => void setLyrics(live.pages, true);
 </script>
 
 {#if live.snap && live.settings}
@@ -57,7 +64,17 @@
   {:else if w.type === 'computers'}
     <Computers title={w.title} s={live.snap} {t} {act} {say} />
   {:else if w.type === 'lyrics'}
-    <Lyrics title={w.title} on={w.source === 'on'} s={live.snap} {now} {t} />
+    <Lyrics title={w.title} on={w.source === 'on'} s={live.snap} {now} {t} {act} {enable} />
+  {:else if w.type === 'now'}
+    <Now {w} {live} {t} {now} {wide} {act} {say} />
+  {:else if w.type === 'glance'}
+    <Glance title={w.title} s={live.snap} view={live.calendar} lang={live.settings.lang} {t} {now} {act} {say} />
+  {:else if w.type === 'vitals'}
+    <Vitals title={w.title} s={live.snap} {t} />
+  {:else if w.type === 'player'}
+    <Player id={w.id} lyrics={w.source === 'on'} s={live.snap} {now} {t} {act} {enable} />
+  {:else if w.type === 'config'}
+    <ConfigHome settings={live.settings} pages={live.pages.length} {t} />
   {:else if w.type === 'mixer'}
     <Mixer title={w.title} audio={live.snap.audio} problem={live.snap.helperProblem ?? null} {t} {now} {act} />
   {:else if w.type === 'profiles'}

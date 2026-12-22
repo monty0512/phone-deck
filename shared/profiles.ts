@@ -43,7 +43,7 @@ export const maxProfiles = 12;
 const modes = ['extend', 'clone', 'internal', 'external'];
 const str = (v: unknown, max: number, min = 1): v is string => typeof v === 'string' && v.trim().length >= min && v.length <= max;
 const pct = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 100;
-const isTheme = (v: unknown): v is string => typeof v === 'string' && /^(auto|midnight|light|amber|c-[\w-]{1,40})$/.test(v);
+const isTheme = (v: unknown): v is string => typeof v === 'string' && /^(auto|midnight|light|amber|oled|graphite|ocean|neon|arcade|cream|pastel|aurora|cover|c-[\w-]{1,40})$/.test(v);
 const isProc = (v: unknown): v is string => str(v, 100) && /^[^\\/:*?"<>|]+$/.test(v);
 const output = (v: any) => (v && str(v.id, 500) && str(v.name, 200, 0) ? { id: v.id, name: v.name } : null);
 

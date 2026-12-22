@@ -24,6 +24,8 @@ function media() {
       if (c.js !== undefined && c.respondsToSelector('localNowPlayingItem')) remote = c;
       bind('MRMediaRemoteSendCommand', 'bool', ['int', 'id']);
       bind('MRMediaRemoteSetElapsedTime', 'void', ['double']);
+      bind('MRMediaRemoteSetShuffleMode', 'void', ['int']);
+      bind('MRMediaRemoteSetRepeatMode', 'void', ['int']);
     }
   }
   if (!remote) return { unknown: true };
@@ -40,9 +42,12 @@ function media() {
   var length = Number(get('Duration')) || 0;
   if (!isFinite(length)) length = 0;
   if (length) at = Math.min(at, length);
+  // 1 is off for both; 2 one song and 3 the list; 2 and 3 are the ways of shuffling. An app that says nothing has neither.
+  var shuffle = Number(get('ShuffleMode')) || 0, repeat = Number(get('RepeatMode')) || 0;
   var client = remote.localNowPlayingPlayerPath.client;
   return { title: String(title), artist: String(get('Artist') || ''), album: String(get('Album') || ''), playing: playing, length: Math.round(length * 1000), at: Math.round(at * 1000),
-    app: plain(client.displayName) || '', bundle: plain(client.parentApplicationBundleIdentifier) || plain(client.bundleIdentifier) || '', art: String(get('ArtworkIdentifier') || '') };
+    app: plain(client.displayName) || '', bundle: plain(client.parentApplicationBundleIdentifier) || plain(client.bundleIdentifier) || '', art: String(get('ArtworkIdentifier') || ''),
+    shuffle: shuffle ? shuffle > 1 : null, repeat: { 1: 'off', 2: 'one', 3: 'all' }[repeat] || null };
 }
 /** The picture of what is playing, as its own app gave it. */
 function art() {
@@ -66,6 +71,8 @@ function spin(secs, until) {
 function mediaAct(o) {
   if (media().unknown) return { unknown: true };
   if (o.action === 'seek') { $.MRMediaRemoteSetElapsedTime((o.at || 0) / 1000); return { ok: true }; }
+  if (o.action === 'shuffle') { $.MRMediaRemoteSetShuffleMode(o.mode === 'on' ? 3 : 1); return { ok: true }; }
+  if (o.action === 'repeat') { $.MRMediaRemoteSetRepeatMode({ off: 1, one: 2, all: 3 }[o.mode] || 1); return { ok: true }; }
   var code = { toggle: 2, next: 4, previous: 5 }[o.action];
   return { ok: code !== undefined && !!$.MRMediaRemoteSendCommand(code, $()) };
 }

@@ -10,7 +10,7 @@
   import { onMount, untrack } from 'svelte';
   import { groupsOf, systems, withGroups, type System } from '../../shared/systems.ts';
   import { readKeys, readyFor, readyGroup, type ReadyId } from '../../shared/readygroups.ts';
-  import { maxGroupApps, type Audio, type Button, type Control, type Group, type GroupApp, type Lang, type ObsState, type RunResult, type Step } from '../../shared/types.ts';
+  import { builtInThemes, maxGroupApps, type Audio, type Button, type Control, type Group, type GroupApp, type Lang, type ObsState, type RunResult, type Step } from '../../shared/types.ts';
   import { api, ApiError } from './api.ts';
   import type { Key, T } from './i18n.ts';
   import { iconOf, icons } from './icons.ts';
@@ -370,7 +370,7 @@
               <select aria-label={t('step_display')} bind:value={step.mode}>{#each ['extend', 'clone', 'internal', 'external'] as const as m}<option value={m}>{t(`display_${m}`)}</option>{/each}</select>
             {:else if step.type === 'theme'}
               <select aria-label={t('step_theme')} bind:value={step.theme}>
-                <option value="midnight">Midnight</option><option value="light">Light</option><option value="amber">Amber</option>
+                {#each builtInThemes as id (id)}<option value={id}>{t(id as Key)}</option>{/each}
                 {#each themes as th}<option value={th.id}>{th.name}</option>{/each}
               </select>
             {:else if step.type === 'page'}

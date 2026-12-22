@@ -13,7 +13,9 @@
   let { s, t, set }: Props = $props();
 
   const builtIn: [string, string, string, string][] = [
-    ['midnight', '#0f1115', '#1a1d24', '#5b8cff'], ['light', '#eef0f4', '#ffffff', '#2f6bff'], ['amber', '#14110c', '#1f1a12', '#f5a524'],
+    ['midnight', '#0f1115', '#1a1d24', '#5b8cff'], ['oled', '#000000', '#0d0d0f', '#e9e9ee'], ['graphite', '#1b1c1e', '#28292c', '#eba65f'], ['ocean', '#071a26', '#0f2939', '#3ecadd'], ['amber', '#14110c', '#1f1a12', '#f5a524'],
+    ['neon', '#0a0713', '#161027', '#ff4fae'], ['arcade', '#06110c', '#0d1e16', '#2bff88'], ['light', '#eef0f4', '#ffffff', '#2f6bff'], ['cream', '#f3ede1', '#fffaf1', '#a94c26'], ['pastel', '#eee9f8', '#fbf9ff', '#7152cf'],
+    ['aurora', 'linear-gradient(125deg,#101d42,#3b2060 52%,#0f4d50)', 'rgb(255 255 255 / .13)', '#7ce0c3'], ['cover', 'linear-gradient(125deg,#552040,#92453d 58%,#392a66)', 'rgb(20 10 24 / .42)', '#ffc27a'],
   ];
   const colors: [keyof CustomTheme & ('bg' | 'card' | 'accent' | 'text'), Key][] = [['bg', 'th_bg'], ['card', 'th_card'], ['accent', 'th_accent'], ['text', 'th_text']];
   const hex = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);

@@ -47,6 +47,8 @@ while ($null -ne ($request = [Console]::In.ReadLine())) {
         if ($session) {
           $op = switch -regex ($request) {
             '^toggle$' { $session.TryTogglePlayPauseAsync() } '^next$' { $session.TrySkipNextAsync() } '^previous$' { $session.TrySkipPreviousAsync() }
+            '^shuffle (on|off)$' { $session.TryChangeShuffleActiveAsync($Matches[1] -eq 'on') }
+            '^repeat (off|all|one)$' { $session.TryChangeAutoRepeatModeAsync([Windows.Media.MediaPlaybackAutoRepeatMode]$(switch ($Matches[1]) { 'all' { 'List' } 'one' { 'Track' } default { 'None' } })) }
             '^seek (\\d+)$' { $session.TryChangePlaybackPositionAsync([int64]$Matches[1] * 10000) }
           }
           if ($op) { $answer = @{ done = [bool](Wait-Operation $op ([bool])) } }
@@ -76,6 +78,8 @@ while ($null -ne ($request = [Console]::In.ReadLine())) {
               $answer = @{
                 title = $m.Title; artist = $m.Artist; album = $m.AlbumTitle; playing = $playing; cover = ($null -ne $m.Thumbnail); source = $session.SourceAppUserModelId
                 length = [int64][Math]::Max(0, $length); at = [int64][Math]::Max(0, [Math]::Min($at, $length)); seek = [bool]$info.Controls.IsPlaybackPositionEnabled
+                shuffle = $(if ($info.Controls.IsShuffleEnabled) { $info.IsShuffleActive -eq $true })
+                repeat = $(if ($info.Controls.IsRepeatEnabled) { switch ("$($info.AutoRepeatMode)") { 'List' { 'all' } 'Track' { 'one' } default { 'off' } } })
               }
             }
           }
@@ -117,6 +121,7 @@ export class WindowsPlatform implements Platform {
     const data = Buffer.from(r.data, 'base64');
     return { type: imageType(data), data };
   }
+  async mediaMode(what: 'shuffle' | 'repeat', mode: string) { return (await this.ask(`${what} ${mode}`))?.done === true; }
   async mediaAction(action: 'toggle' | 'next' | 'previous') { return (await this.ask(action))?.done === true; }
   async seek(ms: number) { return (await this.ask(`seek ${Math.round(ms)}`))?.done === true; }
   async cpuTemp() { return null; } // Windows only offers this through a driver with administrator rights.

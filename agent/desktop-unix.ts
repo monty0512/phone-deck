@@ -69,7 +69,7 @@ export class UnixMedia {
   private ask(request: object): Promise<any> { return this.helper.ask(JSON.stringify(request)); }
   stop(): void { this.helper.stop(); }
   read() { return this.ask({ do: 'media-read' }) as Promise<Media | null>; }
-  async act(action: string, at = 0) { return (await this.ask({ do: 'media', action, at }))?.ok === true; }
+  async act(action: string, at = 0, mode = '') { return (await this.ask({ do: 'media', action, at, mode }))?.ok === true; }
   async cover(): Promise<{ type: string; data: Buffer } | null> {
     const r = await this.ask({ do: 'cover' });
     if (!r?.data) return null;

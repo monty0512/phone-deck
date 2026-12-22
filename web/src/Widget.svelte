@@ -97,7 +97,7 @@
     {#if s.weather}
       {@const Icon = icons[sky(s.weather.code, lang).icon]}
       <span class="label"><Icon size="1.1em" />{deg(s.weather.temp)} · {sky(s.weather.code, lang).text} · {s.weather.city}</span>
-    {:else}<span class="label"><Cloud size="1.1em" />{settings.city ? t('loading') : t('weather')}</span>{#if !settings.city}<Setup text={t('chooseCity')} section="general" {t} />{/if}{/if}
+    {:else}<span class="label"><Cloud size="1.1em" />{settings.city ? t('loading') : t('weather')}</span>{#if !settings.city}<Setup text={t('chooseCity')} section="general" here="settings" {t} />{/if}{/if}
   {/if}
 {:else if type === 'weather'}
   {#if s.weather && !w.plain}
@@ -114,7 +114,7 @@
     {/if}
   {:else}
     <span class="label"><Cloud size="1.1em" />{title || t('weather')}</span>
-    {#if settings.city}<span class="note">{t('loading')}</span>{:else}<Setup text={t('chooseCity')} section="general" {t} />{/if}
+    {#if settings.city}<span class="note">{t('loading')}</span>{:else}<Setup text={t('chooseCity')} section="general" here="settings" {t} />{/if}
   {/if}
 {:else if type === 'cpu'}
   <span class="label split"><span class="label"><Cpu size="1.1em" />{title || t('cpu')}</span>{#if s.cpu.temp !== null}<span>{or(s.cpu.temp, '°C')}</span>{/if}</span>

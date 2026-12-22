@@ -26,14 +26,22 @@
   import { pcs } from './pcs.svelte.ts';
   import PageStrip from './PageStrip.svelte';
   import Pair from './Pair.svelte';
-  import { fitScreen, moveTo } from './sortable.ts';
-  import { applyTheme, cardStyle } from './theme.ts';
+  import { fitScreen, longPress, moveTo } from './sortable.ts';
+  import { applyTheme, cardStyle, dressAs, themeNow } from './theme.ts';
   import { feel } from './signal.ts';
   import { fillScreen, rowsFor, screensOf, type Spot } from './screens.ts';
   import Setup from './Setup.svelte';
   import Guide from './Guide.svelte';
   import UpdateStrip from './UpdateStrip.svelte';
-  import { inside, type Page } from '../../shared/layout.ts';
+  import Configure from './Configure.svelte';
+  import { configure, lyricsOn, setLyrics } from './edits.ts';
+  import { heroOf, showsMusic } from './hero.ts';
+  import MiniPlayer from './MiniPlayer.svelte';
+  import MusicFull from './MusicFull.svelte';
+  import Rest from './Rest.svelte';
+  import { coverColors } from './cover.ts';
+  import { trial } from './trial.svelte.ts';
+  import { defaultPages, inside, type Page } from '../../shared/layout.ts';
 
   const browserLang = navigator.language.startsWith('es') ? 'es' : 'en';
   let pairing = $state(false);
@@ -59,7 +67,13 @@
   /** Opens the list of computers ready to add one. */
   let addingPc = $state(false);
   let guide = $state((() => { try { return !localStorage.guide; } catch { return false; } })());
-  function endGuide() { guide = false; try { localStorage.guide = '1'; } catch { /* private browsing */ } }
+  function endGuide() {
+    guide = false;
+    // The first time, right after how it is used: what it is for.
+    let first = false;
+    try { first = !localStorage.guide; localStorage.guide = '1'; } catch { /* private browsing */ }
+    if (first && fresh7) configure('designs');
+  }
   const others = $derived(pcs.now?.list.some((p) => p.asks && p.id !== pcs.now!.viewing));
   const pcName = $derived(pcs.now?.list.find((p) => p.id === pcs.now!.viewing)?.name ?? '');
   /** Another PC on screen: its readings, its windows and its questions take the place of the ones before. */
@@ -131,11 +145,46 @@
     try { await navigator.wakeLock?.request('screen'); } catch { /* not allowed here */ }
   }
 
+  /** Still the pages it came with: nobody has made them theirs. */
+  const original = JSON.stringify(defaultPages());
+  const fresh7 = $derived(JSON.stringify(live.pages) === original);
+
+  // ---- The song ----
+  let music = $state(false);
+  const hero = $derived(live.snap ? heroOf(live.snap, live.calendar, now) : 'clock');
+  const mini = $derived(!!live.snap?.media?.title && (live.snap.media.playing || hero === 'music') && !showsMusic(current, form, hero));
+  function openMusic() {
+    const i = pages.findIndex((p) => inside(p[form]).some((w) => w.type === 'media'));
+    if (i >= 0) goTo(i); else music = true;
+  }
+  // The theme that takes its colours from the cover.
+  const songCover = $derived(live.settings && (trial.theme || themeNow(live.settings, new Date(now).getHours())) === 'cover' ? live.snap?.media?.cover ?? '' : '');
+  $effect(() => {
+    if (!songCover) { dressAs(null); return; }
+    let last = true;
+    const img = new Image();
+    img.src = `/api/cover?v=${songCover}`;
+    void coverColors(img).then((c) => { if (last) dressAs(c); });
+    return () => { last = false; };
+  });
+
+  // ---- Rest: after a while without a touch, a large clock ----
+  let touched = $state(Date.now()), configuring = $state(false);
+  const holdToEdit = { fire: () => configure('editor'), on: (x: HTMLElement) => !x.closest('button, a, input, select, textarea, label, [role="slider"], [role="button"], .cover, .keys, .lines') };
+  const wake = () => { touched = Date.now(); };
+  const resting = $derived(!!live.settings?.rest && !!live.snap && now - touched > live.settings.rest * 60_000 && !configuring && !guide && !claude && !live.ai?.permissions.length && !live.notices.length);
+  $effect(() => { if (live.ai?.permissions.length || live.notices.length) wake(); });
+
   onMount(() => {
     pcs.sync();
     live.connect();
     void stayAwake();
     addEventListener('phonedeck-pc', follow);
+    // At rest the touch belongs to the clock: gone too soon, it would land on the button below.
+    const touch = () => { if (!resting) wake(); };
+    addEventListener('pointerdown', touch, true);
+    const full = () => { music = true; };
+    addEventListener('music-open', full);
     const list = setInterval(() => { if (!document.hidden) follow(); }, 3000);
     const clock = setInterval(() => { now = Date.now(); if (!document.hidden) screenLock.sync(); }, 1000);
     const pings = setInterval(measure, 10_000);
@@ -152,13 +201,13 @@
     const again = () => { guide = true; };
     addEventListener('phonedeck-guide', again);
     const opened = onOpening(() => live.ai, (v) => { claude = v; });
-    return () => { clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); removeEventListener('phonedeck-say', told); removeEventListener('phonedeck-pcs', moreOfThem); removeEventListener('phonedeck-guide', again); opened(); };
+    return () => { removeEventListener('pointerdown', touch, true); removeEventListener('music-open', full); clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); removeEventListener('phonedeck-say', told); removeEventListener('phonedeck-pcs', moreOfThem); removeEventListener('phonedeck-guide', again); opened(); };
   });
 
   $effect(() => { feel.on = live.settings?.vibrate !== false; });
   $effect(() => leaveEvents(live.calendar));
   const minute = $derived(Math.floor(now / 60_000));
-  $effect(() => { void minute; if (live.settings) applyTheme(live.settings); });
+  $effect(() => { void minute; if (live.settings) applyTheme(trial.theme ? { ...live.settings, theme: trial.theme, autoTheme: false, accent: '' } : live.settings); });
   // Readings arrive between two ticks of the clock.
   $effect(() => { now = Math.max(untrack(() => now), live.received); });
   // Turning the device changes the page width, and how many screens each page takes; stay on the same page.
@@ -249,6 +298,7 @@
       {#if live.ai?.permissions.length && agents >= 0 && pages[agents] !== current}
         <button class="alert" onclick={() => goTo(agents)}><Shield size="1.2em" />{t('pendingPermission')}</button>
       {/if}
+      {#if mini}<MiniPlayer m={live.snap.media!} {t} {act} open={openMusic} />{/if}
       <span class="label">
         {#if pcs.now}
           <button class="label pcs" aria-haspopup="dialog" title={t('pcs')} onclick={() => { pcs.sync(); addingPc = false; choosing = true; }}>
@@ -274,7 +324,8 @@
     </header>
     {#if live.settings.updates !== false}<UpdateStrip {t} />{/if}
     <div class="over"><AlertStrip snap={live.snap} ai={live.ai} calendar={live.calendar} settings={live.settings} {now} {t} {act} {say} /></div>
-    <div class="pager" bind:this={pager} onscroll={scrolled}>
+    <!-- Holding anything that does nothing by itself opens the editor. -->
+    <div class="pager" bind:this={pager} onscroll={scrolled} role="presentation" use:longPress={holdToEdit}>
       {#each slides as s (s.page.id + s.at)}
         {@const p = s.page}
         {#if s.screen}
@@ -295,7 +346,7 @@
           {/each}
         </section>
         {/if}
-      {:else}<div class="center none"><Setup text={t('emptyPanel')} section="layout" {t} /></div>{/each}
+      {:else}<div class="center none"><Setup text={t('emptyPanel')} section="layout" here="designs" {t} /></div>{/each}
     </div>
     <PageStrip {pages} {form} current={pages.indexOf(current!)} at={slide?.at ?? 0} of={slide?.of ?? 1} {t} go={(i, k, now) => goTo(i, k, now)} />
   </div>
@@ -303,9 +354,14 @@
 
 {#if overview && live.settings}
   <Overview {pages} shape={layout} {rows} current={current?.id ?? ''} {arranging} {t} pick={(i) => { overview = false; goTo(i, 0, true); }} move={movePage}
-    arrange={() => (arranging = true)} done={finishPages} onclose={() => { overview = false; if (arranging) void finishPages(); }} />
+    arrange={() => (arranging = true)} done={finishPages} onclose={() => { overview = false; if (arranging) void finishPages(); }} setup={() => { overview = false; configure('home'); }} />
 {/if}
 {#if choosing && live.settings}<PcList {t} {now} {say} adding={addingPc} onclose={() => { choosing = addingPc = false; }} />{/if}
+{#if live.settings && live.snap}
+  <Configure {live} shape={layout} current={current?.id ?? ''} fresh={fresh7} {now} {t} {armed} {sure} {say} bind:open={configuring} />
+  {#if music}<MusicFull s={live.snap} lyrics={lyricsOn(live.pages)} {now} {t} {act} enable={() => void setLyrics(live.pages, true)} onclose={() => (music = false)} />{/if}
+  {#if resting}<Rest s={live.snap} view={live.calendar} lang={live.settings.lang} {t} {now} onclose={wake} />{/if}
+{/if}
 {#if guide && live.settings && live.snap}<Guide {t} lock={canLock} onclose={endGuide} />{/if}
 {#if searching && live.settings}<Search lang={live.settings.lang} {t} {say} onclose={() => (searching = false)} />{/if}
 {#if claude && live.settings}<AiDesk view={claude} ai={live.ai} settings={live.settings} {now} {t} {act} {say} go={(v) => (claude = v)} />{/if}
@@ -351,7 +407,7 @@
   header .alert { gap: 6px; align-items: center; color: var(--warn); font-size: .85rem; white-space: nowrap; }
   .status { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
   .status.off { background: var(--danger); }
-  .pager { flex: 1; min-height: 0; display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .pager { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; flex: 1; min-height: 0; display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
   section { scroll-snap-align: start; scroll-snap-stop: always; transition: opacity .3s; }
   section.stale { opacity: .45; }
   dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; max-width: min(24rem, 90vw); }
@@ -359,7 +415,7 @@
   dialog div { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
   dialog button { background: none; border: 1px solid var(--line); border-radius: calc(var(--radius) * .6); padding: 10px 16px; }
   dialog .danger { border-color: var(--danger); color: var(--danger); }
-  .toast { position: fixed; bottom: 34px; left: 50%; transform: translateX(-50%); background: var(--card); border: 1px solid var(--accent);
+  .toast { z-index: 70; position: fixed; bottom: 34px; left: 50%; transform: translateX(-50%); background: var(--card); border: 1px solid var(--accent); box-shadow: 0 8px 24px rgb(0 0 0 / .3);
     border-radius: calc(var(--radius) * .7); padding: 10px 16px; max-width: 90vw; font-size: .9rem; opacity: 0; pointer-events: none; transition: opacity .2s; }
   .toast.show { opacity: 1; }
 </style>

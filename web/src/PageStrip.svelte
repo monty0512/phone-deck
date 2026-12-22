@@ -24,8 +24,9 @@
   const reach = $derived(many ? Math.max(1, Math.floor((room - pages.length * 5) / 34 / 2) - 1) : Infinity);
 
   function under(x: number): number {
-    const box = row!.getBoundingClientRect();
-    return Math.max(0, Math.min(pages.length - 1, Math.floor(((x - box.left) / box.width) * pages.length)));
+    // The one with its name is wider than the rest.
+    const at = [...row!.querySelectorAll('button')].findIndex((b) => x < b.getBoundingClientRect().right);
+    return at < 0 ? pages.length - 1 : at;
   }
   function slideTo(x: number) {
     const i = under(x), item = row!.children[i] as HTMLElement;
@@ -64,6 +65,7 @@
       {@const Icon = pageIcon(p, form)}
       <button aria-label={pageName(p, t)} aria-current={i === current ? 'page' : undefined} class:dot={Math.abs(i - focus) > reach} class:near={sliding >= 0 && Math.abs(i - sliding) === 1} onclick={() => tap(i)}>
         {#if Math.abs(i - focus) > reach}<i class="far"></i>{:else}<Icon size="1.15em" />{/if}
+        {#if i === current && sliding < 0 && !many}<span class="here">{pageName(p, t)}</span>{/if}
         {#if i === current && of > 1}<span class="screens" aria-hidden="true">{#each { length: of } as _, k}<i class:on={k === at}></i>{/each}</span>{/if}
       </button>
     {/each}
@@ -85,7 +87,13 @@
   button[aria-current]::after { content: ''; position: absolute; inset: 3px max(3px, 50% - 19px); border-radius: 10px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
   .sliding button[aria-current] { transform: translateY(-4px) scale(1.35); }
   .sliding .near { transform: translateY(-2px) scale(1.12); }
-  .screens { position: absolute; bottom: 4px; display: flex; gap: 3px; }
+  /* Only the page on screen says its name. */
+  .row:not(.many) button[aria-current] { flex: 0 0 auto; width: auto; min-width: 46px; padding: 0 14px; display: flex; align-items: center; justify-content: center; gap: 7px; }
+  .row:not(.many) button[aria-current]::after { inset: 3px 2px; border-radius: 999px; }
+  .here { font-size: .82rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 9rem; }
+  /* Upright, the other icons make room for it. */
+  @media (max-width: 30rem) { .row:not(.many) button[aria-current] { padding: 0 9px; gap: 5px; } .here { max-width: 7.5rem; } }
+  .screens { position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); display: flex; gap: 3px; }
   .screens i { width: 4px; height: 4px; border-radius: 50%; background: var(--muted); opacity: .6; }
   .screens i.on { background: var(--accent); opacity: 1; }
   .bubble { position: absolute; bottom: calc(100% + 16px); transform: translateX(-50%); pointer-events: none; z-index: 5; white-space: nowrap; font-weight: 600;

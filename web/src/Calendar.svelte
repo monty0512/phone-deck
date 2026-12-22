@@ -64,6 +64,9 @@
   /** The widget's view: chosen in the editor, or by its size (look ''). */
   const look = $derived(w.look === 'number' ? 'v-date' : w.look === 'full' ? 'v-month' : w.look === 'line' ? 'v-agenda' : 'v-auto');
 
+  /** The month is of use on its own; the rest needs a calendar. */
+  const ready = $derived(!!view?.calendars.length || w.look === 'full');
+
   function move(by: number) { offset += by; picked = null; }
   async function join(e: CalendarEvent) {
     say((await joinCall(e.id, act)) ? t('joining') : t('joinFailed'));
@@ -85,8 +88,8 @@
 
 <!-- Like a phone's calendar widget: the day with its events, and the month. What shows depends on the widget's size
      (or the view chosen in the editor), and everything grows and shrinks with it; the weeks share the height. -->
-<div class="box"><div class="cal {look}" class:unset={!view || !view.calendars.length}>
-  {#if !view || !view.calendars.length}
+<div class="box"><div class="cal {look}" class:unset={!ready}>
+  {#if !ready}
     <span class="label"><CalendarIcon size="1.1em" />{w.title || t('w_calendar')}</span>
     <Setup text={t('noCalendars')} section="calendar" {t} />
   {:else}

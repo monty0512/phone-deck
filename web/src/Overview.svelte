@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Gear from '@tabler/icons-svelte/icons/settings';
   import Sort from '@tabler/icons-svelte/icons/arrows-sort';
   import type { Page } from '../../shared/layout.ts';
   import type { T } from './i18n.ts';
@@ -11,9 +12,9 @@
   /** Every page at a glance, drawn small as it is laid out here; tapping one goes to it. Pages are put in order here too. */
   interface Props {
     pages: Page[]; shape: Shape; rows: number; current: string; arranging: boolean; t: T;
-    pick: (index: number) => void; move: (from: string, to: string) => void; arrange: () => void; done: () => void; onclose: () => void;
+    pick: (index: number) => void; move: (from: string, to: string) => void; arrange: () => void; done: () => void; onclose: () => void; setup: () => void;
   }
-  let { pages, shape, rows, current, arranging, t, pick, move, arrange, done, onclose }: Props = $props();
+  let { pages, shape, rows, current, arranging, t, pick, move, arrange, done, onclose, setup }: Props = $props();
 
   function mini(p: Page) {
     // A tablet page scrolls or shrinks instead of being split: all of it is drawn.
@@ -25,6 +26,7 @@
 
 <Popup wide title={t('allPages')} closeLabel={t('close')} {onclose}>
   {#snippet tools()}
+    {#if !arranging}<button class="sort" onclick={setup}><Gear size="1.1em" />{t('customize')}</button>{/if}
     <button class="sort" class:on={arranging} onclick={arranging ? done : arrange}>{#if !arranging}<Sort size="1.1em" />{/if}{t(arranging ? 'done' : 'sortPages')}</button>
   {/snippet}
   {#if arranging}<p>{t('sortHint')}</p>{/if}

@@ -75,13 +75,16 @@ export function moveTo<T>(list: T[], idOf: (x: T) => string, from: string, to: s
 }
 
 /** Calls `fire` when the pointer is held still for a moment. The click that ends the hold does nothing. */
-export function longPress(node: HTMLElement, fire: (e: PointerEvent) => void) {
-  let f = fire;
+type Hold = ((e: PointerEvent) => void) | { fire: (e: PointerEvent) => void; on: (target: HTMLElement) => boolean };
+export function longPress(node: HTMLElement, hold: Hold) {
+  let f = hold;
+  /** `on` says where holding counts; elsewhere everything stays as it was. */
+  const counts = (e: Event) => typeof f === 'function' || f.on(e.target as HTMLElement);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let start: { x: number; y: number } | null = null;
   const cancel = () => { clearTimeout(timer); start = null; };
   function down(e: PointerEvent) {
-    if (e.button > 0) return;
+    if (e.button > 0 || !counts(e)) return;
     start = { x: e.clientX, y: e.clientY };
     timer = setTimeout(() => {
       start = null;
@@ -89,18 +92,18 @@ export function longPress(node: HTMLElement, fire: (e: PointerEvent) => void) {
       const swallow = (c: Event) => { c.stopPropagation(); c.preventDefault(); };
       window.addEventListener('click', swallow, { capture: true, once: true });
       setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 600);
-      f(e);
+      if (typeof f === 'function') f(e); else f.fire(e);
     }, 550);
   }
   const moved = (e: PointerEvent) => { if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) cancel(); };
-  const menu = (e: Event) => e.preventDefault();
+  const menu = (e: Event) => { if (counts(e)) e.preventDefault(); };
   node.addEventListener('pointerdown', down);
   node.addEventListener('pointermove', moved);
   node.addEventListener('pointerup', cancel);
   node.addEventListener('pointercancel', cancel);
   node.addEventListener('contextmenu', menu);
   return {
-    update(next: (e: PointerEvent) => void) { f = next; },
+    update(next: Hold) { f = next; },
     destroy() {
       cancel();
       node.removeEventListener('pointerdown', down);

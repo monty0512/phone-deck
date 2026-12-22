@@ -34,12 +34,14 @@ import Photo from '@tabler/icons-svelte/icons/photo';
 import Camera from '@tabler/icons-svelte/icons/camera';
 import Stack from '@tabler/icons-svelte/icons/stack-2';
 import Lyrics from '@tabler/icons-svelte/icons/microphone-2';
+import Gear from '@tabler/icons-svelte/icons/settings';
+import Star from '@tabler/icons-svelte/icons/sparkles-2';
 import Computers from '@tabler/icons-svelte/icons/devices';
 import type { Form, Page, WidgetType } from '../../shared/layout.ts';
 
 type Icon = typeof Home;
-const ofPage: Record<string, Icon> = { home: Home, system: Cpu, control: Sliders, ai: Robot, tasks: Tasks, market: Market, desk: Desktop, meetings: Video };
-const ofWidget: Record<WidgetType, Icon> = {
+const ofPage: Record<string, Icon> = { home: Home, system: Cpu, control: Sliders, ai: Robot, tasks: Tasks, market: Market, desk: Desktop, meetings: Video, music: Music, games: Gamepad, calendar: Calendar, news: News, config: Gear };
+export const ofWidget: Record<WidgetType, Icon> = {
   clock: Clock, weather: Cloud, media: Music, pomodoro: Clock, note: Note, machine: Desktop, calendar: Calendar,
   cpu: Cpu, gpu: Cpu, mem: Cpu, net: Network, ping: Network, disk: Server, cpuChart: Cpu, gpuChart: Cpu, memDetail: Cpu, netChart: Network, disks: Server, procs: Tasks, tasks: Tasks, market: Market,
   button: Grid, buttons: Grid, mixer: Sliders, obs: Video, system: Sliders, profiles: Bolt, screens: Desktop, windows: Windows, timer: Clock, clipboard: Clipboard, files: Files, notes: Tasks,
@@ -47,6 +49,7 @@ const ofWidget: Record<WidgetType, Icon> = {
   game: Gamepad, games: Gamepad, meeting: Video, discord: Mic, micMeter: Mic, visualizer: Music, chat: Gamepad,
   speed: Gauge, status: Heartbeat, news: News, parcels: Package, sports: Ball, home: Home, translator: Language, frame: Photo, capture: Camera,
   computers: Computers, lyrics: Lyrics, stack: Stack,
+  now: Star, glance: Calendar, vitals: Heartbeat, player: Lyrics, config: Gear,
 };
 
 /** A page's icon: its own for the pages that come with the app, otherwise that of its largest widget. */

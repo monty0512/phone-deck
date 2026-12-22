@@ -2,6 +2,7 @@ import { readParcels, type Parcel } from '../shared/packages.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { restMinutes } from '../shared/types.ts';
 import type { AiSettings, CalendarSettings, Connection, Control, CustomTheme, Lang, Settings } from '../shared/types.ts';
 import { defaultPages, growAi, laterPages, type Page } from '../shared/layout.ts';
 import { defaultMarket, isSymbol } from '../shared/market.ts';
@@ -15,6 +16,7 @@ import { defaultCalendar, readCalendar } from './calendar.ts';
 import { groupsOf, withGroups } from '../shared/systems.ts';
 import { defaultControl, readControl, thisSystem } from './control.ts';
 import { defaultProfiles, readBefore, readProfiles, type Profiles } from '../shared/profiles.ts';
+import type { Before } from '../shared/designs.ts';
 import { readPages } from './pages.ts';
 
 export interface StoredDevice {
@@ -45,6 +47,8 @@ export interface Config {
   profiles: Profiles;
   /** Packages being waited for (the Packages widget). */
   parcels: Parcel[];
+  /** The designs there were before the last changes, newest first (shared/designs.ts). `whose` is a device's id, or '' for everyone's. */
+  before: Before[];
 }
 
 export function dataDir(): string {
@@ -59,7 +63,7 @@ export function defaults(): Config {
   const lang: Lang = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('es') ? 'es' : 'en';
   return {
     settings: {
-      lang, theme: 'midnight', themes: [], accent: '', corners: 'round', textSize: 'normal', autoTheme: false,
+      lang, theme: 'midnight', themes: [], accent: '', corners: 'round', textSize: 'normal', autoTheme: false, dayTheme: 'light', nightTheme: 'midnight', rest: 5,
       units: 'C', city: null, ping: false, allowKill: true, market: [...defaultMarket], notify: [...defaultNotify],
       alerts: defaultAlerts(), autoPages: defaultAutoPages(), vibrate: true, updates: true,
     },
@@ -72,6 +76,7 @@ export function defaults(): Config {
     added: [...Object.keys(laterPages), 'profiles-v2', 'ai-v2'],
     notes: [],
     parcels: [],
+    before: [],
     profiles: { list: defaultProfiles(lang === 'es'), active: null, before: null },
   };
 }
@@ -89,6 +94,9 @@ const settingRules: Rules<Settings> = {
   corners: oneOf('round', 'square'),
   textSize: oneOf('normal', 'large'),
   autoTheme: isBool,
+  dayTheme: (v) => isTheme(v),
+  nightTheme: (v) => isTheme(v),
+  rest: oneOf(...restMinutes),
   units: oneOf('C', 'F'),
   city: (v) => {
     if (v === null) return true;
@@ -109,7 +117,7 @@ const settingRules: Rules<Settings> = {
 const hex = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const whole = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 /** A built-in theme or a custom one's id; a custom id that no longer exists falls back to Midnight on screen. */
-export const isTheme = (v: unknown) => typeof v === 'string' && /^(midnight|light|amber|c-[\w-]{1,40})$/.test(v);
+export const isTheme = (v: unknown) => typeof v === 'string' && /^(midnight|light|amber|oled|graphite|ocean|neon|arcade|cream|pastel|aurora|cover|c-[\w-]{1,40})$/.test(v);
 export function isCustomTheme(v: unknown): v is CustomTheme {
   const t = v as CustomTheme;
   return typeof t === 'object' && t !== null && Object.keys(t).length === 8 && /^c-[\w-]{1,40}$/.test(t.id)
@@ -191,6 +199,7 @@ export class Store {
       this.config.added = added.length ? added : this.config.added;
       this.config.notes = readNotes(saved.notes);
       this.config.parcels = readParcels(saved.parcels) ?? [];
+      if (Array.isArray(saved.before)) this.config.before = saved.before.flatMap((b: Before) => { try { return [{ at: Number(b.at) || 0, whose: String(b.whose ?? ''), pages: readPages(b.pages) }]; } catch { return []; } });
       if (saved.calendar !== undefined) this.config.calendar = readCalendar(saved.calendar) ?? defaultCalendar();
     } catch {
       fs.copyFileSync(this.file, this.file + '.bad');

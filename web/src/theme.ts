@@ -1,4 +1,5 @@
 import type { Placed } from '../../shared/layout.ts';
+import type { Colors } from './cover.ts';
 import { builtInThemes, type CustomTheme, type Settings } from '../../shared/types.ts';
 
 /** Black or white, whichever reads better on the colour. */
@@ -15,7 +16,7 @@ export function cardStyle(w: Placed): string {
   const parts: string[] = [];
   if (w.accent) parts.push(`--accent:${w.accent}`, `--on-accent:${textOn(w.accent)}`);
   if (w.background) {
-    parts.push(`--card:${w.background}`);
+    parts.push(`--card:${w.background}`, `--glass:${w.background}`);
     parts.push(textOn(w.background) === '#fff'
       ? '--text:#f1f3f7;--muted:rgba(255,255,255,.7);--line:rgba(255,255,255,.16)'
       : '--text:#10131a;--muted:rgba(0,0,0,.62);--line:rgba(0,0,0,.13)');
@@ -40,11 +41,27 @@ export function themeVars(c: CustomTheme): Record<string, string> {
 }
 const themeKeys = Object.keys(themeVars({ id: '', name: '', bg: '#000000', card: '#000000', text: '#000000', accent: '#000000', radius: 0, scale: 100 }));
 
+/** The theme on screen now: the chosen one, or the day's or the night's. */
+export function themeNow(s: Settings, hour = new Date().getHours()): string {
+  return s.autoTheme ? (hour >= 7 && hour < 19 ? s.dayTheme : s.nightTheme) : s.theme;
+}
+
+/** The colours of what is playing, for the theme that takes them. Null puts back its own. */
+let song: Colors | null = null;
+export function dressAs(colors: Colors | null): void { song = colors; paintSong(); }
+const songVars = { '--backdrop': 'bg', '--accent': 'accent', '--text': 'text', '--muted': 'muted' } as const;
+function paintSong(): void {
+  const root = document.documentElement;
+  if (root.dataset.theme !== 'cover') return;
+  for (const [k, from] of Object.entries(songVars)) if (song) root.style.setProperty(k, song[from]); else root.style.removeProperty(k);
+}
+
 export function applyTheme(s: Settings): void {
   const root = document.documentElement;
-  const hour = new Date().getHours();
-  const custom = s.autoTheme ? undefined : s.themes.find((x) => x.id === s.theme);
-  root.dataset.theme = s.autoTheme ? (hour >= 7 && hour < 19 ? 'light' : 'midnight') : custom ? 'custom' : (builtInThemes as readonly string[]).includes(s.theme) ? s.theme : 'midnight';
+  const id = themeNow(s);
+  const custom = s.themes.find((x) => x.id === id);
+  root.style.removeProperty('--backdrop');
+  root.dataset.theme = custom ? 'custom' : (builtInThemes as readonly string[]).includes(id) ? id : 'midnight';
   root.lang = s.lang;
   for (const k of themeKeys) root.style.removeProperty(k);
   if (custom) {
@@ -55,5 +72,6 @@ export function applyTheme(s: Settings): void {
     root.style.setProperty('--scale', s.textSize === 'large' ? '1.18' : '1');
     if (s.accent) { root.style.setProperty('--accent', s.accent); root.style.setProperty('--on-accent', textOn(s.accent)); }
   }
+  paintSong();
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(root).getPropertyValue('--bg').trim());
 }

@@ -1,18 +1,20 @@
 <script lang="ts">
   import Gear from '@tabler/icons-svelte/icons/settings';
   import type { T } from './i18n.ts';
+  import { configure, type Tool } from './edits.ts';
   import { openSettings, type Section } from './setup.ts';
 
   /** What a widget says while it is not set up, and the way to do it. */
-  interface Props { text: string; section: Section; t: T }
-  let { text, section, t }: Props = $props();
+  interface Props { text: string; section: Section; t: T; /** What can be done on the phone itself. */ here?: Tool }
+  let { text, section, t, here }: Props = $props();
   let busy = $state(false);
   async function open() { busy = true; await openSettings(section, t); busy = false; }
 </script>
 
 <div class="setup">
   <span class="note">{text}</span>
-  <button disabled={busy} onclick={open}><Gear size="1.1em" />{t('setupOnPc')}</button>
+  {#if here}<button onclick={() => configure(here)}><Gear size="1.1em" />{t('setupHere')}</button>
+  {:else}<button disabled={busy} onclick={open}><Gear size="1.1em" />{t('setupOnPc')}</button>{/if}
 </div>
 
 <style>

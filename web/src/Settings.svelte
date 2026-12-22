@@ -21,6 +21,7 @@
   import { onMount } from 'svelte';
   import { groupsOf, systems } from '../../shared/systems.ts';
   import { systemName } from './systems.ts';
+  import { builtInThemes, restMinutes } from '../../shared/types.ts';
   import type { AdminState, Connection, Control, Design, PairInfo, Settings } from '../../shared/types.ts';
   import { api, ApiError } from './api.ts';
   import AiSettings from './AiSettings.svelte';
@@ -288,7 +289,7 @@
             <label class="inline">{t('designTheme')}
               <select value={target.theme} onchange={(e) => deviceTheme(target.id, e.currentTarget.value)}>
                 <option value="">{t('designThemeAll')}</option>
-                {#each ['midnight', 'light', 'amber'] as id}<option value={id}>{t(id as Key)}</option>{/each}
+                {#each builtInThemes as id}<option value={id}>{t(id as Key)}</option>{/each}
                 {#each s.themes as x (x.id)}<option value={x.id}>{x.name}</option>{/each}
               </select>
             </label>
@@ -334,6 +335,13 @@
             {@render choice('textSize', s.textSize, [['normal', t('normal')], ['large', t('large')]], (textSize) => set({ textSize }))}
           {/if}
           {@render toggle('autoTheme', 'autoThemeHelp', s.autoTheme, (autoTheme) => set({ autoTheme }))}
+          {#if s.autoTheme}
+            {#each [['dayThemeLabel', 'dayTheme'], ['nightThemeLabel', 'nightTheme']] as const as [label, key] (key)}
+              <label class="row"><b>{t(label)}</b><select value={s[key]} onchange={(e) => set({ [key]: e.currentTarget.value })}>
+                {#each builtInThemes as id}<option value={id}>{t(id as Key)}</option>{/each}{#each s.themes as x (x.id)}<option value={x.id}>{x.name}</option>{/each}
+              </select></label>
+            {/each}
+          {/if}
         </div>
       {:else}
         <div class="card">
@@ -350,6 +358,7 @@
           {#if cities && !s.city}<div class="cities">{#each cities as city}<button onclick={() => { cities = null; void set({ city }); }}>{city.name}</button>{/each}</div>{/if}
           {#if data.autostart !== null}{@render toggle('autostart', 'autostartHelp', data.autostart, async (on) => { try { await change('POST', '/api/admin/autostart', { on }); } catch { error = 'saveFailed'; } })}{/if}
           {@render choice('units', s.units, [['C', '°C'], ['F', '°F']], (units) => set({ units }))}
+          <label class="row"><span><b>{t('restScreen')}</b><small>{t('restHelp')}</small></span><select value={s.rest} onchange={(e) => set({ rest: Number(e.currentTarget.value) })}>{#each restMinutes as n (n)}<option value={n}>{n ? t('restAfter', { n: String(n) }) : t('restNever')}</option>{/each}</select></label>
           {@render toggle('vibrateSetting', 'vibrateHelp', s.vibrate, (vibrate) => set({ vibrate }))}
           {@render toggle('updatesSetting', 'updatesHelp', s.updates, (updates) => set({ updates }))}
           {@render toggle('allowKill', 'allowKillHelp', s.allowKill, (allowKill) => set({ allowKill }))}

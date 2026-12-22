@@ -58,7 +58,14 @@ public class MainActivity extends Activity {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService work = Executors.newCachedThreadPool();
-    private final Runnable dim = () -> brightness(0.03f);
+    private final Runnable dim = () -> { if (!MainActivity.this.resting) brightness(0.03f); };
+    /** The panel shows its large clock: dark, but still to be read across the room. */
+    private boolean resting;
+    private void rest(boolean on) {
+        resting = on;
+        if (!on) touched();
+        else if (prefs.getBoolean("dim", true)) brightness(0.12f);
+    }
     private SharedPreferences prefs;
     private FrameLayout root;
     private WebView web;
@@ -555,7 +562,7 @@ public class MainActivity extends Activity {
     private void showLinkedPanel() {
         searchRun++;
         main.removeCallbacks(tick);
-        back = this::openMenu;
+        back = this::backOnPanel;
         menu = null;
         root.removeAllViews();
         showing = null;
@@ -659,6 +666,8 @@ public class MainActivity extends Activity {
             @android.webkit.JavascriptInterface
             public void tick() { Phone.tick(MainActivity.this); }
             @android.webkit.JavascriptInterface
+            public void rest(boolean on) { main.post(() -> MainActivity.this.rest(on)); }
+            @android.webkit.JavascriptInterface
             public boolean browse(String url) { return Phone.browse(MainActivity.this, url); }
             @android.webkit.JavascriptInterface
             public void lock(boolean on) { main.post(() -> pin(on)); }
@@ -756,7 +765,7 @@ public class MainActivity extends Activity {
 
     private void showPanel(Pc pc, String code) {
         searchRun++;
-        back = this::openMenu;
+        back = this::backOnPanel;
         menu = null;
         root.removeAllViews();
         showing = pc;
@@ -937,7 +946,7 @@ public class MainActivity extends Activity {
         if (menu == null) return;
         root.removeView(menu);
         menu = null;
-        back = this::openMenu;
+        back = this::backOnPanel;
     }
 
     private View option(int label, int help, String key) {
@@ -978,7 +987,14 @@ public class MainActivity extends Activity {
     }
 
     /** Any touch brings the brightness back and starts the wait for dimming again. */
+    /** Back closes what is open over the panel; with nothing open, the app's options. */
+    private void backOnPanel() {
+        if (web == null) { openMenu(); return; }
+        web.evaluateJavascript("(()=>{if(!document.querySelector('[aria-modal=true]'))return 0;dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));return 1})()", done -> { if (!"1".equals(done) && web != null && panelUrl != null) openMenu(); });
+    }
+
     private void touched() {
+        resting = false;
         main.removeCallbacks(dim);
         brightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
         if (panelUrl != null && prefs.getBoolean("dim", true) && prefs.getBoolean("keepOn", true)) main.postDelayed(dim, DIM_AFTER);

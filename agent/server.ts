@@ -8,8 +8,9 @@ import path from 'node:path';
 import QRCode from 'qrcode';
 import { inside, type Page } from '../shared/layout.ts';
 import type { AdminState, CustomTheme, DiscordAction, Group, OpenApp, PairInfo, Settings, Step, Tasks } from '../shared/types.ts';
-import { appsGroup, groupsOf, withGroups } from '../shared/systems.ts';
-import { callActions, discordActions, discordKeys } from '../shared/types.ts';
+import { appButton, appsGroup, groupsOf, withGroups } from '../shared/systems.ts';
+import { ownSettings, remember } from '../shared/designs.ts';
+import { callActions, discordActions, discordKeys, repeats } from '../shared/types.ts';
 import type { InstalledApp } from './desktop.ts';
 import { parseKeys } from './keys.ts';
 import { fetchPublic, type Fetched } from './fetcher.ts';
@@ -112,7 +113,7 @@ export class App {
   constructor(o: AppOptions) {
     this.o = o;
     this.autostart = o.autostart ?? null;
-    this.sampler = new Sampler(() => o.store.config.settings, () => o.store.config.control.obs, (s) => this.broadcast('snapshot', s), () => this.streams.size > 0 && this.everyPage.some((p) => inside([...p.phone, ...p.tablet]).some((w) => w.type === 'visualizer')));
+    this.sampler = new Sampler(() => o.store.config.settings, () => o.store.config.control.obs, (s) => this.broadcast('snapshot', s), () => this.streams.size > 0 && this.everyPage.some((p) => inside([...p.phone, ...p.tablet]).some((w) => w.type === 'visualizer' || w.type === 'player')));
     this.calendars = new Calendars(() => o.store.config.calendar, () => this.streams.size > 0, () => this.broadcast('calendar', this.calendars.view()));
     this.crew = new Crew(() => this.ai.tell());
     this.ai = new Ai(() => o.store.config.ai, o.store.dir, () => [...this.streams.keys()].some((r) => !this.editors.has(r)) && canAnswer(this.everyPage), () => this.broadcast('ai', this.ai.state()), this.crew);
@@ -273,6 +274,75 @@ export class App {
     this.onchange();
   }
 
+  /** Changes made on the phone itself: its pages, how it looks, and buttons for the apps this PC has. Never commands. */
+  private async edit(route: string, url: URL, req: Req, res: Res, device: StoredDevice | null) {
+    const { store } = this.o, { desktop } = this.sampler;
+    const whose = device?.pages ? device.id : '';
+    if (route === 'PUT /api/edit/pages') {
+      this.keepPages(whose, checked(readPages)(await readJson(req, 4_000_000)));
+      return send(res, 200, { ok: true });
+    }
+    if (route === 'GET /api/edit/before') return send(res, 200, { list: store.config.before.filter((b) => b.whose === whose).map(({ at, pages }) => ({ at, pages })) });
+    if (route === 'PATCH /api/edit/settings') {
+      const patch = await readJson(req, 100_000);
+      if (typeof patch !== 'object' || patch === null || Object.keys(patch).some((k) => !ownSettings.includes(k as never))) throw new HttpError(400, 'bad-value');
+      this.changeSettings(patch);
+      // A device with a theme of its own takes the one chosen on it.
+      if (device?.theme && patch.theme) { device.theme = patch.theme; store.save(); this.broadcast('settings', (id: string | null) => this.settingsFor(id)); }
+      return send(res, 200, { ok: true });
+    }
+    if (route === 'GET /api/edit/cities') {
+      const q = (url.searchParams.get('q') ?? '').trim().slice(0, 80);
+      try { return send(res, 200, q.length < 2 ? [] : await searchCity(q, store.config.settings.lang)); } catch { throw new HttpError(502, 'weather-service'); }
+    }
+    if (route === 'POST /api/edit/button') {
+      const { group, target, remove } = await readJson(req);
+      const g = this.groups.find((x) => x.id === group);
+      if (!g) throw new HttpError(404, 'no-group');
+      if (typeof remove === 'string') {
+        // One that does more than open an app cannot be made again from here.
+        if (g.buttons.find((b) => b.id === remove)?.steps.some((s) => s.type !== 'app')) throw new HttpError(409, 'only-pc');
+        g.buttons = g.buttons.filter((b) => b.id !== remove);
+      }
+      else {
+        // Only an app from this PC's own list: a phone cannot make a button run anything else.
+        const app = (await this.idle(() => this.installed())).find((a) => a.target === target);
+        if (!app) throw new HttpError(404, 'no-app');
+        if (g.buttons.length >= 40) throw new HttpError(400, 'too-many');
+        g.buttons = [...g.buttons, appButton(randomUUID(), app)];
+      }
+      store.save();
+      this.broadcast('buttons', this.buttons);
+      this.loadIcons(true);
+      return send(res, 200, { ok: true });
+    }
+    throw new HttpError(404, 'not-found');
+  }
+
+  /** Saves the pages of a device, or everyone's (''), and keeps the ones they replace. */
+  private keepPages(whose: string, next: Page[] | null) {
+    const { config } = this.o.store, d = whose ? this.deviceOf(whose) : null;
+    const now = d ? d.pages : config.pages;
+    if (now && next) config.before = remember(config.before, whose, now, next, Date.now());
+    if (d) d.pages = next; else if (next) config.pages = next;
+    this.o.store.save();
+    this.tryOut(whose, null);
+  }
+
+  /** The bad key, or null when all was well and every panel has been told. */
+  private changeSettings(patch: unknown) {
+    const { store } = this.o, before = { ...store.config.settings };
+    const bad = mergeSettings(store.config.settings, patch);
+    if (bad) throw new HttpError(400, `bad-value:${bad}`);
+    store.save();
+    const now = store.config.settings;
+    // Choosing a theme ends one left on trial by an editor that was closed without leaving it.
+    if (before.theme !== now.theme && this.themeDraft) this.tryTheme(null);
+    if (before.city !== now.city || before.units !== now.units) this.sampler.resetWeather();
+    if (before.lang !== now.lang) this.onchange();
+    this.broadcast('settings', (id: string | null) => this.settingsFor(id));
+  }
+
   /** Claude Code used from the panel: the conversation, tasks, and what its sessions did. */
   private async claude(route: string, url: URL, req: Req, res: Res) {
     const { chat, tasks } = this.o.store.config.ai, crew = this.crew;
@@ -338,7 +408,9 @@ export class App {
     if (route === 'GET /api/stream') return this.stream(req, res, device, admin && url.searchParams.has('editor'));
     if (route === 'GET /api/ping') return send(res, 200, {});
     if (route === 'POST /api/media') {
-      const { action, at } = await readJson(req);
+      const { action, at, on, mode } = await readJson(req);
+      if (action === 'shuffle' && typeof on === 'boolean') return send(res, 200, { ok: await this.sampler.platform.mediaMode('shuffle', on ? 'on' : 'off') });
+      if (action === 'repeat' && repeats.includes(mode)) return send(res, 200, { ok: await this.sampler.platform.mediaMode('repeat', mode) });
       if (action === 'seek') {
         if (!Number.isFinite(at) || at < 0 || at > 86_400_000) throw new HttpError(400, 'bad-position');
         return send(res, 200, { ok: await this.sampler.platform.seek(at) });
@@ -688,6 +760,7 @@ export class App {
       this.broadcast('buttons', this.buttons);
       return send(res, 200, { ok: true });
     }
+    if (url.pathname.startsWith('/api/edit/')) return this.edit(route, url, req, res, device);
     if (route === 'POST /api/kill') {
       if (!store.config.settings.allowKill) throw new HttpError(403, 'disabled');
       const { pid, started } = await readJson(req);
@@ -710,16 +783,7 @@ export class App {
       try { return send(res, 200, q.length < 2 ? [] : await searchCity(q, store.config.settings.lang)); } catch { throw new HttpError(502, 'weather-service'); }
     }
     if (route === 'PATCH /api/admin/settings') {
-      const before = { ...store.config.settings };
-      const bad = mergeSettings(store.config.settings, await readJson(req, 100_000));
-      if (bad) throw new HttpError(400, `bad-value:${bad}`);
-      store.save();
-      const now = store.config.settings;
-      // Choosing a theme ends one left on trial by an editor that was closed without leaving it.
-      if (before.theme !== now.theme && this.themeDraft) this.tryTheme(null);
-      if (before.city !== now.city || before.units !== now.units) this.sampler.resetWeather();
-      if (before.lang !== now.lang) this.onchange();
-      this.broadcast('settings', (id: string | null) => this.settingsFor(id));
+      this.changeSettings(await readJson(req, 100_000));
       return send(res, 200, await this.state());
     }
     if (route === 'PUT /api/admin/calendar') {
@@ -749,14 +813,9 @@ export class App {
     if (route === 'PUT /api/admin/pages') {
       const target = url.searchParams.get('device') ?? '';
       const body = await readJson(req, 10_000_000);
-      if (target) {
-        const d = this.deviceOf(target);
-        if (!d) throw new HttpError(404, 'no-device');
-        // null: it goes back to everyone's design.
-        d.pages = body === null ? null : checked(readPages)(body);
-      } else store.config.pages = checked(readPages)(body);
-      store.save();
-      this.tryOut(target, null);
+      if (target && !this.deviceOf(target)) throw new HttpError(404, 'no-device');
+      // null: a device goes back to everyone's design.
+      this.keepPages(target, target && body === null ? null : checked(readPages)(body));
       return send(res, 200, await this.state());
     }
     if (route === 'POST /api/admin/preview') {

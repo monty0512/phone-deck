@@ -1,58 +1,19 @@
 <script lang="ts">
-  import Bubble from '@tabler/icons-svelte/icons/message-circle';
   import { sideways } from './sideways.ts';
-  import Bars from '@tabler/icons-svelte/icons/chart-bar';
-  import Bolt from '@tabler/icons-svelte/icons/bolt';
-  import Sun from '@tabler/icons-svelte/icons/brightness-half';
-  import ClockPower from '@tabler/icons-svelte/icons/clock-stop';
-  import ClipboardIcon from '@tabler/icons-svelte/icons/clipboard';
-  import FileUpload from '@tabler/icons-svelte/icons/file-upload';
-  import Checklist from '@tabler/icons-svelte/icons/checklist';
-  import ChartLine from '@tabler/icons-svelte/icons/chart-line';
-  import Ping from '@tabler/icons-svelte/icons/activity';
-  import Sliders from '@tabler/icons-svelte/icons/adjustments-horizontal';
   import Undo from '@tabler/icons-svelte/icons/arrow-back-up';
   import Before from '@tabler/icons-svelte/icons/chevron-left';
   import Next from '@tabler/icons-svelte/icons/chevron-right';
   import Left from '@tabler/icons-svelte/icons/arrow-left';
   import Right from '@tabler/icons-svelte/icons/arrow-right';
   import Copilot from '@tabler/icons-svelte/icons/brand-github-copilot';
-  import Github from '@tabler/icons-svelte/icons/brand-github';
   import Codex from '@tabler/icons-svelte/icons/brand-openai';
-  import CalendarIcon from '@tabler/icons-svelte/icons/calendar';
-  import Chart from '@tabler/icons-svelte/icons/chart-line';
-  import Timer from '@tabler/icons-svelte/icons/clock-play';
-  import Clock from '@tabler/icons-svelte/icons/clock';
-  import Cloud from '@tabler/icons-svelte/icons/cloud';
-  import Cpu from '@tabler/icons-svelte/icons/cpu';
-  import Memory from '@tabler/icons-svelte/icons/database';
-  import Desktop from '@tabler/icons-svelte/icons/device-desktop';
   import Phone from '@tabler/icons-svelte/icons/device-mobile';
   import Tablet from '@tabler/icons-svelte/icons/device-tablet';
-  import Grid from '@tabler/icons-svelte/icons/layout-grid';
-  import AppWindow from '@tabler/icons-svelte/icons/app-window';
-  import List from '@tabler/icons-svelte/icons/list';
-  import Music from '@tabler/icons-svelte/icons/music';
-  import Network from '@tabler/icons-svelte/icons/network';
-  import Note from '@tabler/icons-svelte/icons/note';
   import Plus from '@tabler/icons-svelte/icons/plus';
   import Rotate from '@tabler/icons-svelte/icons/rotate-2';
-  import Server from '@tabler/icons-svelte/icons/server';
-  import Gear from '@tabler/icons-svelte/icons/settings';
   import Claude from '@tabler/icons-svelte/icons/sparkles';
-  import Square from '@tabler/icons-svelte/icons/square-rounded';
-  import Terminal from '@tabler/icons-svelte/icons/terminal-2';
   import Trash from '@tabler/icons-svelte/icons/trash';
-  import Video from '@tabler/icons-svelte/icons/video';
-  import Gamepad from '@tabler/icons-svelte/icons/device-gamepad-2';
-  import Cards from '@tabler/icons-svelte/icons/cards';
-  import MeetingIcon from '@tabler/icons-svelte/icons/video';
-  import DiscordIcon from '@tabler/icons-svelte/icons/brand-discord';
-  import Wave from '@tabler/icons-svelte/icons/wave-sine';
-  import Twitch from '@tabler/icons-svelte/icons/brand-twitch';
   import StackIcon from '@tabler/icons-svelte/icons/stack-2';
-  import LyricsIcon from '@tabler/icons-svelte/icons/microphone-2';
-  import Devices from '@tabler/icons-svelte/icons/devices';
   import Cross from '@tabler/icons-svelte/icons/x';
   import Grip from '@tabler/icons-svelte/icons/grip-vertical';
   import { onMount, untrack } from 'svelte';
@@ -62,21 +23,13 @@
   import Cell from './Cell.svelte';
   import type { Key, T } from './i18n.ts';
   import { isUpright, pageName, shapeOf, spanOf } from './layout.ts';
+  import { freshWidget, library, widgetName } from './library.ts';
   import { pageIcon } from './pageicons.ts';
   import { rowsFor, screensOf } from './screens.ts';
   import { Live } from './live.svelte.ts';
   import { moveTo, sortable } from './sortable.ts';
   import { cardStyle } from './theme.ts';
   import './widgets.css';
-  import Gauge from '@tabler/icons-svelte/icons/gauge';
-  import Heartbeat from '@tabler/icons-svelte/icons/heartbeat';
-  import NewsIcon from '@tabler/icons-svelte/icons/news';
-  import Package from '@tabler/icons-svelte/icons/package';
-  import Ball from '@tabler/icons-svelte/icons/ball-football';
-  import HomeIcon from '@tabler/icons-svelte/icons/home';
-  import Language from '@tabler/icons-svelte/icons/language';
-  import PhotoIcon from '@tabler/icons-svelte/icons/photo';
-  import Camera from '@tabler/icons-svelte/icons/camera';
   import { services, defaultServices } from './services.ts';
   import { leagues, defaultLeagues } from './sports.ts';
   import { languages, pairOf } from './translate.ts';
@@ -86,20 +39,7 @@
   interface Props { saved: Page[]; device: string; groups: Group[]; online: number; t: T; /** A type of widget to show ready to be turned on. */ seek?: string; save: (pages: Page[]) => Promise<void>; dirty: boolean }
   let { saved, device, groups, online, t, seek = '', save, dirty = $bindable() }: Props = $props();
 
-  const library: [Key, [WidgetType, Key, typeof Clock][]][] = [
-    ['cat_daily', [['clock', 'w_clock', Clock], ['weather', 'weather', Cloud], ['media', 'w_media', Music], ['pomodoro', 'pomodoro', Timer], ['calendar', 'w_calendar', CalendarIcon], ['note', 'note', Note], ['machine', 'machine', Desktop], ['lyrics', 'w_lyrics', LyricsIcon], ['stack', 'w_stack', StackIcon]]],
-    ['cat_system', [['computers', 'w_computers', Devices], ['cpu', 'cpu', Cpu], ['gpu', 'gpu', Desktop], ['mem', 'memory', Memory], ['net', 'network', Network], ['ping', 'ping', Ping], ['disk', 'disk', Server],
-      ['cpuChart', 'w_cpuChart', Chart], ['gpuChart', 'w_gpuChart', Chart], ['memDetail', 'w_memDetail', Memory], ['netChart', 'w_netChart', Chart], ['disks', 'disks', Server], ['procs', 'w_procs', List], ['tasks', 'w_tasks', AppWindow], ['market', 'w_market', ChartLine]]],
-    ['cat_control', [['button', 'w_button', Square], ['buttons', 'w_buttons', Grid], ['mixer', 'mixer', Sliders], ['obs', 'recording', Video], ['system', 'systemMedia', Gear]]],
-    ['cat_desk', [['capture', 'w_capture', Camera], ['profiles', 'profiles', Bolt], ['screens', 'screens', Sun], ['windows', 'windows', AppWindow], ['timer', 'shutdownTimer', ClockPower], ['clipboard', 'clipboard', ClipboardIcon], ['files', 'sendFiles', FileUpload], ['notes', 'notes', Checklist], ['meeting', 'w_meeting', MeetingIcon]]],
-    ['cat_play', [['game', 'w_game', Gamepad], ['games', 'w_games', Cards], ['discord', 'w_call', DiscordIcon], ['visualizer', 'w_visualizer', Wave], ['chat', 'w_chat', Twitch]]],
-    ['cat_info', [['speed', 'w_speed', Gauge], ['status', 'w_status', Heartbeat], ['news', 'w_news', NewsIcon], ['parcels', 'w_parcels', Package], ['sports', 'w_sports', Ball],
-      ['home', 'w_home', HomeIcon], ['translator', 'w_translator', Language], ['frame', 'w_frame', PhotoIcon]]],
-    ['cat_ai', [['claude', 'ai', Claude], ['copilot', 'ai', Copilot], ['codex', 'ai', Codex], ['github', 'ai', Github], ['agents', 'agents', Terminal], ['ask', 'ask', Bubble], ['usage', 'claudeUsage', Bars]]],
-  ];
-  const brands: Partial<Record<WidgetType, string>> = { obs: 'OBS', claude: 'Claude', copilot: 'Copilot', codex: 'Codex', github: 'GitHub' };
-  const keys = new Map(library.flatMap(([, list]) => list.map(([type, key]) => [type, key])));
-  const nameOf = (type: WidgetType) => brands[type] ?? t(keys.get(type)!);
+  const nameOf = (type: WidgetType) => widgetName(type, t);
   const simple = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
   const live = new Live('/api/stream?editor');
@@ -157,7 +97,7 @@
     });
   });
   // The words are off until someone turns them on, so choosing the widget shows the switch.
-  const offNow = $derived(focus?.type === 'lyrics' && focus.source !== 'on' ? focus.id : '');
+  const offNow = $derived((focus?.type === 'lyrics' || focus?.type === 'player') && focus.source !== 'on' ? focus.id : '');
   $effect(() => { if (offNow) drawer = { id: offNow, what: 'more' }; });
 
   // ---- The connected devices show each change while it is being made ----
@@ -242,15 +182,9 @@
   }
   if (typeof addEventListener === 'function') addEventListener('phonedeck-photos', loadAlbums);
 
-  const originals = defaultPages();
-  function create(type: WidgetType, where: Form, id: string = crypto.randomUUID()): Placed {
-    const usual = originals.flatMap((p) => p[where]).find((w) => w.type === type) ?? originals.flatMap((p) => p[other]).find((w) => w.type === type);
-    const w = Math.min(usual?.w ?? (['note', 'calendar', 'game', 'games', 'visualizer', 'chat', 'speed', 'status', 'news', 'parcels', 'sports', 'home', 'translator', 'frame', 'capture', 'ask', 'computers', 'lyrics', 'stack'].includes(type) ? 2 : 1), columns[where].wide);
-    // A month needs height: the calendar starts two rows tall.
-    return { ...place(id, type, w, Math.min(usual?.narrow ?? 0, columns[where].upright)), h: ['calendar', 'games', 'chat', 'status', 'news', 'parcels', 'sports', 'translator', 'frame', 'computers', 'lyrics', 'stack'].includes(type) ? 2 : 1, ...(type === 'stack' && { stack: [], turn: 0 }) };
-  }
+  const create = freshWidget;
   /** They need something said before they are of any use. */
-  const asks: WidgetType[] = ['note', 'chat', 'home', 'frame', 'lyrics'];
+  const asks: WidgetType[] = ['note', 'chat', 'home', 'frame', 'lyrics', 'player'];
   function add(type: WidgetType) {
     const w = create(type, form);
     change(withList([...list, w]));
@@ -396,7 +330,7 @@
   let drawer = $state<{ id: string; what: Drawer } | null>(null);
   const opened = $derived(drawer && drawer.id === focus?.id ? drawer.what : '');
   const toggle = (what: Drawer) => { drawer = opened === what ? null : { id: focus!.id, what }; };
-  const withMore: WidgetType[] = ['chat', 'discord', 'speed', 'capture', 'parcels', 'status', 'sports', 'news', 'home', 'translator', 'frame', 'note', 'lyrics'];
+  const withMore: WidgetType[] = ['chat', 'discord', 'speed', 'capture', 'parcels', 'status', 'sports', 'news', 'home', 'translator', 'frame', 'note', 'lyrics', 'player'];
   let shelf = $state<HTMLElement>();
   let edges = $state({ left: false, right: false });
   function measure() { if (shelf) edges = { left: shelf.scrollLeft > 2, right: shelf.scrollLeft + shelf.clientWidth < shelf.scrollWidth - 2 }; }
@@ -614,7 +548,7 @@
             <label class="field"><span>{t('frameFolder')}</span><input maxlength="190" value={w.source.replace(/^pc:/, '')} placeholder="%USERPROFILE%\iCloudPhotos" autocomplete="off" spellcheck="false" oninput={(e) => edit({ source: `pc:${e.currentTarget.value}` }, 'source')} /></label>
             <small class="muted">{t('frameFolderHelp')}</small>
           {/if}
-        {:else if w.type === 'lyrics'}
+        {:else if w.type === 'lyrics' || w.type === 'player'}
           <label class="row"><span>{t('lyricsOn')}</span><input type="checkbox" role="switch" checked={w.source === 'on'} onchange={(e) => edit({ source: e.currentTarget.checked ? 'on' : '' })} /></label>
           <small class="muted">{t('lyricsHelp')}</small>
         {:else if w.type === 'note'}

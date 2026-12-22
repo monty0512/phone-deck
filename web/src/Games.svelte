@@ -10,6 +10,7 @@
   let { title, running, t, act, say }: Props = $props();
 
   let list = $state<Game[] | null | undefined>(undefined);
+  const look = () => { list = undefined; void api<{ list: Game[] | null }>('GET', '/api/games').then((r) => (list = r.list), () => (list = null)); };
   let order = $state<'recent' | 'all'>('recent');
   let broken = $state<Record<string, number>>({});
   // Covers as tall as the widget allows: two rows when it is tall enough.
@@ -56,7 +57,7 @@
   </div>
   {#if list === undefined}<span class="note">{t('loading')}</span>
   {:else if list === null}<span class="note">{t('windowsOnly')}</span>
-  {:else if !list.length}<span class="note">{t('noGames')}</span>
+  {:else if !list.length}<div class="nothing"><Gamepad size="2.2em" /><span class="note">{t('gamesEmpty')}</span><button onclick={look}>{t('gamesLook')}</button></div>
   {:else if picking}
     <div class="letters">
       <button class="l all" class:on={!letter} onclick={() => choose('')}>{t('allLetters')}</button>
@@ -77,6 +78,8 @@
 
 <style>
   .games { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; container: games / size; }
+  .nothing { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; color: var(--accent); overflow: hidden; }
+  .nothing button { flex: none; border: 0; border-radius: 999px; padding: 8px 18px; background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); font: inherit; font-weight: 600; }
   .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
   .tabs { display: flex; gap: 4px; }
   @container games (max-width: 16rem) { .tabs { display: none; } }

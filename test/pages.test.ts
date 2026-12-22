@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { Store } from '../agent/config.ts';
 import { canAnswer, readPages } from '../agent/pages.ts';
-import { defaultPages, inside, maxStack, place } from '../shared/layout.ts';
+import { defaultPages, inside, maxStack, oldPages, place } from '../shared/layout.ts';
 
 const page = (patch: object = {}) => ({ id: 'p', name: 'Mine', phone: [place('a', 'cpu')], tablet: [], ...patch });
 const bad = (widget: object) => () => readPages([page({ phone: [{ ...place('a', 'cpu'), ...widget }] })]);
@@ -23,7 +23,7 @@ test('a layout is checked field by field', () => {
   assert.throws(() => readPages([]));
   // Only the original pages have a name of their own.
   assert.throws(() => readPages([page({ name: '' })]), /name/);
-  assert.equal(canAnswer(defaultPages()), true);
+  assert.equal(canAnswer(oldPages()), true);
   assert.equal(canAnswer([page()]), false);
   assert.equal(readPages([page({ fit: false })])[0].fit, false);
   assert.throws(() => readPages([page({ fit: 'yes' })]), /fit/);
@@ -60,7 +60,7 @@ test('pages added later (Tasks, Market) are offered once to a design made before
 test('a layout is kept, and a damaged one does not cost the other settings', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskpilot-pages-'));
   const store = new Store(dir);
-  assert.equal(store.config.pages.length, 8);
+  assert.equal(store.config.pages.length, 7);
   store.config.settings.theme = 'amber';
   store.config.pages = [page()];
   store.save();
@@ -71,7 +71,7 @@ test('a layout is kept, and a damaged one does not cost the other settings', () 
   console.error = () => {};
   const { config } = new Store(dir);
   console.error = error;
-  assert.deepEqual([config.settings.theme, config.pages.length], ['amber', 8]);
+  assert.deepEqual([config.settings.theme, config.pages.length], ['amber', 7]);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -130,7 +130,7 @@ test('profiles can change the panel theme and page, and new steps are checked', 
   const steps = readSteps([{ type: 'brightness', value: 40 }, { type: 'theme', theme: 'amber' }, { type: 'page', page: 'desk' }, { type: 'close', name: 'Steam' }]);
   assert.throws(() => readSteps([{ type: 'brightness', value: 140 }]), /steps\.0/);
   assert.throws(() => readSteps([{ type: 'close', name: 'a\\b' }]), /steps\.0/);
-  assert.throws(() => readSteps([{ type: 'theme', theme: 'neon' }]), /steps\.0/);
+  assert.throws(() => readSteps([{ type: 'theme', theme: 'nope' }]), /steps\.0/);
   const did: string[] = [];
   const desktop = { setBrightness: async (_: string, v: number) => (did.push(`b${v}`), true), closeNamed: async (n: string) => (did.push(`c${n}`), true) } as any;
   const r = await runSteps(steps, { desktop, obs: {} as any, media: async () => true, pomodoro: () => {}, theme: (th) => did.push(`t${th}`) });
@@ -157,7 +157,7 @@ test('a profile goes on and off: what it changed comes back, and what the next o
   const steam = { ...game, open: [{ target: 'C:\\Games\\Steam\\steam.exe', name: 'Steam' }], closeOnOff: true };
   assert.deepEqual(offSteps(steam, before).at(-1), { type: 'close', name: 'steam' });
   assert.equal(programOf('shell:AppsFolder\\Spotify'), '');
-  assert.equal(readBefore({ ...before, theme: 'neon' }), null);
+  assert.equal(readBefore({ ...before, theme: 'nope' }), null);
 });
 
 test('a phone page keeps the editor\'s sizes and goes on to another screen when it no longer fits', async () => {
@@ -201,11 +201,11 @@ test('an upright phone screen is filled edge to edge, with no holes or empty row
 });
 
 test('the AI page gets its new widgets once, without losing what was arranged', async () => {
-  const { defaultPages, growAi } = await import('../shared/layout.ts');
+  const { growAi, morePages } = await import('../shared/layout.ts');
   const w = (type: string, width = 1) => ({ id: type, type, title: '', accent: '', background: '', plain: false, w: width, h: 1 });
-  const page = (phone: any[]) => [{ ...defaultPages().find((p) => p.id === 'ai')!, phone, tablet: [] }] as any;
+  const page = (phone: any[]) => [{ ...morePages().find((p) => p.id === 'ai')!, phone, tablet: [] }] as any;
   const first = growAi(page([w('claude'), w('copilot'), w('codex'), w('github'), w('agents', 4)]));
-  assert.deepEqual(first[0].phone.map((x) => x.type), defaultPages().find((p) => p.id === 'ai')!.phone.map((x) => x.type));
+  assert.deepEqual(first[0].phone.map((x) => x.type), morePages().find((p) => p.id === 'ai')!.phone.map((x) => x.type));
   assert.deepEqual(growAi(page([w('claude', 2), w('github')]))[0].phone.map((x) => x.type), ['ask', 'claude', 'github', 'usage']);
   assert.deepEqual(growAi(first), first);
 });
@@ -213,4 +213,28 @@ test('the AI page gets its new widgets once, without losing what was arranged', 
 test('there can be as many pages as wanted', () => {
   const many = Array.from({ length: 60 }, (_, i) => page({ id: `p${i}`, name: `Page ${i}` }));
   assert.equal(readPages(many).length, 60);
+});
+
+test('a design for what it is used for: one, several, everything or nothing', async () => {
+  const { compose, focuses, keptBefore, remember } = await import('../shared/designs.ts');
+  // Any mix is valid, has no page twice and can be changed from the phone.
+  for (let mix = 0; mix < 2 ** focuses.length; mix++) {
+    const chosen = focuses.filter((_, i) => mix & (1 << i)), pages = compose(chosen);
+    assert.deepEqual(readPages(structuredClone(pages)), pages, chosen.join());
+    assert.ok(pages.some((p) => p.id === 'config'));
+    assert.equal(new Set(pages.map((p) => p.id)).size, pages.length);
+  }
+  assert.deepEqual(compose([]).map((p) => p.id), ['home', 'config']);
+  assert.deepEqual(compose([...focuses]), defaultPages());
+  // The first one chosen comes first.
+  assert.equal(compose(['games', 'music'])[1].id, 'games');
+  assert.equal(compose(['music', 'games'])[1].id, 'music');
+  // The last five of each, never the same one twice.
+  let list: any[] = [];
+  const design = (n: number) => [{ ...defaultPages()[0], name: `d${n}` }];
+  for (let n = 0; n < 9; n++) list = remember(list, 'a', design(n), design(n + 1), n);
+  list = remember(list, 'b', design(1), design(2), 20);
+  assert.equal(list.filter((b) => b.whose === 'a').length, keptBefore);
+  assert.equal(list.filter((b) => b.whose === 'b').length, 1);
+  assert.equal(remember(list, 'a', design(1), design(1), 30), list);
 });

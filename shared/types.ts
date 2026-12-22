@@ -4,7 +4,7 @@ import type { Page } from './layout.ts';
 import type { System } from './systems.ts';
 
 export type Lang = 'es' | 'en';
-export const builtInThemes = ['midnight', 'light', 'amber'] as const;
+export const builtInThemes = ['midnight', 'oled', 'graphite', 'ocean', 'neon', 'arcade', 'amber', 'light', 'cream', 'pastel', 'aurora', 'cover'] as const;
 /** One of the built-in themes, or the id of a custom one ('c-…'). */
 export type Theme = string;
 /** A theme someone made. Colours are #rrggbb; `radius` is in pixels and `scale` in percent of the usual text size. */
@@ -19,8 +19,12 @@ export interface Settings {
   accent: string;
   corners: 'round' | 'square';
   textSize: 'normal' | 'large';
-  /** Light by day, Midnight by night. */
+  /** `dayTheme` by day, `nightTheme` by night. */
   autoTheme: boolean;
+  dayTheme: Theme;
+  nightTheme: Theme;
+  /** Minutes without a touch until the panel rests on a large clock; 0 never. */
+  rest: number;
   units: 'C' | 'F';
   city: { name: string; lat: number; lon: number } | null;
   ping: boolean;
@@ -62,6 +66,9 @@ export type Step =
   | { type: 'theme'; theme: string }
   | { type: 'page'; page: string };
 export type MediaAction = 'toggle' | 'next' | 'previous';
+export const repeats = ['off', 'all', 'one'] as const;
+export type Repeat = (typeof repeats)[number];
+export const restMinutes = [0, 1, 2, 5, 10, 30];
 export type SystemAction = 'lock' | 'suspend' | 'shutdown';
 
 /** color: the tile's colour on the panel, by name (web/src/tiles.ts); without it an app icon picks its own. */
@@ -192,7 +199,9 @@ export interface Disk { name: string; used: number; total: number }
  * `cover` is null without a picture, otherwise a name that changes with the picture ('' while it loads).
  */
 /** source: the id Windows gives the app that is playing, such as "Spotify.exe" or "Chrome". */
-export interface Media { title: string; artist: string; album: string; playing: boolean; length: number; at: number; seek: boolean; cover: string | null; source?: string }
+export interface Media { title: string; artist: string; album: string; playing: boolean; length: number; at: number; seek: boolean; cover: string | null; source?: string;
+  /** Missing or null: what plays cannot do it, or does not say. */
+  shuffle?: boolean | null; repeat?: Repeat | null }
 export interface Gpu {
   name: string;
   pct: number | null; temp: number | null; power: number | null; fan: number | null;

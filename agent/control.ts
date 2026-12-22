@@ -36,7 +36,7 @@ const stepRules: { [T in Step['type']]: { [K in Exclude<keyof Extract<Step, { ty
   output: { id: text(500), name: text(200, 0) },
   brightness: { value: isVolume, screen: (v) => v === undefined || text(100, 0)(v) },
   display: { mode: oneOf('extend', 'clone', 'internal', 'external') },
-  theme: { theme: (v) => typeof v === 'string' && /^(auto|midnight|light|amber|c-[\w-]{1,40})$/.test(v) },
+  theme: { theme: (v) => typeof v === 'string' && /^(auto|midnight|light|amber|oled|graphite|ocean|neon|arcade|cream|pastel|aurora|cover|c-[\w-]{1,40})$/.test(v) },
   page: { page: text(40) },
 };
 
