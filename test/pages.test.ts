@@ -1,0 +1,199 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { Store } from '../agent/config.ts';
+import { canAnswer, readPages } from '../agent/pages.ts';
+import { defaultPages, place } from '../shared/layout.ts';
+
+const page = (patch: object = {}) => ({ id: 'p', name: 'Mine', phone: [place('a', 'cpu')], tablet: [], ...patch });
+const bad = (widget: object) => () => readPages([page({ phone: [{ ...place('a', 'cpu'), ...widget }] })]);
+
+test('a layout is checked field by field', () => {
+  assert.deepEqual(readPages(defaultPages()), defaultPages());
+  assert.deepEqual(readPages([page({ extra: 1 })]), [page()]);
+  assert.throws(bad({ type: 'nope' }), /pages\.0\.phone\.0\.type/);
+  assert.throws(bad({ w: 5 }), /\.w/);
+  assert.throws(bad({ h: 0 }), /\.h/);
+  assert.throws(bad({ narrow: 3 }), /\.narrow/);
+  assert.throws(bad({ accent: 'red;x' }), /\.accent/);
+  assert.throws(() => readPages([page({ phone: [place('a', 'cpu'), place('a', 'mem')] })]), /phone\.id/);
+  assert.throws(() => readPages([page(), page()]));
+  assert.throws(() => readPages([]));
+  // Only the original pages have a name of their own.
+  assert.throws(() => readPages([page({ name: '' })]), /name/);
+  assert.equal(canAnswer(defaultPages()), true);
+  assert.equal(canAnswer([page()]), false);
+  assert.equal(readPages([page({ fit: false })])[0].fit, false);
+  assert.throws(() => readPages([page({ fit: 'yes' })]), /fit/);
+});
+
+test('pages added later (Tasks, Market) are offered once to a design made before them', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskpilot-pages-'));
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ pages: [page()] }));
+  const store = new Store(dir);
+  assert.deepEqual(store.config.pages.map((p) => p.id), ['p', 'tasks', 'market', 'desk', 'meetings']);
+  store.config.pages = [page()];
+  store.save();
+  assert.deepEqual(new Store(dir).config.pages.map((p) => p.id), ['p']);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a layout is kept, and a damaged one does not cost the other settings', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskpilot-pages-'));
+  const store = new Store(dir);
+  assert.equal(store.config.pages.length, 8);
+  store.config.settings.theme = 'amber';
+  store.config.pages = [page()];
+  store.save();
+  assert.deepEqual(new Store(dir).config.pages, [page()]);
+  const file = path.join(dir, 'config.json');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('"cpu"', '"nope"'));
+  const error = console.error;
+  console.error = () => {};
+  const { config } = new Store(dir);
+  console.error = error;
+  assert.deepEqual([config.settings.theme, config.pages.length], ['amber', 8]);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('market prices are read from Yahoo’s answers, and bad symbols are refused', async () => {
+  const { readChart, readSearch, isSymbol } = await import('../shared/market.ts');
+  const body = { chart: { result: [{ meta: { regularMarketPrice: 110, chartPreviousClose: 100, currency: 'USD', instrumentType: 'ETF', shortName: 'Fund',
+    currentTradingPeriod: { regular: { start: 1000, end: 2000 } } }, indicators: { quote: [{ close: [100, null, 105, 110] }] } }] } };
+  const q = readChart('VOO', body, 1500 * 1000)!;
+  assert.equal(q.pct, 10);
+  assert.deepEqual(q.series, [100, 105, 110]);
+  assert.equal(q.open, true);
+  assert.equal(readChart('VOO', body, 3000 * 1000)!.open, false);
+  assert.equal(readChart('X', { chart: { result: [] } }), null);
+  assert.deepEqual(readSearch({ quotes: [{ symbol: 'BTC-USD', shortname: 'Bitcoin USD', quoteType: 'CRYPTOCURRENCY' }, { symbol: 'bad symbol!', quoteType: 'EQUITY' }] }).map((f) => f.symbol), ['BTC-USD']);
+  assert.ok(isSymbol('USDCOP=X') && isSymbol('^GSPC') && !isSymbol('a/b') && !isSymbol(''));
+});
+
+test('a notification leads to the right chat, and only a window showing that chat gets the message sent', async () => {
+  const { chatApp, chatOf, confirms } = await import('../shared/notices.ts');
+  assert.equal(chatApp('Microsoft Teams'), 'teams');
+  assert.equal(chatApp('WhatsApp'), 'whatsapp');
+  assert.equal(chatApp('NVIDIA App'), null);
+  assert.equal(chatOf('discord', 'Ana (#general, Amigos)'), '#general');
+  assert.equal(chatOf('discord', 'Ana'), 'Ana');
+  assert.equal(chatOf('slack', 'Luis in #equipo'), '#equipo');
+  assert.equal(chatOf('teams', 'José Pérez (Externo)'), 'José Pérez');
+  assert.ok(confirms('Chat | Jose Perez | Microsoft Teams', 'José Pérez'));
+  assert.ok(confirms('#general | Amigos - Discord', '#general'));
+  assert.ok(!confirms('Chat | José Gómez | Microsoft Teams', 'José Pérez'));
+  assert.ok(!confirms('WhatsApp', 'Ana'));
+});
+
+test('notes change only in ways that make sense, and file names from a phone are made safe', async () => {
+  const { changeNotes, readNotes } = await import('../agent/desk.ts');
+  const { safeName } = await import('../shared/desk.ts');
+  let n = 0;
+  const id = () => `n${++n}`;
+  let notes = changeNotes([], { op: 'add', text: '  Comprar cable  ' }, id)!;
+  notes = changeNotes(notes, { op: 'add', text: 'Revisar PR' }, id)!;
+  assert.deepEqual(notes.map((x) => x.text), ['Revisar PR', 'Comprar cable']);
+  assert.equal(changeNotes(notes, { op: 'add', text: '   ' }, id), null);
+  notes = changeNotes(notes, { op: 'toggle', id: 'n1' }, id)!;
+  assert.equal(notes.find((x) => x.id === 'n1')!.done, true);
+  assert.deepEqual(changeNotes(notes, { op: 'clear' }, id)!.map((x) => x.id), ['n2']);
+  assert.equal(changeNotes(notes, { op: 'toggle', id: 'nope' }, id), null);
+  assert.equal(changeNotes(notes, { op: 'hack' }, id), null);
+  assert.deepEqual(readNotes([{ id: 'a', text: 'x', done: false, at: 1 }, { id: 3 }, 'bad']).length, 1);
+  assert.equal(safeName('..\\..\\Windows\\win.ini'), 'win.ini');
+  assert.equal(safeName('foto:1?.jpg'), 'foto_1_.jpg');
+  assert.match(safeName('CON'), /^archivo-/);
+  assert.match(safeName('...'), /^archivo-/);
+});
+
+test('profiles can change the panel theme and page, and new steps are checked', async () => {
+  const { readSteps, runSteps } = await import('../agent/control.ts');
+  const steps = readSteps([{ type: 'brightness', value: 40 }, { type: 'theme', theme: 'amber' }, { type: 'page', page: 'desk' }, { type: 'close', name: 'Steam' }]);
+  assert.throws(() => readSteps([{ type: 'brightness', value: 140 }]), /steps\.0/);
+  assert.throws(() => readSteps([{ type: 'close', name: 'a\\b' }]), /steps\.0/);
+  assert.throws(() => readSteps([{ type: 'theme', theme: 'neon' }]), /steps\.0/);
+  const did: string[] = [];
+  const desktop = { setBrightness: async (_: string, v: number) => (did.push(`b${v}`), true), closeNamed: async (n: string) => (did.push(`c${n}`), true) } as any;
+  const r = await runSteps(steps, { desktop, obs: {} as any, media: async () => true, pomodoro: () => {}, theme: (th) => did.push(`t${th}`) });
+  assert.deepEqual(r, { ok: true, step: 4, page: 'desk' });
+  assert.deepEqual(did, ['b40', 'tamber', 'cSteam']);
+});
+
+test('a profile goes on and off: what it changed comes back, and what the next one sets is left to it', async () => {
+  const { defaultProfiles, offSteps, onSteps, readBefore, readProfiles, programOf } = await import('../shared/profiles.ts');
+  const [work, game, night] = defaultProfiles(true);
+  assert.deepEqual(readProfiles([work, game, night])?.map((p) => p.name), ['Trabajo', 'Juego', 'Noche']);
+  assert.equal(readProfiles([work, work]), null);
+  assert.equal(readProfiles([{ ...work, brightness: 140 }]), null);
+  assert.equal(readProfiles([{ ...work, close: ['a\\b'] }]), null);
+  assert.deepEqual(onSteps(night).map((s) => s.type), ['brightness', 'audio', 'theme']);
+  const before = readBefore({ brightness: [{ id: 'A', value: 70 }, { id: 'B', value: 100 }], volume: 40, mic: false, output: null, display: 'extend', theme: 'c-x1' })!;
+  assert.ok(before);
+  assert.deepEqual(offSteps(night, before), [
+    { type: 'brightness', value: 70, screen: 'A' }, { type: 'brightness', value: 100, screen: 'B' },
+    { type: 'audio', target: 'master', action: 'set', volume: 40 }, { type: 'theme', theme: 'c-x1' },
+  ]);
+  // Night → Work: Work sets brightness and theme itself, so only the volume goes back.
+  assert.deepEqual(offSteps(night, before, work), [{ type: 'audio', target: 'master', action: 'set', volume: 40 }]);
+  const steam = { ...game, open: [{ target: 'C:\\Games\\Steam\\steam.exe', name: 'Steam' }], closeOnOff: true };
+  assert.deepEqual(offSteps(steam, before).at(-1), { type: 'close', name: 'steam' });
+  assert.equal(programOf('shell:AppsFolder\\Spotify'), '');
+  assert.equal(readBefore({ ...before, theme: 'neon' }), null);
+});
+
+test('a phone page keeps the editor\'s sizes and goes on to another screen when it no longer fits', async () => {
+  const { rowsFor, screensOf } = await import('../web/src/screens.ts');
+  const shape = { form: 'phone' as const, columns: 4 };
+  assert.equal(rowsFor(309, 17.5), 2);
+  assert.equal(rowsFor(760, 17.5), 6);
+  const w = (type: string, cols: number, h: number, i: number) => ({ id: `w${i}`, type, w: cols, h }) as any;
+  const home = [w('clock', 1, 2, 0), w('weather', 1, 1, 1), w('media', 2, 2, 2), w('cpu', 1, 1, 3), w('gpu', 2, 1, 4), w('mem', 1, 1, 5)];
+  const at = (s: any[]) => s.map((x) => `${x.w.type}@${x.row},${x.col}+${x.cols}x${x.rows}`);
+  assert.deepEqual(screensOf(home, shape, 2).map(at), [
+    ['clock@1,1+1x2', 'weather@1,2+1x1', 'media@1,3+2x2', 'cpu@2,2+1x1'],
+    ['gpu@1,1+2x1', 'mem@1,3+1x1'],
+  ]);
+  // Taller than the screen: it takes the whole height.
+  assert.deepEqual(screensOf([w('notes', 2, 5, 0)], shape, 2).map(at), [['notes@1,1+2x2']]);
+  // A widget fills a gap left earlier on the screen instead of going to the next one.
+  const gap = [w('clock', 1, 1, 0), w('cpu', 1, 1, 0), w('gpu', 1, 1, 0), w('weather', 2, 1, 0), w('mem', 1, 1, 0), w('media', 1, 2, 0)];
+  assert.deepEqual(screensOf(gap, shape, 2).map(at), [
+    ['clock@1,1+1x1', 'cpu@1,2+1x1', 'gpu@1,3+1x1', 'weather@2,1+2x1', 'mem@2,3+1x1', 'media@1,4+1x2'],
+  ]);
+});
+
+test('an upright phone screen is filled edge to edge, with no holes or empty rows', async () => {
+  const { fillScreen, screensOf } = await import('../web/src/screens.ts');
+  const shape = { form: 'phone' as const, columns: 2 };
+  const w = (type: string, cols: number, h: number, i: number) => ({ id: `w${i}`, type, w: cols, h }) as any;
+  const at = (s: any[]) => s.map((x) => `${x.w.type}@${x.row},${x.col}+${x.cols}x${x.rows}`);
+  // News across, the weather beside a hole, sports below: the weather takes the hole, and 5 rows become 4.
+  const [screen] = screensOf([w('news', 4, 2, 0), w('weather', 1, 1, 1), w('sports', 2, 1, 2)], shape, 5);
+  const filled = fillScreen(screen, 2);
+  assert.equal(filled.rows, 4);
+  assert.deepEqual(at(filled.spots), ['news@1,1+2x2', 'weather@3,1+2x1', 'sports@4,1+2x1']);
+  // A tall widget beside short ones: the short one below a hole grows into it.
+  const [tall] = screensOf([w('clock', 1, 2, 0), w('cpu', 1, 1, 1), w('mem', 1, 1, 2), w('gpu', 1, 1, 3)], shape, 3);
+  const t = fillScreen(tall, 2);
+  assert.equal(t.rows, 3);
+  for (const s of t.spots) assert.ok(s.col + s.cols - 1 <= 2 && s.row + s.rows - 1 <= 3);
+  const cells = t.spots.reduce((n, s) => n + s.cols * s.rows, 0);
+  assert.equal(cells, 6, 'every cell of the screen is used');
+});
+
+test('the AI page gets its new widgets once, without losing what was arranged', async () => {
+  const { defaultPages, growAi } = await import('../shared/layout.ts');
+  const w = (type: string, width = 1) => ({ id: type, type, title: '', accent: '', background: '', plain: false, w: width, h: 1 });
+  const page = (phone: any[]) => [{ ...defaultPages().find((p) => p.id === 'ai')!, phone, tablet: [] }] as any;
+  const first = growAi(page([w('claude'), w('copilot'), w('codex'), w('github'), w('agents', 4)]));
+  assert.deepEqual(first[0].phone.map((x) => x.type), defaultPages().find((p) => p.id === 'ai')!.phone.map((x) => x.type));
+  assert.deepEqual(growAi(page([w('claude', 2), w('github')]))[0].phone.map((x) => x.type), ['ask', 'claude', 'github', 'usage']);
+  assert.deepEqual(growAi(first), first);
+});
+
+test('there can be as many pages as wanted', () => {
+  const many = Array.from({ length: 60 }, (_, i) => page({ id: `p${i}`, name: `Page ${i}` }));
+  assert.equal(readPages(many).length, 60);
+});

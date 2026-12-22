@@ -1,0 +1,25 @@
+Phone Deck para Windows 10 (1809) u 11, de 64 bits
+
+1. Si descargaste este .zip de internet: antes de extraerlo, haz clic derecho sobre él,
+   elige Propiedades, marca "Desbloquear" y pulsa Aceptar. Phone Deck todavía no tiene una
+   firma digital de pago, y Windows bloquea los instaladores sin firma que vienen de internet.
+   Hazlo solo si confías en quien te pasó el archivo.
+2. Extrae todo el .zip y abre Instalar.cmd.
+3. Phone Deck queda junto al reloj y en el menú Inicio. No hace falta instalar nada más.
+
+Para actualizar, repite los pasos con la versión nueva: tus ajustes se conservan.
+Para quitarlo: Configuración > Aplicaciones > Phone Deck > Desinstalar.
+
+--------------------------------------------------------------------------------
+
+Phone Deck for 64-bit Windows 10 (1809) or 11
+
+1. If you downloaded this .zip from the internet: before extracting it, right-click it,
+   choose Properties, tick "Unblock" and press OK. Phone Deck has no paid digital signature
+   yet, and Windows blocks unsigned installers that come from the internet.
+   Only do this if you trust whoever gave you the file.
+2. Extract the whole .zip and open Instalar.cmd.
+3. Phone Deck sits by the clock and in the Start menu. Nothing else needs installing.
+
+To update, repeat the steps with the new version: your settings are kept.
+To remove it: Settings > Apps > Phone Deck > Uninstall.

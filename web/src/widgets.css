@@ -1,0 +1,116 @@
+/* Everything here belongs to the panel's screen, which the editor also shows inside the settings page.
+   :where keeps the rules as light as plain classes, so each widget's own styles still win. */
+.screen { container: screen / size; }
+:where(.screen) .grid { flex: 0 0 100%; overflow-y: auto; scrollbar-width: none; display: grid; gap: 10px; padding: 4px 12px; grid-auto-rows: minmax(min-content, 1fr); }
+:where(.screen) .cell { position: relative; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-width: 0; min-height: 6rem; overflow: hidden; }
+:where(.screen) .cell.plain { background: none; border-color: transparent; }
+:where(.screen) .label { color: var(--muted); font-size: .8rem; display: flex; align-items: center; gap: 6px; min-width: 0; }
+:where(.screen) .label > svg { flex: none; }
+:where(.screen) .split { justify-content: space-between; }
+:where(.screen) .date { display: block; }
+:where(.screen) .date::first-letter { text-transform: uppercase; }
+:where(.screen) .value { font-size: 1.7rem; font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+:where(.screen) .value small { font-size: .85rem; font-weight: 400; color: var(--muted); margin-left: 8px; }
+:where(.screen) .clock { font-size: clamp(2.8rem, 7vw, 5.2rem); font-size: clamp(2.8rem, 7cqw, 5.2rem); font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+:where(.screen) .clock.small { font-size: clamp(2.2rem, 5.5cqw, 4.2rem); }
+:where(.screen) .value.huge { font-size: 2.6rem; }
+:where(.screen) .ringline { flex: 1 1 0; min-height: 3.6rem; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
+:where(.screen) .ringline .ring { height: 100%; aspect-ratio: 1; min-height: 3.4rem; }
+:where(.screen) .ringline svg + svg, :where(.screen) .ringline > svg { height: 70%; align-self: center; }
+:where(.screen) .area { position: absolute; left: 0; right: 0; bottom: 0; height: 55%; display: flex; pointer-events: none; }
+:where(.screen) .heat { position: relative; height: 12px; border-radius: 6px; background: linear-gradient(90deg, #3ecf8e, #f5b942 65%, #ff6b6b); overflow: hidden; flex: none; }
+:where(.screen) .heat i { position: absolute; right: 0; top: 0; bottom: 0; background: var(--line); transition: width .5s; }
+:where(.screen) .ring { position: relative; flex: 1 1 0; min-height: 3.6rem; display: grid; place-items: center; }
+:where(.screen) .ring svg { position: absolute; height: 100%; max-width: 100%; aspect-ratio: 1; transform: rotate(-90deg); }
+:where(.screen) .ring circle { fill: none; stroke-width: 9; }
+:where(.screen) .ring .track { stroke: var(--line); }
+:where(.screen) .ring .done { stroke-linecap: round; transition: stroke-dasharray .5s; }
+:where(.screen) .ring .value { font-size: 1.15rem; position: relative; }
+:where(.screen) .name { font-size: 1.15rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+:where(.screen) .note { color: var(--muted); font-size: .85rem; }
+:where(.screen) .key { font-variant-numeric: tabular-nums; }
+:where(.screen) .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; flex: none; }
+:where(.screen) .bar i { display: block; height: 100%; border-radius: 3px; transition: width .5s; }
+:where(.screen) .stack { display: flex; flex-direction: column; gap: 5px; font-variant-numeric: tabular-nums; }
+:where(.screen) .song { min-width: 0; display: flex; flex-direction: column; }
+:where(.screen) .song > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where(.screen) .song b { font-weight: 500; }
+:where(.screen) .song span { color: var(--muted); font-size: .85rem; }
+:where(.screen) .transport { display: flex; justify-content: space-around; margin: -4px 0 -6px; }
+:where(.screen) .transport button, :where(.screen) .proc button { background: none; border: 0; padding: 8px; display: flex; border-radius: 8px; }
+:where(.screen) .transport button:active, :where(.screen) .proc button:active { background: var(--line); }
+:where(.screen) .actions { display: flex; gap: 8px; }
+:where(.screen) .actions button { background: var(--bg); border: 1px solid var(--line); border-radius: calc(var(--radius) * .6); padding: 8px 14px; font-size: .85rem; }
+:where(.screen) .cores { display: flex; align-items: flex-end; gap: 2px; height: 1.6rem; }
+:where(.screen) .cores i { flex: 1; background: var(--accent); border-radius: 1px; transition: height .5s; }
+:where(.screen) .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+:where(.screen) .trio > div { display: flex; flex-direction: column; }
+:where(.screen) .procs { display: flex; flex-direction: column; }
+:where(.screen) .proc { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); min-height: 2.3rem; font-size: .9rem; }
+:where(.screen) .proc > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where(.screen) .num { color: var(--muted); font-variant-numeric: tabular-nums; width: 5rem; text-align: right; }
+:where(.screen) .proc button { color: var(--muted); margin: -4px 0; }
+:where(.screen) .text { margin: 0; flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1rem; }
+/* Subtle motion: widgets settle in, and what you press sinks a little. */
+:where(.screen) .cell { animation: cell-in .35s ease both; }
+:where(.screen) .cell:nth-child(2) { animation-delay: .03s; } :where(.screen) .cell:nth-child(3) { animation-delay: .06s; }
+:where(.screen) .cell:nth-child(4) { animation-delay: .09s; } :where(.screen) .cell:nth-child(n + 5) { animation-delay: .12s; }
+@keyframes cell-in { from { opacity: 0; transform: translateY(6px) scale(.99); } }
+:where(.screen) .cell button:not(.tile) { transition: transform .12s ease, background-color .15s; }
+:where(.screen) .cell button:not(.tile):active { transform: scale(.95); }
+:where(.screen) .bar i, :where(.screen) .value { transition: width .5s ease, color .3s; }
+@media (prefers-reduced-motion: reduce) { :where(.screen) .cell { animation: none; } :where(.screen) .cell button:active { transform: none; } }
+@container screen (max-height: 480px) {
+  :where(.screen) .cell { min-height: 4.6rem; padding: 8px 12px; gap: 3px; }
+  :where(.screen) .grid { gap: 7px; }
+  :where(.screen) .cores, :where(.screen) .cores + .label { display: none; }
+}
+@container screen (min-width: 600px) and (min-height: 600px) {
+  :where(.screen) .label, :where(.screen) .note { font-size: .95rem; }
+  :where(.screen) .value { font-size: 2.6rem; }
+  :where(.screen) .trio .value { font-size: 2.1rem; }
+  :where(.screen) .name, :where(.screen) .song b { font-size: 1.3rem; }
+  :where(.screen) .stack { font-size: 1.15rem; }
+  :where(.screen) .bar { height: 8px; }
+}
+
+/* Phones: comfortable to read and to tap at arm's length. Pages are split into screens that fit (screens.ts),
+   text is larger, and what can be tapped is at least 44 px. */
+html.phone { font-size: calc(17.5px * var(--scale)); }
+html.phone :where(.screen) .grid.split { gap: 12px; padding: 6px 14px 8px; overflow: hidden; }
+html.phone :where(.screen) .cell { min-height: 0; padding: 12px 16px; gap: 8px; border-radius: max(var(--radius), 20px); }
+html.phone :where(.screen) .cell button { min-height: 44px; }
+html.phone :where(.screen) .cell input[type='range'] { min-height: 44px; }
+html.phone :where(.screen) .desk .chip { min-height: 44px; padding: 10px 16px; font-size: .95rem; }
+html.phone :where(.screen) .desk .ghost { min-width: 44px; }
+html.phone :where(.screen) .desk .item { min-height: 52px; }
+
+/* Each widget on a phone has a fixed space (screens.ts), so it can adapt to it: when short, the secondary
+   details give way, rows of buttons slide sideways instead of wrapping, and lists show the rows that fit (fit.ts). */
+html.phone :where(.screen) .grid.split .cell { container: cell / size; }
+@container cell (max-height: 13rem) {
+  .extra { display: none !important; }
+  .cell .desk { gap: 6px; }
+  .cell .desk .chip { min-height: 36px; padding: 6px 12px; font-size: .85rem; }
+  .cell .desk .primary { min-height: 40px; padding: 8px 12px; }
+}
+/* Low specificity on purpose: a widget's own styles still win.
+   Like the weather widget: what a widget shows grows and shrinks with the size it was given (cqmin = its
+   smaller side), and names take two lines instead of being cut. */
+:where(html.phone .grid.split .cell) .label { font-size: clamp(.82rem, 5.2cqmin, 1.2rem); }
+:where(html.phone .grid.split .cell) :is(.note, .small) { font-size: clamp(.8rem, 4.8cqmin, 1.1rem); }
+:where(html.phone .grid.split .cell) .value { font-size: clamp(1.5rem, 17cqmin, 4.2rem); }
+:where(html.phone .grid.split .cell) .value.huge { font-size: clamp(1.8rem, 22cqmin, 5rem); }
+:where(html.phone .grid.split .cell) .trio .value { font-size: clamp(1.2rem, 11cqmin, 2.8rem); }
+:where(html.phone .grid.split .cell) .ring .value { font-size: clamp(1rem, 8cqmin, 2rem); }
+:where(html.phone .grid.split .cell) .clock { font-size: clamp(2rem, min(20cqw, 42cqh), 6.5rem); }
+:where(html.phone .grid.split .cell) .clock.small { font-size: clamp(1.8rem, min(15cqw, 34cqh), 5rem); }
+:where(html.phone .grid.split .cell) .name { font-size: clamp(1rem, 7cqmin, 1.6rem); white-space: normal; text-overflow: clip;
+  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+:where(html.phone .grid.split .cell) .song > * { white-space: normal; text-overflow: clip;
+  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* A row of choices that slides sideways instead of wrapping (screen modes). */
+.cell .desk .chips.slide { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; flex: none; justify-content: flex-start; }
+.cell .desk .chips.slide::-webkit-scrollbar { display: none; }
+.cell .desk .chips.slide > * { flex: none; }

@@ -1,0 +1,10 @@
+.gradle/
+build/
+app/build/
+local.properties
+app/src/main/assets/web/
+app/src/main/assets/defaults.json
+app/src/main/assets/native.cs
+app/src/main/assets/crew.cs
+app/src/main/assets/unix.pl
+app/src/main/assets/link.sh

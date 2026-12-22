@@ -1,0 +1,109 @@
+/** Which widgets go where. The visual editor changes it, the agent keeps it and the panel draws it. */
+export const widgetTypes = [
+  'clock', 'weather', 'media', 'pomodoro', 'note', 'machine', 'calendar',
+  'cpu', 'gpu', 'mem', 'net', 'ping', 'disk', 'cpuChart', 'gpuChart', 'memDetail', 'netChart', 'disks', 'procs', 'tasks', 'market',
+  'button', 'buttons', 'mixer', 'obs', 'system', 'profiles', 'screens', 'windows', 'timer', 'clipboard', 'files', 'notes',
+  'claude', 'copilot', 'codex', 'github', 'agents', 'ask', 'usage',
+  'game', 'games', 'discord', 'micMeter', 'visualizer', 'chat',
+  'speed', 'status', 'news', 'parcels', 'sports', 'home', 'translator', 'frame', 'capture', 'meeting',
+] as const;
+export type WidgetType = (typeof widgetTypes)[number];
+export type Form = 'phone' | 'tablet';
+export const looks = ['', 'ring', 'bar', 'line', 'number', 'full', 'ringLine', 'area', 'heat', 'sky', 'here'] as const;
+export type Look = (typeof looks)[number];
+/** Widgets that show one percentage, and can draw it in any of these ways. */
+export const gauges: WidgetType[] = ['cpu', 'gpu', 'mem', 'disk'];
+/** What a widget saved before a field existed gets for it. */
+export const placedDefaults = { background: '', look: '' as Look, seconds: false, hours: '' as Placed['hours'] };
+
+export interface Placed {
+  /** The same widget on the phone and on the tablet has the same id. */
+  id: string;
+  type: WidgetType;
+  /** Columns and rows. `narrow` replaces `w` when the device is held upright; 0 keeps `w`. */
+  w: number;
+  h: number;
+  narrow: number;
+  /** '' keeps the widget's own title. */
+  title: string;
+  /** '' keeps the theme's colours. */
+  accent: string;
+  background: string;
+  plain: boolean;
+  /** How it draws its reading: '' is the widget's usual way. Clocks use 'full' for the date and the weather. */
+  look: Look;
+  /** Clocks only. '' follows the language. */
+  seconds: boolean;
+  hours: '' | '12' | '24';
+  /** What it shows, where there is a choice: a button, a group of buttons or a disk. */
+  source: string;
+  /** Only for notes. */
+  text: string;
+}
+/**
+ * `name` is '' while one of the original pages keeps its translated name.
+ * `fit`: the widgets shrink to fill exactly the screen instead of scrolling. Left out, it is on.
+ */
+export interface Page { id: string; name: string; phone: Placed[]; tablet: Placed[]; fit?: boolean }
+
+export const builtIn = ['home', 'system', 'control', 'ai', 'tasks', 'market', 'desk', 'meetings'];
+export const columns = { phone: { upright: 2, wide: 4 }, tablet: { upright: 4, wide: 6 } };
+export const maxRows = 4;
+
+export const place = (id: string, type: WidgetType, w = 1, narrow = 0): Placed => ({ id, type, w, h: 1, narrow, title: '', accent: '', plain: false, source: '', text: '', ...placedDefaults });
+const w = (type: WidgetType, width = 1, narrow = 0) => place(type, type, width, narrow);
+
+const tall = (type: WidgetType, width: number, narrow: number) => ({ ...w(type, width, narrow), h: 2 });
+
+/** The approved design, used until someone changes it. */
+export const defaultPages = (): Page[] => [
+  {
+    id: 'home', name: '',
+    phone: [w('clock', 2), w('media', 2, 2), w('weather'), w('cpu'), w('gpu'), w('mem'), w('net')],
+    tablet: [w('clock', 2), w('weather', 2), w('media', 2), w('cpu'), w('gpu'), w('mem'), w('net'), w('pomodoro', 2), w('disks', 3, 2), w('machine', 3, 2)],
+  },
+  {
+    id: 'system', name: '',
+    phone: [w('cpuChart', 2), w('gpuChart', 2), w('mem'), w('disk'), w('net'), w('ping')],
+    tablet: [w('cpuChart', 3), w('gpuChart', 3), w('memDetail', 2), w('disks', 2), w('netChart', 2), w('procs', 6)],
+  },
+  {
+    id: 'control', name: '',
+    phone: [w('buttons', 2, 2), w('mixer', 2, 2), w('system', 2, 2), w('obs', 2, 2)],
+    tablet: [w('buttons', 4), w('mixer', 2, 4), w('obs', 3, 4), w('system', 3, 4)],
+  },
+  {
+    id: 'ai', name: '',
+    phone: [tall('ask', 2, 2), tall('agents', 2, 2), w('claude'), w('usage'), w('copilot'), w('codex'), w('github', 4)],
+    tablet: [tall('ask', 3, 4), tall('agents', 3, 4), w('claude', 2), w('usage', 2), w('copilot', 2), w('codex', 3), w('github', 3, 4)],
+  },
+  tasksPage(),
+  marketPage(),
+  deskPage(),
+  meetingsPage(),
+];
+
+/** The task manager: open apps and every process. Added once to designs made before it existed. */
+export const tasksPage = (): Page => ({ id: 'tasks', name: '', phone: [w('tasks', 4, 2)], tablet: [w('tasks', 6, 4)] });
+export const marketPage = (): Page => ({ id: 'market', name: '', phone: [w('market', 4, 2)], tablet: [w('market', 6, 4)] });
+/** Pages added after the first version, by id: saved designs get each one once. */
+export const deskPage = (): Page => ({
+  id: 'desk', name: '',
+  phone: [w('windows', 2, 2), w('profiles', 2, 2), w('screens', 2, 2), w('timer', 2, 2), w('clipboard', 2, 2), w('files', 2, 2), w('notes', 2, 2)],
+  tablet: [w('profiles', 3), w('screens', 3), w('windows', 4, 4), w('timer', 2, 4), w('clipboard', 2, 2), w('files', 2, 2), w('notes', 2, 4)],
+});
+/** The next meeting or the call that is on, beside the month. */
+export const meetingsPage = (): Page => ({ id: 'meetings', name: '', phone: [tall('meeting', 2, 2), tall('calendar', 2, 2)], tablet: [tall('meeting', 3, 4), tall('calendar', 3, 4)] });
+/** The AI page as it first was; one left like that becomes the new one, and one someone changed only gets the new widgets. */
+const firstAi = { phone: 'claude1 copilot1 codex1 github1 agents4', tablet: 'claude2 copilot2 codex2 agents3 github3' };
+export function growAi(pages: Page[]): Page[] {
+  if (pages.some((p) => [...p.phone, ...p.tablet].some((x) => x.type === 'ask' || x.type === 'usage'))) return pages;
+  const next = defaultPages().find((p) => p.id === 'ai')!;
+  const grow = (list: Placed[], form: Form) => {
+    if (list.map((x) => x.type + x.w).join(' ') === firstAi[form] && list.every((x) => x.h === 1 && !x.title && !x.accent && !x.background && !x.plain)) return next[form];
+    const [ask, usage] = (['ask', 'usage'] as const).map((type) => next[form].find((x) => x.type === type)!);
+    return list.length ? [ask, ...list, usage] : list;
+  };
+  return pages.map((p) => (p.id === 'ai' ? { ...p, phone: grow(p.phone, 'phone'), tablet: grow(p.tablet, 'tablet') } : p));
+}
+export const laterPages: Record<string, () => Page> = { tasks: tasksPage, market: marketPage, desk: deskPage, meetings: meetingsPage };

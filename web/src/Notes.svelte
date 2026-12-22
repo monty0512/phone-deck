@@ -1,0 +1,63 @@
+<script lang="ts">
+  import Checklist from '@tabler/icons-svelte/icons/checklist';
+  import Mic from '@tabler/icons-svelte/icons/microphone';
+  import Plus from '@tabler/icons-svelte/icons/plus';
+  import Square from '@tabler/icons-svelte/icons/square';
+  import Checked from '@tabler/icons-svelte/icons/square-check';
+  import X from '@tabler/icons-svelte/icons/x';
+  import type { Note } from '../../shared/desk.ts';
+  import type { Lang } from '../../shared/types.ts';
+  import { canListen, listen } from './dictation.ts';
+  import type { T } from './i18n.ts';
+  import './desk.css';
+
+  interface Props { title: string; notes: Note[]; lang: Lang; t: T; act: <R>(path: string, body: object) => Promise<R | null>; say: (text: string) => void }
+  let { title, notes, lang, t, act, say }: Props = $props();
+
+  let text = $state('');
+  let listening = $state(false);
+  // Done ones sink to the bottom, the most recent first in each half.
+  const sorted = $derived([...notes].sort((a, b) => Number(a.done) - Number(b.done) || b.at - a.at));
+  const done = $derived(notes.filter((n) => n.done).length);
+
+  async function add() {
+    const v = text.trim();
+    if (!v) return;
+    text = '';
+    if (!(await act('/api/notes', { op: 'add', text: v }))) text = v;
+  }
+  const change = (body: object) => act('/api/notes', body);
+  function dictate() {
+    listening = true;
+    listen(lang, (words) => { listening = false; if (words) { text = text.trim() ? `${text.trim()} ${words}` : words; } }, () => { listening = false; say(t('dictationFailed')); });
+  }
+</script>
+
+<div class="desk">
+  <span class="label split"><span class="label"><Checklist size="1.1em" />{title || t('notes')}</span>{#if done}<button class="chip" onclick={() => change({ op: 'clear' })}>{t('clearDone', { n: String(done) })}</button>{/if}</span>
+  <form class="add" onsubmit={(e) => { e.preventDefault(); void add(); }}>
+    <input bind:value={text} maxlength="500" placeholder={t('addNote')} aria-label={t('addNote')} />
+    {#if canListen}<button type="button" class="ghost" class:on={listening} aria-label={t('dictate')} onclick={dictate}><Mic size="1.2em" /></button>{/if}
+    <button class="ghost" aria-label={t('add')} disabled={!text.trim()}><Plus size="1.2em" /></button>
+  </form>
+  <div class="list">
+    {#each sorted as n (n.id)}
+      <div class="item" class:done={n.done}>
+        <button class="ghost check" aria-pressed={n.done} aria-label={n.text} onclick={() => change({ op: 'toggle', id: n.id })}>{#if n.done}<Checked size="1.2em" />{:else}<Square size="1.2em" />{/if}</button>
+        <span class="grow">{n.text}{#if n.from}<small class="from">{n.from}</small>{/if}</span>
+        <button class="ghost" aria-label={t('remove')} onclick={() => change({ op: 'remove', id: n.id })}><X size="1em" /></button>
+      </div>
+    {:else}<span class="note">{t('notesEmpty')}</span>{/each}
+  </div>
+</div>
+
+<style>
+  .from { display: block; color: var(--muted); font-size: .76rem; overflow: hidden; text-overflow: ellipsis; }
+  .add { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 12px; padding: 0 4px 0 10px; background: color-mix(in srgb, var(--text) 4%, transparent); }
+  .add input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); padding: 9px 0; font: inherit; outline: none; }
+  .on { color: var(--danger); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .5; } }
+  .check[aria-pressed='true'] { color: var(--ok); }
+  .done .grow { text-decoration: line-through; color: var(--muted); }
+  .grow { white-space: normal; font-size: .9rem; }
+</style>

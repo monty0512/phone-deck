@@ -1,0 +1,1206 @@
+package app.deskpilot;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.net.http.SslError;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.webkit.CookieManager;
+import android.webkit.SslErrorHandler;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.security.cert.X509Certificate;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Phone Deck for Android: finds the PC, pairs with it and shows its panel full screen.
+ * The panel itself is the same web page the PC serves; this app adds what a browser cannot:
+ * finding the PC, trusting its own certificate, and keeping the screen on.
+ */
+public class MainActivity extends Activity {
+    private static final int BG = 0xFF0F1115, CARD = 0xFF1A1D24, LINE = 0xFF2A2E38, TEXT = 0xFFE8EAF0, MUTED = 0xFF959BAB, ACCENT = 0xFF5B8CFF, DANGER = 0xFFFF6B6B;
+    private static final long DIM_AFTER = 120_000;
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService work = Executors.newCachedThreadPool();
+    private final Runnable dim = () -> brightness(0.03f);
+    private SharedPreferences prefs;
+    private FrameLayout root;
+    private WebView web;
+    private View menu;
+    /** The PC whose panel is showing, or null on the other screens. */
+    private Pc showing;
+    /** Start of the address the panel may load, or null when no panel is showing. */
+    private String panelUrl;
+    /** The panel is of a PC connected by command, served by this phone. */
+    private volatile boolean linked;
+    private Link link;
+    private final Link.Listener linkWatch = this::linkChanged;
+    private Runnable tick;
+    private Runnable back;
+    private int searchRun;
+    private float edgeY = -1;
+    /** The PC whose panel is on screen: it shows its own alerts, and no notification is needed. */
+    static volatile String watching;
+    /** Which PC's panel is open, on screen or not; null on the other screens. */
+    private volatile String shownId;
+    /** How many PCs had connected by command when this last looked. */
+    private int arrivals;
+    private boolean resumed;
+    /** What a notification asked to open, until the panel takes it. */
+    private volatile String opening = "";
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        prefs = getSharedPreferences("deskpilot", MODE_PRIVATE);
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(BG);
+        setContentView(root);
+        applyRotation();
+        link = Link.get(this);
+        link.listen(linkWatch);
+        arrivals = link.arrivals();
+        if (opens(getIntent())) return;
+        if (link.state() == Link.State.CONNECTED) { showLinkedPanel(); return; }
+        // Straight back to how the phone was used last: the same PC, or the command for a PC without the program.
+        Pc last = Pc.current(prefs);
+        if ("command".equals(prefs.getString("lastMode", ""))) showCommand();
+        else if (last != null) showPanel(last, null);
+        else showFinder();
+    }
+
+    // ---- Small helpers to build the screens without layout files ----
+
+    private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
+
+    private TextView text(CharSequence s, float sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        return t;
+    }
+
+    private GradientDrawable box(int fill, int stroke, float radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill);
+        g.setCornerRadius(dp(radius));
+        if (stroke != 0) g.setStroke(dp(1), stroke);
+        return g;
+    }
+
+    private TextView button(int label, boolean primary, View.OnClickListener click) {
+        TextView b = text(getString(label), 16, primary ? Color.WHITE : TEXT, true);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(16), dp(13), dp(16), dp(13));
+        b.setBackground(box(primary ? ACCENT : CARD, primary ? 0 : LINE, 10));
+        b.setOnClickListener(click);
+        b.setClickable(true);
+        b.setFocusable(true);
+        return b;
+    }
+
+    private LinearLayout card() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        c.setBackground(box(CARD, 0, 14));
+        return c;
+    }
+
+    private LinearLayout.LayoutParams gap(int top) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.topMargin = dp(top);
+        return p;
+    }
+
+    /** A plain screen: a column that scrolls, kept clear of the status and navigation bars. */
+    private LinearLayout screen(Runnable onBack) {
+        leavePanel();
+        back = onBack;
+        root.removeAllViews();
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        int side = dp(22);
+        col.setPadding(side, dp(18), side, dp(22));
+        scroll.addView(col);
+        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return WindowInsets.CONSUMED;
+        });
+        // Narrow on tablets, so the text does not stretch across the whole screen.
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.min(getResources().getDisplayMetrics().widthPixels, dp(520)), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL);
+        root.addView(scroll, lp);
+        scroll.requestApplyInsets();
+        return col;
+    }
+
+    private View header() {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_gauge);
+        row.addView(logo, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        TextView name = text(getString(R.string.app_name), 20, TEXT, true);
+        name.setPadding(dp(8), 0, 0, 0);
+        row.addView(name);
+        return row;
+    }
+
+    // ---- 1. Find the PC ----
+
+    private void showFinder() {
+        LinearLayout col = screen(this::finish);
+        col.addView(header());
+        col.addView(button(R.string.link_new, true, v -> showCommand()), gap(18));
+        List<String> here = new java.util.ArrayList<>();
+        for (Link.Seen s : link.seen()) if (s.on) {
+            here.add(s.id);
+            LinearLayout c = card();
+            c.addView(text(s.name, 17, TEXT, true));
+            c.addView(text(getString(R.string.link_connected, s.name) + " · " + getString(R.string.link_by_command), 13, MUTED, false));
+            c.addView(button(R.string.open, true, v -> { if (link.view(s.id)) showLinkedPanel(); else showFinder(); }), gap(10));
+            col.addView(c, gap(8));
+        }
+        for (String[] l : link.linked()) {
+            if (here.contains(l[2])) continue;
+            LinearLayout c = card();
+            LinearLayout top = new LinearLayout(this);
+            top.addView(text(l[0], 17, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            TextView tag = text(getString(R.string.link_by_command), 11, MUTED, false);
+            tag.setPadding(dp(6), dp(2), dp(6), dp(2));
+            tag.setBackground(box(LINE, 0, 6));
+            top.addView(tag);
+            c.addView(top);
+            c.addView(text(getString(R.string.link_last, android.text.format.DateUtils.getRelativeTimeSpanString(Long.parseLong(l[1]))), 13, MUTED, false));
+            c.addView(button(R.string.link_other, false, v -> showCommand()), gap(10));
+            col.addView(c, gap(8));
+        }
+        List<Pc> known = Pc.all(prefs);
+        if (!known.isEmpty()) {
+            col.addView(text(getString(R.string.known), 13, MUTED, false), gap(22));
+            for (Pc pc : known) col.addView(pcCard(pc, R.string.open, () -> showPanel(pc, null)), gap(8));
+        }
+        TextView status = text(getString(R.string.searching), 14, MUTED, false);
+        col.addView(status, gap(22));
+        LinearLayout found = new LinearLayout(this);
+        found.setOrientation(LinearLayout.VERTICAL);
+        col.addView(found);
+        col.addView(button(R.string.search_again, false, v -> showFinder()), gap(18));
+        TextView manual = text(getString(R.string.type_address), 14, ACCENT, false);
+        manual.setGravity(Gravity.CENTER);
+        manual.setPadding(0, dp(14), 0, dp(14));
+        manual.setOnClickListener(v -> askAddress());
+        col.addView(manual, gap(6));
+
+        int run = ++searchRun;
+        List<String> hosts = Finder.neighbours(this);
+        if (hosts.isEmpty()) { status.setText(R.string.no_wifi); return; }
+        work.execute(() -> {
+            List<Pc> pcs = Finder.scan(hosts, Finder.PORT);
+            main.post(() -> {
+                if (run != searchRun) return;
+                status.setText(pcs.isEmpty() ? getString(R.string.found_none) : getString(R.string.found));
+                for (Pc pc : pcs) {
+                    Pc saved = null;
+                    for (Pc k : known) if (k.same(pc)) saved = k;
+                    // A PC already paired opens straight away, unless its certificate changed.
+                    boolean paired = saved != null && saved.fingerprint.equals(pc.fingerprint);
+                    found.addView(pcCard(pc, R.string.connect, () -> { if (paired) showPanel(pc, null); else showCode(pc); }), gap(8));
+                }
+            });
+        });
+    }
+
+    private View pcCard(Pc pc, int action, Runnable go) {
+        LinearLayout c = card();
+        c.addView(text(pc.name, 17, TEXT, true));
+        c.addView(text(pc.address(), 13, MUTED, false));
+        c.addView(button(action, true, v -> go.run()), gap(10));
+        return c;
+    }
+
+    private void askAddress() {
+        EditText input = new EditText(this);
+        input.setHint(R.string.address_hint);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        input.setSingleLine(true);
+        FrameLayout wrap = new FrameLayout(this);
+        wrap.setPadding(dp(22), dp(8), dp(22), 0);
+        wrap.addView(input);
+        AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(R.string.address_title).setView(wrap)
+            .setPositiveButton(R.string.connect, null).setNegativeButton(R.string.cancel, null).create();
+        d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String s = input.getText().toString().trim().replaceFirst("^https?://", "").replaceFirst("/.*$", "");
+            String host = s;
+            int port = Finder.PORT;
+            int colon = s.lastIndexOf(':');
+            if (colon > 0 && s.indexOf(':') == colon) {
+                host = s.substring(0, colon);
+                try { port = Integer.parseInt(s.substring(colon + 1)); } catch (NumberFormatException e) { port = -1; }
+            }
+            if (host.isEmpty() || port < 1 || port > 65535) { input.setError(getString(R.string.address_bad)); return; }
+            input.setError(null);
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setText(R.string.checking);
+            String h = host;
+            int p = port;
+            work.execute(() -> {
+                Pc pc = Finder.hello(h, p);
+                main.post(() -> {
+                    d.getButton(AlertDialog.BUTTON_POSITIVE).setText(R.string.connect);
+                    if (pc == null) { input.setError(getString(R.string.address_bad)); return; }
+                    d.dismiss();
+                    showCode(pc);
+                });
+            });
+        }));
+        d.show();
+    }
+
+    // ---- 2. Pair with the code ----
+
+    private void showCode(Pc pc) {
+        LinearLayout col = screen(this::showFinder);
+        TextView backLink = text("←  " + pc.name, 15, MUTED, false);
+        backLink.setPadding(0, dp(6), 0, dp(6));
+        backLink.setOnClickListener(v -> showFinder());
+        col.addView(backLink);
+        col.addView(text(getString(R.string.code_title), 22, TEXT, true), gap(18));
+        col.addView(text(getString(R.string.code_help), 14, MUTED, false), gap(6));
+
+        EditText code = new EditText(this);
+        code.setInputType(InputType.TYPE_CLASS_NUMBER);
+        code.setFilters(new InputFilter[] { new InputFilter.LengthFilter(6) });
+        code.setTextSize(30);
+        code.setLetterSpacing(0.4f);
+        code.setGravity(Gravity.CENTER);
+        code.setTextColor(TEXT);
+        code.setHint("000000");
+        code.setHintTextColor(LINE);
+        code.setBackground(box(CARD, ACCENT, 12));
+        code.setPadding(dp(12), dp(14), dp(12), dp(14));
+        col.addView(code, gap(18));
+
+        LinearLayout print = card();
+        print.addView(text(getString(R.string.fingerprint), 13, MUTED, false));
+        TextView hex = text(pc.fingerprintText(), 12, TEXT, false);
+        hex.setTypeface(Typeface.MONOSPACE);
+        hex.setPadding(0, dp(6), 0, dp(6));
+        print.addView(hex);
+        print.addView(text(getString(R.string.fingerprint_help), 13, MUTED, false));
+        col.addView(print, gap(16));
+
+        TextView problem = text("", 14, DANGER, false);
+        col.addView(problem, gap(10));
+        Runnable go = () -> {
+            String c = code.getText().toString();
+            if (!c.matches("\\d{6}")) { problem.setText(R.string.code_short); return; }
+            hideKeyboard(code);
+            Pc.keep(prefs, pc);
+            // The panel page pairs itself with the code after "#"; the code never travels in the address.
+            showPanel(pc, c);
+        };
+        code.setOnEditorActionListener((v, id, e) -> { go.run(); return true; });
+        col.addView(button(R.string.connect, true, v -> go.run()), gap(6));
+        code.requestFocus();
+        main.postDelayed(() -> getSystemService(InputMethodManager.class).showSoftInput(code, 0), 300);
+    }
+
+    private void hideKeyboard(View v) { getSystemService(InputMethodManager.class).hideSoftInputFromWindow(v.getWindowToken(), 0); }
+
+    // ---- 2b. A PC without Phone Deck: the phone serves, the PC pastes a command ----
+
+    private LinearLayout commandScreen;
+
+    private void showCommand() {
+        LinearLayout col = screen(this::showFinder);
+        TextView backLink = text("←  " + getString(R.string.app_name), 15, MUTED, false);
+        backLink.setPadding(0, dp(6), 0, dp(6));
+        backLink.setOnClickListener(v -> showFinder());
+        col.addView(backLink);
+        String me = Finder.ownAddress(this);
+        if (me == null) { col.addView(text(getString(R.string.link_no_wifi), 15, DANGER, false), gap(12)); return; }
+        try { link.start(); } catch (Exception e) { col.addView(text(getString(R.string.link_busy), 15, DANGER, false), gap(12)); return; }
+        if (link.code().isEmpty()) link.newCode();
+        LinkService.start(this);
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 1);
+
+        // Lying down there is room for two columns: the command, and what to know about it.
+        LinearLayout left = col, right = col;
+        android.util.DisplayMetrics size = getResources().getDisplayMetrics();
+        if (size.widthPixels > size.heightPixels && size.widthPixels >= dp(640)) {
+            View scroll = (View) col.getParent();
+            ViewGroup.LayoutParams wide = scroll.getLayoutParams();
+            wide.width = Math.min(size.widthPixels, dp(960));
+            scroll.setLayoutParams(wide);
+            LinearLayout both = new LinearLayout(this);
+            both.setGravity(Gravity.CENTER_VERTICAL);
+            left = new LinearLayout(this);
+            right = new LinearLayout(this);
+            left.setOrientation(LinearLayout.VERTICAL);
+            right.setOrientation(LinearLayout.VERTICAL);
+            both.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.35f));
+            LinearLayout.LayoutParams r = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            r.leftMargin = dp(22);
+            both.addView(right, r);
+            col.addView(both, gap(4));
+        }
+        commandScreen = col;
+
+        LinearLayout systems = new LinearLayout(this);
+        left.addView(systems, gap(12));
+        TextView title = text("", 20, TEXT, true), how = text("", 14, MUTED, false), cmd = text("", 18, 0xFF7BD88F, false);
+        left.addView(title, gap(14));
+        left.addView(how, gap(4));
+        cmd.setTypeface(Typeface.MONOSPACE);
+        cmd.setGravity(Gravity.CENTER);
+        cmd.setTextIsSelectable(true);
+        cmd.setPadding(dp(10), dp(16), dp(10), dp(16));
+        cmd.setBackground(box(0xFF000000, LINE, 10));
+        left.addView(cmd, gap(12));
+        String[] ids = { "windows", "mac", "linux" }, names = { "Windows", "Mac", "Linux" };
+        int[] icons = { R.drawable.ic_windows, R.drawable.ic_apple, R.drawable.ic_terminal };
+        int[] titles = { R.string.link_title, R.string.link_title_mac, R.string.link_title_linux }, hows = { R.string.link_how, R.string.link_how_mac, R.string.link_how_linux };
+        TextView[] tabs = new TextView[3];
+        java.util.function.IntConsumer pick = n -> {
+            prefs.edit().putString("linkSystem", ids[n]).apply();
+            for (int i = 0; i < 3; i++) {
+                tabs[i].setSelected(i == n);
+                tabs[i].setBackground(box(i == n ? 0xFF24406A : CARD, i == n ? ACCENT : LINE, 10));
+            }
+            title.setText(titles[n]);
+            how.setText(hows[n]);
+            cmd.setText(command(me, link.code(), n > 0));
+        };
+        for (int i = 0; i < 3; i++) {
+            int n = i;
+            TextView tab = tabs[i] = text(names[i], 15, TEXT, true);
+            android.graphics.drawable.Drawable icon = getDrawable(icons[i]);
+            icon.setBounds(0, 0, dp(20), dp(20));
+            tab.setCompoundDrawablesRelative(icon, null, null, null);
+            tab.setCompoundDrawablePadding(dp(7));
+            tab.setGravity(Gravity.CENTER_VERTICAL);
+            tab.setPadding(dp(12), dp(12), dp(12), dp(12));
+            tab.setClickable(true);
+            tab.setFocusable(true);
+            tab.setOnClickListener(v -> pick.accept(n));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) p.leftMargin = dp(8);
+            systems.addView(tab, p);
+        }
+        pick.accept(Math.max(0, java.util.Arrays.asList(ids).indexOf(prefs.getString("linkSystem", "windows"))));
+
+        TextView copy = text(getString(R.string.link_copy), 14, ACCENT, false);
+        copy.setGravity(Gravity.CENTER);
+        copy.setPadding(0, dp(10), 0, dp(4));
+        copy.setOnClickListener(v -> {
+            getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("Phone Deck", cmd.getText()));
+            Toast.makeText(this, R.string.link_copied, Toast.LENGTH_SHORT).show();
+        });
+        left.addView(copy);
+
+        TextView wait = text("", 14, MUTED, false);
+        LinearLayout side = right;
+        side.addView(wait, gap(12));
+        main.removeCallbacks(tick);
+        tick = new Runnable() {
+            @Override public void run() {
+                if (!col.isAttachedToWindow()) return;
+                long left = link.codeUntil() - System.currentTimeMillis();
+                if (left <= 0 || link.code().isEmpty()) {
+                    wait.setText(R.string.link_expired);
+                    side.addView(button(R.string.link_new_code, true, v -> showCommand()), side.indexOfChild(wait) + 1, gap(10));
+                    return;
+                }
+                wait.setText(getString(R.string.link_waiting, String.format(java.util.Locale.ROOT, "%d:%02d", left / 60000, (left / 1000) % 60)));
+                main.postDelayed(this, 1000);
+            }
+        };
+        tick.run();
+
+        LinearLayout note = card();
+        note.addView(text(getString(R.string.link_nothing), 13, MUTED, false));
+        side.addView(note, gap(12));
+        LinearLayout warn = card();
+        warn.addView(text(getString(R.string.link_warning), 13, 0xFFFAC775, false));
+        side.addView(warn, gap(8));
+    }
+
+    /** The command's screen has one column standing up and two lying down. */
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        if (commandScreen != null && commandScreen.isAttachedToWindow()) showCommand();
+    }
+
+    /** Follows the connections: opens the panel when a PC arrives and none is open, and says when the last one leaves. */
+    private void linkChanged() {
+        boolean fresh = link.arrivals() != arrivals;
+        arrivals = link.arrivals();
+        if (linked && link.state() != Link.State.CONNECTED) { showLinkEnded(); return; }
+        if (fresh && panelUrl == null) { link.view(link.latest()); showLinkedPanel(); return; }
+        // The PC on screen was disconnected and another took its place.
+        if (linked) look(link.viewing());
+        tellPcs();
+    }
+
+    /** Which panel is open now. */
+    private void look(String id) {
+        shownId = id;
+        watching = resumed ? id : null;
+    }
+
+    /** The page reads the list of PCs again, and changes to the one it should show. */
+    private void tellPcs() { if (web != null && panelUrl != null) web.evaluateJavascript("dispatchEvent(new Event('phonedeck-pc'))", null); }
+
+    /** Opens the panel of one of the PCs. False if it is not there. */
+    private boolean goTo(String id) {
+        if (id == null) return false;
+        if (id.startsWith("pc:")) {
+            if (id.equals(shownId)) return true;
+            for (Pc pc : Pc.all(prefs)) if (LinkService.idOf(pc).equals(id)) { showPanel(pc, null); return true; }
+            return false;
+        }
+        if (!link.view(id)) return false;
+        if (!linked) { showLinkedPanel(); return true; }
+        look(id);
+        tellPcs();
+        return true;
+    }
+
+    /** Every PC the panel can change to: those connected by command, those with Phone Deck, and those that were here before. */
+    private String pcs() {
+        try {
+            org.json.JSONArray list = new org.json.JSONArray();
+            java.util.Set<String> ids = new java.util.HashSet<>(), names = new java.util.HashSet<>();
+            for (Link.Seen s : link.seen()) {
+                ids.add(s.id);
+                if (s.on) names.add(s.name.toLowerCase(java.util.Locale.ROOT));
+                list.put(new org.json.JSONObject().put("id", s.id).put("name", s.name).put("state", s.on ? "on" : "off").put("asks", s.asks));
+            }
+            for (Pc pc : Pc.all(prefs)) {
+                String id = LinkService.idOf(pc);
+                // The same PC may be connected both ways: the one in use is enough.
+                if (!id.equals(shownId) && names.contains(pc.name.toLowerCase(java.util.Locale.ROOT))) continue;
+                Watcher w = LinkService.watcher(id);
+                list.put(new org.json.JSONObject().put("id", id).put("name", pc.name).put("state", w == null ? "saved" : w.hears() ? "on" : "away").put("asks", w != null && w.asks()));
+            }
+            for (String[] l : link.linked()) if (ids.add(l[2])) list.put(new org.json.JSONObject().put("id", l[2]).put("name", l[0]).put("state", "off").put("asks", false));
+            String code = link.code(), me = code.isEmpty() ? null : Finder.ownAddress(this);
+            return new org.json.JSONObject().put("viewing", shownId == null ? "" : shownId).put("list", list)
+                .put("command", me == null ? "" : command(me, code, false)).put("shell", me == null ? "" : command(me, code, true)).put("until", code.isEmpty() ? 0 : link.codeUntil()).toString();
+        } catch (org.json.JSONException e) { return ""; }
+    }
+
+    private static String command(String me, String code, boolean shell) { return (shell ? "curl " : "irm ") + me + ":" + Link.SCRIPT_PORT + "/" + code + (shell ? "|sh" : "|iex"); }
+
+    /** Gets ready for one more PC; "" or what is wrong. */
+    private String addPc() {
+        if (Finder.ownAddress(this) == null) return "wifi";
+        try { link.start(); } catch (Exception e) { return "busy"; }
+        if (link.code().isEmpty()) link.newCode();
+        main.post(() -> LinkService.start(this));
+        return "";
+    }
+
+    private void showLinkedPanel() {
+        searchRun++;
+        main.removeCallbacks(tick);
+        back = this::openMenu;
+        menu = null;
+        root.removeAllViews();
+        showing = null;
+        linked = true;
+        prefs.edit().putString("lastMode", "command").apply();
+        panelUrl = "http://127.0.0.1:" + Link.PANEL_PORT + "/";
+        WebView w = webView();
+        root.addView(w, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        w.loadUrl(panelUrl);
+        fullScreen(true);
+        applyScreenOptions();
+        lockOnOpen();
+        look(link.viewing());
+    }
+
+    private void showLinkEnded() {
+        LinearLayout col = screen(this::showFinder);
+        col.setGravity(Gravity.CENTER_VERTICAL);
+        col.addView(header());
+        col.addView(text(getString(R.string.link_ended), 22, TEXT, true), gap(28));
+        col.addView(text(getString(R.string.link_ended_help), 15, MUTED, false), gap(8));
+        col.addView(button(R.string.link_other, true, v -> showCommand()), gap(24));
+        col.addView(button(R.string.change_pc, false, v -> showFinder()), gap(10));
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (!opens(intent) && link.state() == Link.State.CONNECTED && panelUrl == null) showLinkedPanel();
+    }
+
+    /** What a notification was about: its PC, and what to show there. False if it opened no panel. */
+    private boolean opens(Intent i) {
+        String pc = i == null ? null : i.getStringExtra("pc"), view = i == null ? null : i.getStringExtra("view"), id = i == null ? null : i.getStringExtra("id");
+        if (pc == null) return false;
+        i.removeExtra("pc");
+        i.removeExtra("view");
+        boolean about = view != null && id != null && view.matches("ask|session");
+        try { opening = about ? new org.json.JSONObject().put("view", view).put("id", id).toString() : ""; } catch (org.json.JSONException e) { opening = ""; }
+        if (!goTo(pc)) { opening = ""; return false; }
+        if (about && web != null) web.evaluateJavascript("dispatchEvent(new Event('phonedeck-open'))", null);
+        return true;
+    }
+
+    /** Android 13 asks before an app may notify. */
+    private void askNotices() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 1);
+    }
+
+    // ---- 3. The panel ----
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private WebView webView() {
+        if (web != null) return web;
+        web = new WebView(this);
+        web.setBackgroundColor(BG);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        // An alert may sound without the panel having been touched.
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setUserAgentString(s.getUserAgentString() + " DeskPilotApp/0.1");
+        // A panel, not a page: no pinching or double-tapping to zoom, and Android's text size is followed by the page itself.
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
+        s.setDisplayZoomControls(false);
+        CookieManager.getInstance().setAcceptCookie(true);
+        // What a WebView cannot do by itself: dictation, the phone's clipboard and saving into Downloads.
+        web.addJavascriptInterface(new Object() {
+            @android.webkit.JavascriptInterface
+            public void listen(String lang) { main.post(() -> dictate(lang)); }
+            @android.webkit.JavascriptInterface
+            public void copy(String text) { main.post(() -> clipboard().setPrimaryClip(android.content.ClipData.newPlainText("Phone Deck", text))); }
+            @android.webkit.JavascriptInterface
+            public String paste() {
+                // Android lets the app in front read it; the bridge runs on its own thread, so ask the main one and wait.
+                java.util.concurrent.FutureTask<String> read = new java.util.concurrent.FutureTask<>(() -> {
+                    android.content.ClipData c = clipboard().getPrimaryClip();
+                    if (c == null || c.getItemCount() == 0) return "";
+                    CharSequence t = c.getItemAt(0).coerceToText(MainActivity.this);
+                    return t == null ? "" : t.toString();
+                });
+                main.post(read);
+                try { return read.get(3, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception e) { return ""; }
+            }
+            @android.webkit.JavascriptInterface
+            public String saveStart(String name) { return saveOpen(name); }
+            @android.webkit.JavascriptInterface
+            public boolean saveChunk(String id, String base64) { return saveWrite(id, base64); }
+            @android.webkit.JavascriptInterface
+            public String saveEnd(String id) { return saveClose(id); }
+            @android.webkit.JavascriptInterface
+            public String pictureStart(String name) { return pictureOpen(name); }
+            @android.webkit.JavascriptInterface
+            public String shareStart(String name) { return shareOpen(name); }
+            @android.webkit.JavascriptInterface
+            public boolean shareEnd(String id) { return shareClose(id); }
+            @android.webkit.JavascriptInterface
+            public void buzz() { Phone.buzz(MainActivity.this); }
+            @android.webkit.JavascriptInterface
+            public void lock(boolean on) { main.post(() -> pin(on)); }
+            @android.webkit.JavascriptInterface
+            public String albums() { return Phone.albums(MainActivity.this, () -> main.post(() -> askPhotos())); }
+            @android.webkit.JavascriptInterface
+            public String photosIn(String album) { return Phone.photos(MainActivity.this, album); }
+            @android.webkit.JavascriptInterface
+            public String place(double lat, double lon, String lang) { return Phone.place(MainActivity.this, lat, lon, lang); }
+            @android.webkit.JavascriptInterface
+            public void speak(String text, String lang) { main.post(() -> Phone.speak(MainActivity.this, text, lang)); }
+            @android.webkit.JavascriptInterface
+            public boolean openHome() { return Phone.openHome(MainActivity.this); }
+            @android.webkit.JavascriptInterface
+            public boolean locked() { return pinned(); }
+            // For the notifications while the panel is not on screen: the next events and what was silenced.
+            @android.webkit.JavascriptInterface
+            public void upcoming(String events) { if (linked && events.length() < 200_000) prefs.edit().putString("upcoming", events).apply(); }
+            @android.webkit.JavascriptInterface
+            public void quiet(String until) { String id = shownId; if (id != null && until.length() < 20_000) prefs.edit().putString("quiet:" + id, until).apply(); }
+            @android.webkit.JavascriptInterface
+            public String opening() { String o = opening; opening = ""; return o; }
+            // The list of PCs under the name of the one on screen.
+            @android.webkit.JavascriptInterface
+            public String pcs() { return MainActivity.this.pcs(); }
+            @android.webkit.JavascriptInterface
+            public void openPc(String id) { main.post(() -> goTo(id)); }
+            @android.webkit.JavascriptInterface
+            public String addPc() { return MainActivity.this.addPc(); }
+            @android.webkit.JavascriptInterface
+            public void addEnd() { link.dropCode(); }
+            @android.webkit.JavascriptInterface
+            public void forgetPc(String id) { if (!id.startsWith("pc:")) link.forgetLinked(id); }
+        }, "PhoneDeckApp");
+        web.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, android.webkit.ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (choosing != null) choosing.onReceiveValue(null);
+                choosing = callback;
+                Intent pick = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                try { startActivityForResult(Intent.createChooser(pick, null), CHOOSE); }
+                catch (Exception e) { choosing = null; return false; }
+                return true;
+            }
+        });
+        web.setWebViewClient(new WebViewClient() {
+            /** Its certificate is made by the PC itself, so it is trusted only if it is the one compared when pairing. */
+            @Override
+            public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                X509Certificate cert = error.getCertificate().getX509Certificate();
+                String seen = null;
+                try { seen = cert == null ? null : Finder.sha256(cert.getEncoded()); } catch (Exception ignored) { }
+                if (showing != null && showing.fingerprint.equals(seen) && error.getUrl().startsWith(showing.url())) handler.proceed();
+                else { handler.cancel(); if (showing != null) { LinkService.leavePc(MainActivity.this, showing); showProblem(showing, true); } }
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (!request.isForMainFrame() || panelUrl == null) return;
+                if (linked) showLinkEnded();
+                else if (showing != null) {
+                    LinkService.leavePc(MainActivity.this, showing);
+                    Toast.makeText(MainActivity.this, getString(R.string.pc_no_answer, showing.name), Toast.LENGTH_LONG).show();
+                    showFinder();
+                }
+            }
+
+            /** Links to anywhere else, like a pull request, open in the phone's browser. */
+            @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                // A photo of this phone's gallery for the frame widget: /phone-photo/<id>?max=<pixels>, on any origin of the panel.
+                Uri u = request.getUrl();
+                String path = u.getPath();
+                if (path == null || !path.startsWith("/phone-photo/")) return null;
+                return Phone.photo(MainActivity.this, path.substring("/phone-photo/".length()), u.getQueryParameter("max"));
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                if (panelUrl != null && u.toString().startsWith(panelUrl)) return false;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                CookieManager.getInstance().flush();
+                if (panelUrl != null && url.startsWith(panelUrl)) connected();
+            }
+        });
+        return web;
+    }
+
+    private void showPanel(Pc pc, String code) {
+        searchRun++;
+        back = this::openMenu;
+        menu = null;
+        root.removeAllViews();
+        showing = pc;
+        panelUrl = pc.url();
+        linked = false;
+        Pc.keep(prefs, pc);
+        prefs.edit().putString("lastMode", "pc").apply();
+        WebView w = webView();
+        root.addView(w, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        w.loadUrl(pc.url() + (code == null ? "" : "#" + code));
+        LinkService.watchPc(this);
+        if (LinkService.wanted(this) && !prefs.getBoolean("askedNotices", false)) { prefs.edit().putBoolean("askedNotices", true).apply(); askNotices(); }
+        connecting(pc);
+        // The page pairs itself a moment after loading; its cookie is written to disk soon after, so the next start opens straight away.
+        if (code != null) for (long wait : new long[] { 3000, 8000 }) main.postDelayed(() -> CookieManager.getInstance().flush(), wait);
+        fullScreen(true);
+        applyScreenOptions();
+        lockOnOpen();
+        look(LinkService.idOf(pc));
+        if (!prefs.getBoolean("hinted", false)) {
+            Toast.makeText(this, R.string.menu_hint, Toast.LENGTH_LONG).show();
+            prefs.edit().putBoolean("hinted", true).apply();
+        }
+    }
+
+    /** Over the panel while it loads: which PC, and a way out. If the PC does not answer soon, the finder takes over. */
+    private View cover;
+    private int loadRun;
+
+    private void connecting(Pc pc) {
+        int run = ++loadRun;
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setGravity(Gravity.CENTER);
+        c.setBackgroundColor(BG);
+        c.setPadding(dp(28), 0, dp(28), 0);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_gauge);
+        c.addView(logo, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        TextView title = text(getString(R.string.connecting_to, pc.name), 18, TEXT, true);
+        title.setGravity(Gravity.CENTER);
+        c.addView(title, gap(14));
+        TextView sub = text(getString(R.string.last_pc), 14, MUTED, false);
+        sub.setGravity(Gravity.CENTER);
+        c.addView(sub, gap(4));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(22);
+        c.addView(button(R.string.change_pc, false, v -> showFinder()), lp);
+        cover = c;
+        root.addView(c, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        main.postDelayed(() -> {
+            if (run != loadRun || cover == null || showing != pc) return;
+            LinkService.leavePc(this, pc);
+            Toast.makeText(this, getString(R.string.pc_no_answer, pc.name), Toast.LENGTH_LONG).show();
+            showFinder();
+        }, 9000);
+    }
+
+    private void connected() {
+        View c = cover;
+        cover = null;
+        loadRun++;
+        if (c != null) c.animate().alpha(0f).setDuration(250).withEndAction(() -> root.removeView(c)).start();
+    }
+
+    private void leavePanel() {
+        cover = null;
+        loadRun++;
+        if (panelUrl == null && menu == null) return;
+        look(null);
+        showing = null;
+        panelUrl = null;
+        linked = false;
+        menu = null;
+        if (web != null) web.loadUrl("about:blank");
+        fullScreen(false);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        main.removeCallbacks(dim);
+        brightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
+    }
+
+    private void showProblem(Pc pc, boolean certificate) {
+        LinearLayout col = screen(this::showFinder);
+        col.setGravity(Gravity.CENTER_VERTICAL);
+        col.addView(header());
+        col.addView(text(getString(certificate ? R.string.cert_changed : R.string.not_found), 22, TEXT, true), gap(28));
+        col.addView(text(getString(certificate ? R.string.cert_changed_help : R.string.not_found_help), 15, MUTED, false), gap(8));
+        if (certificate) {
+            col.addView(button(R.string.pair_again, true, v -> { Pc.forget(prefs, pc); showFinder(); }), gap(24));
+        } else {
+            col.addView(button(R.string.retry, true, v -> showPanel(pc, null)), gap(24));
+        }
+        col.addView(button(R.string.change_pc, false, v -> showFinder()), gap(10));
+    }
+
+    private boolean wantFull;
+
+    /** The panel takes the whole screen: no status bar and no Android buttons; a swipe from an edge shows them for a moment. */
+    private void fullScreen(boolean on) {
+        wantFull = on;
+        getWindow().setDecorFitsSystemWindows(!on);
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.layoutInDisplayCutoutMode = on ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+        getWindow().setAttributes(lp);
+        // Asked again once the window is on screen: before that, some phones ignore it.
+        root.post(() -> {
+            WindowInsetsController c = getWindow().getInsetsController();
+            if (c == null) return;
+            if (wantFull) {
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                c.hide(WindowInsets.Type.systemBars());
+            } else {
+                c.show(WindowInsets.Type.systemBars());
+            }
+        });
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus && wantFull) fullScreen(true);
+    }
+
+    // ---- 4. The app's own options ----
+
+    private void openMenu() {
+        if (menu != null || panelUrl == null) return;
+        FrameLayout shade = new FrameLayout(this);
+        shade.setBackgroundColor(0x99000000);
+        shade.setOnClickListener(v -> closeMenu());
+        LinearLayout sheet = card();
+        sheet.setBackground(box(BG, LINE, 18));
+        sheet.setClickable(true);
+        sheet.setPadding(dp(20), dp(18), dp(20), dp(18));
+        sheet.addView(text(getString(R.string.menu_title), 18, TEXT, true));
+        sheet.addView(text(linked ? link.pcName() + " · " + getString(R.string.link_by_command) : showing.name + " · " + showing.address(), 13, MUTED, false));
+        sheet.addView(option(R.string.keep_on, R.string.keep_on_help, "keepOn"), gap(14));
+        sheet.addView(option(R.string.dim, R.string.dim_help, "dim"), gap(8));
+        sheet.addView(option(R.string.auto_lock, R.string.auto_lock_help, "autoLock"), gap(8));
+        sheet.addView(option(R.string.notices, R.string.notices_help, "notices"), gap(8));
+
+        sheet.addView(text(getString(R.string.rotate), 15, TEXT, false), gap(14));
+        LinearLayout rotations = new LinearLayout(this);
+        String current = prefs.getString("rotation", "auto");
+        String[] keys = { "auto", "landscape", "portrait" };
+        int[] names = { R.string.rot_auto, R.string.rot_land, R.string.rot_port };
+        for (int i = 0; i < keys.length; i++) {
+            String key = keys[i];
+            TextView b = button(names[i], key.equals(current), v -> { prefs.edit().putString("rotation", key).apply(); applyRotation(); closeMenu(); openMenu(); });
+            b.setTextSize(14);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            if (i > 0) lp.leftMargin = dp(6);
+            rotations.addView(b, lp);
+        }
+        sheet.addView(rotations, gap(8));
+        if (linked) {
+            sheet.addView(button(R.string.link_settings, false, v -> {
+                closeMenu();
+                work.execute(() -> { boolean ok = link.openSettings(); main.post(() -> Toast.makeText(this, ok ? R.string.link_settings_opened : R.string.link_settings_failed, Toast.LENGTH_LONG).show()); });
+            }), gap(16));
+            sheet.addView(button(R.string.link_disconnect, false, v -> { closeMenu(); link.disconnect(link.viewing()); }), gap(8));
+        }
+        sheet.addView(button(R.string.change_pc, false, v -> showFinder()), gap(linked ? 8 : 16));
+        sheet.addView(button(R.string.close, true, v -> closeMenu()), gap(8));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(sheet);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.min(getResources().getDisplayMetrics().widthPixels - dp(24), dp(460)), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        lp.topMargin = dp(16);
+        shade.addView(scroll, lp);
+        root.addView(shade, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        menu = shade;
+        back = this::closeMenu;
+    }
+
+    private void closeMenu() {
+        if (menu == null) return;
+        root.removeView(menu);
+        menu = null;
+        back = this::openMenu;
+    }
+
+    private View option(int label, int help, String key) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(10), dp(10), dp(10));
+        row.setBackground(box(CARD, 0, 12));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(text(getString(label), 15, TEXT, false));
+        words.addView(text(getString(help), 12, MUTED, false));
+        row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        Switch toggle = new Switch(this);
+        toggle.setChecked(prefs.getBoolean(key, !"autoLock".equals(key)));
+        toggle.setOnCheckedChangeListener((v, on) -> { prefs.edit().putBoolean(key, on).apply(); applyScreenOptions(); if (on && key.equals("notices")) { askNotices(); if (showing != null) LinkService.watchPc(this); } });
+        row.addView(toggle);
+        row.setOnClickListener(v -> toggle.toggle());
+        return row;
+    }
+
+    /** Locks the screen as the panel opens, if chosen; not again on coming back, so an unlock lasts. */
+    private void lockOnOpen() {
+        if (!prefs.getBoolean("autoLock", false)) return;
+        main.postDelayed(() -> { if (panelUrl != null && !isDestroyed() && hasWindowFocus() && !pinned()) pin(true); }, 1500);
+    }
+
+    private void applyRotation() {
+        String r = prefs.getString("rotation", "auto");
+        setRequestedOrientation("landscape".equals(r) ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            : "portrait".equals(r) ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
+    }
+
+    private void applyScreenOptions() {
+        if (panelUrl == null) return;
+        if (prefs.getBoolean("keepOn", true)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        touched();
+    }
+
+    /** Any touch brings the brightness back and starts the wait for dimming again. */
+    private void touched() {
+        main.removeCallbacks(dim);
+        brightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
+        if (panelUrl != null && prefs.getBoolean("dim", true) && prefs.getBoolean("keepOn", true)) main.postDelayed(dim, DIM_AFTER);
+    }
+
+    private void brightness(float level) {
+        WindowManager.LayoutParams a = getWindow().getAttributes();
+        if (a.screenBrightness == level) return;
+        a.screenBrightness = level;
+        getWindow().setAttributes(a);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (panelUrl != null) {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) touched();
+            // A swipe down from the top edge opens the app's options.
+            if (menu == null) {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) edgeY = e.getY() < dp(28) ? e.getY() : -1;
+                else if (e.getActionMasked() == MotionEvent.ACTION_MOVE && edgeY >= 0 && e.getY() - edgeY > dp(70)) {
+                    edgeY = -1;
+                    openMenu();
+                    MotionEvent cancel = MotionEvent.obtain(e);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                    return true;
+                }
+            }
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
+    private static final int DICTATION = 41, CHOOSE = 42;
+    private android.webkit.ValueCallback<Uri[]> choosing;
+    private final java.util.Map<String, Object[]> saving = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private android.content.ClipboardManager clipboard() { return (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE); }
+
+    /** A new file in Downloads; its id for the chunks, or "" when it could not be made. */
+    private String saveOpen(String name) {
+        try {
+            String clean = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+            if (clean.isEmpty() || clean.length() > 150) clean = "archivo-" + System.currentTimeMillis();
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, clean);
+            v.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
+            Uri uri = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (uri == null) return "";
+            java.io.OutputStream out = getContentResolver().openOutputStream(uri);
+            String id = Long.toHexString(System.nanoTime());
+            saving.put(id, new Object[] { uri, out, clean });
+            return id;
+        } catch (Exception e) { return ""; }
+    }
+
+    private static String clean(String name) {
+        String c = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+        return c.isEmpty() || c.length() > 150 ? "captura-" + System.currentTimeMillis() + ".jpg" : c;
+    }
+
+    /** A screenshot goes with the phone's pictures, in an album of its own. */
+    private String pictureOpen(String name) {
+        try {
+            String c = clean(name);
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, c);
+            v.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+            v.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Phone Deck");
+            v.put(android.provider.MediaStore.Images.Media.IS_PENDING, 1);
+            Uri uri = getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+            if (uri == null) return "";
+            String id = Long.toHexString(System.nanoTime());
+            saving.put(id, new Object[] { uri, getContentResolver().openOutputStream(uri), c, "Pictures/Phone Deck/" });
+            return id;
+        } catch (Exception e) { return ""; }
+    }
+
+    /** What is being shared waits in the app's own cache, where only the chosen app may read it; the next one replaces it. */
+    private String shareOpen(String name) {
+        try {
+            java.io.File dir = ShareFiles.folder(this);
+            java.io.File[] old = dir.listFiles();
+            if (old != null) for (java.io.File f : old) f.delete();
+            String c = clean(name), id = Long.toHexString(System.nanoTime());
+            saving.put(id, new Object[] { null, new java.io.FileOutputStream(new java.io.File(dir, c)), c });
+            return id;
+        } catch (Exception e) { return ""; }
+    }
+
+    private boolean shareClose(String id) {
+        Object[] s = saving.remove(id);
+        if (s == null) return false;
+        try { ((java.io.OutputStream) s[1]).close(); } catch (Exception e) { return false; }
+        Uri uri = ShareFiles.uri((String) s[2]);
+        Intent send = new Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        send.setClipData(android.content.ClipData.newRawUri("", uri));
+        main.post(() -> { try { startActivity(Intent.createChooser(send, null)); } catch (Exception ignored) { } });
+        return true;
+    }
+
+    private boolean saveWrite(String id, String base64) {
+        Object[] s = saving.get(id);
+        if (s == null) return false;
+        try { ((java.io.OutputStream) s[1]).write(android.util.Base64.decode(base64, android.util.Base64.DEFAULT)); return true; }
+        catch (Exception e) {
+            saving.remove(id);
+            try { ((java.io.OutputStream) s[1]).close(); } catch (Exception ignored) { }
+            if (s[0] != null) getContentResolver().delete((Uri) s[0], null, null);
+            return false;
+        }
+    }
+
+    /** Where the file ended up, for showing; "" if it failed. */
+    private String saveClose(String id) {
+        Object[] s = saving.remove(id);
+        if (s == null || s[0] == null) return "";
+        try {
+            ((java.io.OutputStream) s[1]).close();
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put(android.provider.MediaStore.Downloads.IS_PENDING, 0);
+            getContentResolver().update((Uri) s[0], v, null, null);
+            return (s.length > 3 ? s[3] : "Download/") + "" + s[2];
+        } catch (Exception e) { return ""; }
+    }
+
+    private void dictate(String lang) {
+        Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, getString(R.string.dictate_prompt));
+        if (lang != null && lang.matches("[A-Za-z]{2,3}(-[A-Za-z]{2,4})?")) i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, lang);
+        try { startActivityForResult(i, DICTATION); }
+        catch (Exception e) { heard(""); android.widget.Toast.makeText(this, R.string.dictate_missing, android.widget.Toast.LENGTH_LONG).show(); }
+    }
+
+    /** Hands the words to the page; an empty answer only stops its "listening". */
+    private void heard(String words) {
+        if (web != null) web.evaluateJavascript("dispatchEvent(new CustomEvent('dictation',{detail:" + org.json.JSONObject.quote(words) + "}))", null);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == CHOOSE) {
+            Uri[] picked = null;
+            if (result == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    picked = new Uri[data.getClipData().getItemCount()];
+                    for (int i = 0; i < picked.length; i++) picked[i] = data.getClipData().getItemAt(i).getUri();
+                } else if (data.getData() != null) picked = new Uri[] { data.getData() };
+            }
+            if (choosing != null) choosing.onReceiveValue(picked);
+            choosing = null;
+            return;
+        }
+        if (request != DICTATION) return;
+        java.util.ArrayList<String> said = result == RESULT_OK && data != null ? data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS) : null;
+        heard(said != null && !said.isEmpty() ? said.get(0) : "");
+    }
+
+    /** The photos permission, asked when the frame widget wants an album; the page tries again once it's given. */
+    private void askPhotos() {
+        String need = android.os.Build.VERSION.SDK_INT >= 33 ? android.Manifest.permission.READ_MEDIA_IMAGES : android.Manifest.permission.READ_EXTERNAL_STORAGE;
+        if (checkSelfPermission(need) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[] { need }, PHOTOS);
+    }
+    private static final int PHOTOS = 7;
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] names, int[] results) {
+        super.onRequestPermissionsResult(request, names, results);
+        if (request == PHOTOS && web != null) web.evaluateJavascript("dispatchEvent(new Event('phonedeck-photos'))", null);
+    }
+
+    // ---- The screen lock: Android's app pinning. No notification shade, no home or recent apps, until it is undone ----
+    private boolean pinned() {
+        android.app.ActivityManager am = getSystemService(android.app.ActivityManager.class);
+        return am != null && am.getLockTaskModeState() != android.app.ActivityManager.LOCK_TASK_MODE_NONE;
+    }
+
+    /** Pins or unpins, then tells the page how it went (Android may ask first, or have pinning turned off). */
+    private void pin(boolean on) {
+        try { if (on) startLockTask(); else stopLockTask(); } catch (Exception ignored) { }
+        // Android answers a moment later (after its own question, the first time): ask then, a few times.
+        // While its question is up this window has no focus: that time doesn't count, however long the answer takes.
+        final int[] tries = { 0 };
+        Runnable check = new Runnable() {
+            @Override public void run() {
+                if (isDestroyed()) return;
+                boolean now = pinned();
+                if (now != on && (!hasWindowFocus() || ++tries[0] < 8)) { main.postDelayed(this, 500); return; }
+                if (web != null) web.evaluateJavascript("dispatchEvent(new CustomEvent('phonedeck-lock',{detail:{on:" + now + ",asked:" + on + "}}))", null);
+            }
+        };
+        main.postDelayed(check, 400);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (pinned()) return;               // locked: Back does nothing either
+        if (back != null) back.run();
+        else super.onBackPressed();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) { web.onResume(); web.resumeTimers(); }
+        if (panelUrl != null) { fullScreen(true); applyScreenOptions(); }
+        resumed = true;
+        look(shownId);
+        tellPcs();
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        watching = null;
+        // Nobody sees the panel: it stops asking the PC for readings.
+        if (web != null) { web.onPause(); web.pauseTimers(); }
+        CookieManager.getInstance().flush();
+        main.removeCallbacks(dim);
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        link.unlisten(linkWatch);
+        main.removeCallbacks(tick);
+        work.shutdownNow();
+        if (web != null) web.destroy();
+        super.onDestroy();
+    }
+}

@@ -1,0 +1,9 @@
+<!-- The same drawing as the PC's icon, inside the safe middle of an adaptive icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="22" android:translateY="20">
+        <path android:strokeColor="#5B8CFF" android:strokeWidth="5" android:strokeLineCap="round" android:pathData="M14,42a18,18 0,1 1,36 0" />
+        <path android:strokeColor="#5B8CFF" android:strokeWidth="5" android:strokeLineCap="round" android:pathData="M32,42l9,-13" />
+        <path android:fillColor="#5B8CFF" android:pathData="M28,42a4,4 0,1 0,8 0a4,4 0,1 0,-8 0z" />
+    </group>
+</vector>

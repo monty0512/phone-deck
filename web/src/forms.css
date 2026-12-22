@@ -1,0 +1,16 @@
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+h2 { font-size: 1rem; font-weight: 500; }
+b { font-weight: 500; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.row small { display: block; color: var(--muted); font-size: .82rem; }
+.row small.error, .error { color: var(--danger); }
+.muted { color: var(--muted); font-size: .9rem; }
+button, select, textarea, input:not([type='checkbox'], [type='color'], [type='range']) { background: var(--bg); border: 1px solid var(--line); border-radius: calc(var(--radius) * .6); padding: 8px 12px; min-width: 0; }
+button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); align-self: flex-start; }
+button.danger { color: var(--danger); border-color: var(--danger); }
+[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[type='checkbox'] { appearance: none; width: 42px; height: 24px; border-radius: 12px; background: var(--muted); position: relative; flex: none; cursor: pointer; transition: background .15s; margin: 0; }
+input[type='checkbox']::after { content: ''; position: absolute; width: 18px; height: 18px; border-radius: 50%; background: #fff; top: 3px; left: 3px; transition: left .15s; }
+input[type='checkbox']:checked { background: var(--accent); }
+input[type='checkbox']:checked::after { left: 21px; }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: .85rem; overflow-wrap: anywhere; }

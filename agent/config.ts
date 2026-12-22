@@ -1,0 +1,199 @@
+import { readParcels, type Parcel } from '../shared/packages.ts';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { AiSettings, CalendarSettings, Connection, Control, CustomTheme, Lang, Settings } from '../shared/types.ts';
+import { defaultPages, growAi, laterPages, type Page } from '../shared/layout.ts';
+import { defaultMarket, isSymbol } from '../shared/market.ts';
+import { defaultAlerts, fullAlerts, isAlerts } from '../shared/alerts.ts';
+import { defaultAutoPages, isAutoPages } from '../shared/autopages.ts';
+import { defaultNotify } from '../shared/notices.ts';
+import type { Note } from '../shared/desk.ts';
+import { readNotes } from './desk.ts';
+import { defaultAi } from './ai.ts';
+import { defaultCalendar, readCalendar } from './calendar.ts';
+import { defaultControl, readControl } from './control.ts';
+import { defaultProfiles, readBefore, readProfiles, type Profiles } from '../shared/profiles.ts';
+import { readPages } from './pages.ts';
+
+export interface StoredDevice {
+  id: string;
+  /** SHA-256 of the device key. The key itself is never stored here. */
+  keyHash: string;
+  name: string;
+  browser: string;
+  pairedAt: number;
+  lastSeen: number;
+  via: 'wifi' | 'tailscale' | 'local';
+  /** Its own design; null follows everyone's. */
+  pages: Page[] | null;
+  theme: string;
+}
+
+export interface Config {
+  settings: Settings;
+  connection: Connection;
+  control: Control;
+  pages: Page[];
+  ai: AiSettings;
+  calendar: CalendarSettings;
+  devices: StoredDevice[];
+  /** Built-in pages already offered once to an older design, so removing them sticks. */
+  added: string[];
+  notes: Note[];
+  profiles: Profiles;
+  /** Packages being waited for (the Packages widget). */
+  parcels: Parcel[];
+}
+
+export function dataDir(): string {
+  if (process.env.DESKPILOT_HOME) return process.env.DESKPILOT_HOME;
+  const home = os.homedir();
+  if (process.platform === 'win32') return path.join(process.env.APPDATA ?? path.join(home, 'AppData', 'Roaming'), 'DeskPilot');
+  if (process.platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'DeskPilot');
+  return path.join(process.env.XDG_CONFIG_HOME ?? path.join(home, '.config'), 'deskpilot');
+}
+
+export function defaults(): Config {
+  const lang: Lang = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('es') ? 'es' : 'en';
+  return {
+    settings: {
+      lang, theme: 'midnight', themes: [], accent: '', corners: 'round', textSize: 'normal', autoTheme: false,
+      units: 'C', city: null, ping: false, allowKill: true, market: [...defaultMarket], notify: [...defaultNotify],
+      alerts: defaultAlerts(), autoPages: defaultAutoPages(),
+    },
+    connection: { wifi: false, remote: false, port: 8766 },
+    control: defaultControl(lang),
+    pages: defaultPages(),
+    ai: defaultAi(),
+    calendar: defaultCalendar(),
+    devices: [],
+    added: [...Object.keys(laterPages), 'profiles-v2', 'ai-v2'],
+    notes: [],
+    parcels: [],
+    profiles: { list: defaultProfiles(lang === 'es'), active: null, before: null },
+  };
+}
+
+const oneOf = (...values: unknown[]) => (v: unknown) => values.includes(v);
+const isBool = (v: unknown) => typeof v === 'boolean';
+
+type Rules<T> = { [K in keyof T]: (v: unknown) => boolean };
+
+const settingRules: Rules<Settings> = {
+  lang: oneOf('es', 'en'),
+  theme: (v) => isTheme(v),
+  themes: (v) => Array.isArray(v) && v.length <= 20 && v.every(isCustomTheme) && new Set(v.map((x) => x.id)).size === v.length,
+  accent: (v) => v === '' || (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)),
+  corners: oneOf('round', 'square'),
+  textSize: oneOf('normal', 'large'),
+  autoTheme: isBool,
+  units: oneOf('C', 'F'),
+  city: (v) => {
+    if (v === null) return true;
+    const c = v as NonNullable<Settings['city']>;
+    return typeof c === 'object' && typeof c.name === 'string' && c.name.length < 120
+      && Number.isFinite(c.lat) && Math.abs(c.lat) <= 90 && Number.isFinite(c.lon) && Math.abs(c.lon) <= 180;
+  },
+  ping: isBool,
+  allowKill: isBool,
+  market: (v) => Array.isArray(v) && v.length <= 30 && v.every(isSymbol) && new Set(v).size === v.length,
+  notify: (v) => Array.isArray(v) && v.length <= 40 && v.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 60),
+  alerts: isAlerts,
+  autoPages: isAutoPages,
+};
+
+const hex = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+const whole = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+/** A built-in theme or a custom one's id; a custom id that no longer exists falls back to Midnight on screen. */
+export const isTheme = (v: unknown) => typeof v === 'string' && /^(midnight|light|amber|c-[\w-]{1,40})$/.test(v);
+export function isCustomTheme(v: unknown): v is CustomTheme {
+  const t = v as CustomTheme;
+  return typeof t === 'object' && t !== null && Object.keys(t).length === 8 && /^c-[\w-]{1,40}$/.test(t.id)
+    && typeof t.name === 'string' && t.name.trim().length > 0 && t.name.length <= 30
+    && hex(t.bg) && hex(t.card) && hex(t.accent) && hex(t.text) && whole(t.radius, 0, 28) && whole(t.scale, 80, 140);
+}
+
+const connectionRules: Rules<Connection> = {
+  wifi: isBool,
+  remote: isBool,
+  port: (v) => Number.isInteger(v) && (v as number) >= 1024 && (v as number) <= 65535,
+};
+
+const aiRules: Rules<AiSettings> = {
+  claude: isBool, codex: isBool, answers: isBool, chat: isBool, tasks: isBool, github: isBool,
+  githubToken: (v) => typeof v === 'string' && /^[\w-]{0,300}$/.test(v),
+  copilotCredits: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 1_000_000,
+  hookKey: (v) => typeof v === 'string' && /^[\w-]{20,100}$/.test(v),
+};
+
+/** Applies `patch` if every field is known and valid; otherwise changes nothing and returns the bad key. */
+function merge<T extends object>(target: T, patch: unknown, rules: Rules<T>): string | null {
+  if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) return '(body)';
+  for (const [k, v] of Object.entries(patch)) if (!Object.hasOwn(rules, k) || !rules[k as keyof T](v)) return k;
+  Object.assign(target, patch);
+  return null;
+}
+export const mergeSettings = (s: Settings, patch: unknown) => merge(s, patch, settingRules);
+export const mergeConnection = (c: Connection, patch: unknown) => merge(c, patch, connectionRules);
+
+export const mergeAi = (a: AiSettings, patch: unknown) => merge(a, patch, aiRules);
+
+export class Store {
+  readonly config: Config;
+  readonly dir: string;
+  private readonly file: string;
+
+  constructor(dir = dataDir()) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    this.dir = path.resolve(dir);
+    this.file = path.join(dir, 'config.json');
+    this.config = defaults();
+    let raw: string;
+    try { raw = fs.readFileSync(this.file, 'utf8'); } catch { return; }
+    try {
+      const saved = JSON.parse(raw);
+      // One field at a time, so a single bad value never discards the rest.
+      for (const [k, v] of Object.entries(saved.settings ?? {})) mergeSettings(this.config.settings, { [k]: k === 'alerts' ? fullAlerts(v) : v });
+      for (const [k, v] of Object.entries(saved.connection ?? {})) mergeConnection(this.config.connection, { [k]: v });
+      for (const [k, v] of Object.entries(saved.ai ?? {})) mergeAi(this.config.ai, { [k]: v });
+      if (Array.isArray(saved.devices)) this.config.devices = saved.devices.map((d: StoredDevice) => ({ ...d, pages: d.pages ? readPages(d.pages) : null, theme: isTheme(d.theme) ? d.theme : '' }));
+      if (saved.control !== undefined) this.config.control = readControl(saved.control);
+      if (saved.pages !== undefined) this.config.pages = readPages(saved.pages);
+      const added: string[] = Array.isArray(saved.added) ? saved.added.filter((x: unknown) => typeof x === 'string') : [];
+      // Pages that came later: a design saved before them gets each once, and keeps it removed if removed.
+      for (const [id, page] of Object.entries(laterPages)) {
+        if (saved.pages === undefined || added.includes(id)) continue;
+        if (!this.config.pages.some((p) => p.id === id)) this.config.pages.push(page());
+        added.push(id);
+      }
+      // Profiles were first a group of example buttons; they have their own place now.
+      if (!added.includes('profiles-v2')) {
+        this.config.control.groups = this.config.control.groups.filter((g) => g.id !== 'profiles' || g.buttons.some((b) => !b.id.startsWith('profile-')));
+        added.push('profiles-v2');
+      }
+      if (!added.includes('ai-v2')) {
+        this.config.pages = growAi(this.config.pages);
+        added.push('ai-v2');
+      }
+      const list = readProfiles(saved.profiles?.list);
+      if (list) {
+        const active = list.some((p) => p.id === saved.profiles.active) ? saved.profiles.active : null;
+        this.config.profiles = { list, active, before: active ? readBefore(saved.profiles.before) : null };
+      }
+      this.config.added = added.length ? added : this.config.added;
+      this.config.notes = readNotes(saved.notes);
+      this.config.parcels = readParcels(saved.parcels) ?? [];
+      if (saved.calendar !== undefined) this.config.calendar = readCalendar(saved.calendar) ?? defaultCalendar();
+    } catch {
+      fs.copyFileSync(this.file, this.file + '.bad');
+      console.error(`config.json is damaged; kept a copy as ${this.file}.bad and used defaults for what could not be read`);
+    }
+  }
+
+  save(): void {
+    const tmp = this.file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(this.config, null, 2), { mode: 0o600 });
+    fs.renameSync(tmp, this.file);
+  }
+}

@@ -1,0 +1,347 @@
+<script lang="ts">
+  import Gauge from '@tabler/icons-svelte/icons/gauge';
+  import Down from '@tabler/icons-svelte/icons/chevron-down';
+  import Maximize from '@tabler/icons-svelte/icons/maximize';
+  import LockIcon from '@tabler/icons-svelte/icons/lock';
+  import Lens from '@tabler/icons-svelte/icons/search';
+  import LockOpen from '@tabler/icons-svelte/icons/lock-open';
+  import { ScreenLock, canLock, holdFor } from './screenlock.svelte.ts';
+  import { onMount, untrack } from 'svelte';
+  import type { Proc } from '../../shared/types.ts';
+  import Shield from '@tabler/icons-svelte/icons/shield-question';
+  import { api, ApiError } from './api.ts';
+  import AlertStrip from './AlertStrip.svelte';
+  import { leaveEvents, onOpening } from './outside.ts';
+  import { AutoPager, defaultAutoPages, wantedPage } from '../../shared/autopages.ts';
+  import Search from './Search.svelte';
+  import AiDesk from './AiDesk.svelte';
+  import type { AiView } from './aidesk.ts';
+  import Cell from './Cell.svelte';
+  import Notices from './Notices.svelte';
+  import { translator, type Key } from './i18n.ts';
+  import { formOf, isUpright, pageName, spanOf } from './layout.ts';
+  import { Live } from './live.svelte.ts';
+  import Overview from './Overview.svelte';
+  import PcList from './PcList.svelte';
+  import { pcs } from './pcs.svelte.ts';
+  import PageStrip from './PageStrip.svelte';
+  import Pair from './Pair.svelte';
+  import { fitScreen, moveTo } from './sortable.ts';
+  import { applyTheme, cardStyle } from './theme.ts';
+  import { fillScreen, rowsFor, screensOf, type Spot } from './screens.ts';
+  import type { Page } from '../../shared/layout.ts';
+
+  const browserLang = navigator.language.startsWith('es') ? 'es' : 'en';
+  let pairing = $state(false);
+  const live = new Live('/api/stream', () => (pairing = true));
+  let latency = $state<number | null>(null);
+  let now = $state(Date.now());
+  let width = $state(innerWidth);
+  let height = $state(innerHeight);
+  let page = $state(0);
+  let pager = $state<HTMLElement>();
+  let asking = $state.raw<Proc | null>(null);
+  let dialog = $state<HTMLDialogElement>();
+  let toast = $state('');
+  let armed = $state('');
+
+  const t = $derived(translator(live.settings?.lang ?? browserLang));
+  const layout = $derived(formOf(width, height));
+  const form = $derived(layout.form);
+  // Tapping the page's name shows every page, where they are also put in order.
+  let overview = $state(false);
+  let searching = $state(false);
+  let choosing = $state(false);
+  const others = $derived(pcs.now?.list.some((p) => p.asks && p.id !== pcs.now!.viewing));
+  const pcName = $derived(pcs.now?.list.find((p) => p.id === pcs.now!.viewing)?.name ?? '');
+  /** Another PC on screen: its readings, its windows and its questions take the place of the ones before. */
+  function follow() {
+    if (!pcs.sync()) return;
+    choosing = false; searching = false; claude = null; asking = null; latency = null; armed = '';
+    live.reset();
+    setTimeout(measure, 500);
+  }
+  let claude = $state.raw<AiView | null>(null);
+  let arranging = $state(false);
+  let order = $state.raw<Page[] | null>(null);
+  $effect(() => { void live.pages; untrack(() => { if (!arranging) order = null; }); });
+  /** A page can be empty on one kind of device; there it is left out. */
+  const pages = $derived((order ?? live.pages).filter((p) => p[form].length));
+  async function finishPages() {
+    arranging = false;
+    if (!order) return;
+    const r = await act('/api/order', { pages: order.map((p) => p.id) });
+    if (r) say(`✓ ${t('orderSaved')}`);
+    else order = null;
+  }
+  /** Moves one shown page to another's place; pages this device does not show keep theirs. */
+  function movePage(from: string, to: string) {
+    const all = order ?? live.pages, shown = moveTo(pages, (p) => p.id, from, to), was = current?.id;
+    let i = 0;
+    order = all.map((p) => (p[form].length ? shown[i++] : p));
+    // Stay on the page that was on screen.
+    page = firstOf(Math.max(0, shown.findIndex((p) => p.id === was)));
+    pager?.scrollTo({ left: page * pager.clientWidth, behavior: 'instant' });
+  }
+  // On a phone a page never scrolls: it is split into as many screens as its widgets need at this size,
+  // and those are swiped like pages. `page` counts screens; the dots show pages, and small ones the screens in it.
+  let boxW = $state(0);
+  let boxH = $state(0);
+  let rem = $state(17.5);
+  const rows = $derived(rowsFor(boxH - 14, rem));
+  type Slide = { page: Page; at: number; of: number; screen: Spot[] | null; rows: number };
+  const slides = $derived<Slide[]>(pages.flatMap((p): Slide[] => {
+    if (form !== 'phone' || !boxW) return [{ page: p, at: 0, of: 1, screen: null, rows }];
+    const all = screensOf(p.phone, layout, rows);
+    // Upright, each screen is filled edge to edge: widgets stretch into free space and the rows share the height.
+    const upright = isUpright(layout);
+    return all.map((screen, at) => ({ page: p, at, of: all.length, ...(upright ? (({ spots, rows: used }) => ({ screen: spots, rows: used }))(fillScreen(screen, layout.columns)) : { screen, rows }) }));
+  }));
+  const slide = $derived(slides[Math.min(page, slides.length - 1)]);
+  const current = $derived(slide?.page);
+  const firstOf = (i: number) => Math.max(0, slides.findIndex((s) => s.page === pages[i]));
+  function measureBox() {
+    if (!pager) return;
+    boxW = pager.clientWidth; boxH = pager.clientHeight;
+    rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 17.5;
+  }
+  $effect(() => { if (!pager) return; measureBox(); const o = new ResizeObserver(measureBox); o.observe(pager); return () => o.disconnect(); });
+  $effect(() => { void form; void width; void height; void live.settings?.textSize; measureBox(); requestAnimationFrame(measureBox); });
+  const agents = $derived(pages.findIndex((p) => p[form].some((w) => w.type === 'agents')));
+  const fresh = $derived(now - live.received < 5000);
+
+  async function measure() {
+    if (pairing || !live.settings || document.hidden) return;
+    const start = performance.now();
+    latency = await api('GET', '/api/ping').then(() => Math.round(performance.now() - start), () => null);
+  }
+
+  // Keeps the screen on where the browser allows it.
+  async function stayAwake() {
+    if (document.hidden) return;
+    now = Date.now();
+    try { await navigator.wakeLock?.request('screen'); } catch { /* not allowed here */ }
+  }
+
+  onMount(() => {
+    pcs.sync();
+    live.connect();
+    void stayAwake();
+    addEventListener('phonedeck-pc', follow);
+    const list = setInterval(() => { if (!document.hidden) follow(); }, 3000);
+    const clock = setInterval(() => { now = Date.now(); if (!document.hidden) screenLock.sync(); }, 1000);
+    const pings = setInterval(measure, 10_000);
+    const first = setTimeout(measure, 1500);
+    // A profile can ask for a page.
+    const go = (e: Event) => { const i = pages.findIndex((p) => p.id === (e as CustomEvent).detail); if (i >= 0) goTo(i); };
+    addEventListener('goto', go);
+    const openClaude = (e: Event) => { claude = (e as CustomEvent<AiView>).detail; };
+    addEventListener('ai-open', openClaude);
+    const opened = onOpening(() => live.ai, (v) => { claude = v; });
+    return () => { clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); opened(); };
+  });
+
+  $effect(() => leaveEvents(live.calendar));
+  const minute = $derived(Math.floor(now / 60_000));
+  $effect(() => { void minute; if (live.settings) applyTheme(live.settings); });
+  // Readings arrive between two ticks of the clock.
+  $effect(() => { now = Math.max(untrack(() => now), live.received); });
+  // Turning the device changes the page width, and how many screens each page takes; stay on the same page.
+  let held = { id: '', at: 0, wide: 0 };
+  $effect(() => {
+    void width; void slides.length;
+    if (!pager) return;
+    const first = slides.findIndex((x) => x.page.id === held.id);
+    const to = first < 0 ? untrack(() => page) : first + Math.min(held.at, slides[first].of - 1);
+    page = to;
+    held.wide = pager.clientWidth;
+    pager.scrollTo({ left: to * pager.clientWidth, behavior: 'instant' });
+  });
+  $effect(() => { if (asking) dialog?.showModal(); });
+
+  // On a phone, pages scroll instead of shrinking to fit, and everything is drawn larger (widgets.css).
+  $effect(() => { document.documentElement.classList.toggle('phone', form === 'phone'); });
+  // Profiles remember the page to come back to.
+  $effect(() => { if (current) document.documentElement.dataset.page = current.id; });
+  const goTo = (i: number, screen = 0, now = false) => pager?.scrollTo({ left: (firstOf(i) + screen) * pager.clientWidth, behavior: now ? 'instant' : 'smooth' });
+
+  function scrolled() {
+    // While it turns, the browser moves the pages by itself: that is nobody's swipe.
+    if (held.wide && held.wide !== pager!.clientWidth) return;
+    page = Math.max(0, Math.min(slides.length - 1, Math.round(pager!.scrollLeft / pager!.clientWidth)));
+    if (slides[page]) held = { id: slides[page].page.id, at: slides[page].at, wide: pager!.clientWidth };
+  }
+
+  // A game or an app can bring its own page, and leaving it brings back the one from before.
+  const autoPager = new AutoPager();
+  $effect(() => {
+    const s = live.snap, settings = live.settings;
+    if (!s || !settings) return;
+    untrack(() => {
+      if (!pages.length || arranging) return;
+      const to = autoPager.next(wantedPage(settings.autoPages ?? defaultAutoPages(), s.watch?.front ?? '', !!s.game), current?.id ?? '', (id) => pages.some((p) => p.id === id));
+      if (to) goTo(pages.findIndex((p) => p.id === to));
+    });
+  });
+
+  const screenLock = new ScreenLock();
+  $effect(() => screenLock.listen((key) => say(t(key))));
+  let toastTimer: ReturnType<typeof setTimeout>;
+  function say(text: string) {
+    toast = text;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast = ''), 3500);
+  }
+
+  async function act<R = { ok: boolean }>(path: string, body: object): Promise<R | null> {
+    try { return await api<R>('POST', path, body); } catch (e) {
+      say(t(e instanceof ApiError ? 'actionFailed' : 'offline'));
+      return null;
+    }
+  }
+
+  let armedTimer: ReturnType<typeof setTimeout>;
+  function sure(key: string): boolean {
+    clearTimeout(armedTimer);
+    if (armed === key) { armed = ''; return true; }
+    armed = key;
+    armedTimer = setTimeout(() => (armed = ''), 3500);
+    say(t('tapAgain'));
+    return false;
+  }
+
+  async function kill() {
+    const p = asking!;
+    dialog?.close();
+    const result = await api<{ result: string }>('POST', '/api/kill', { pid: p.pid, started: p.started }).then((r) => r.result, () => 'failed');
+    say(t(`kill_${result}` as Key, { name: p.name }));
+  }
+
+  const fullscreen = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+</script>
+
+<svelte:window bind:innerWidth={width} bind:innerHeight={height} />
+<svelte:document onvisibilitychange={stayAwake} />
+
+{#if pairing}
+  <Pair {t} onpaired={() => { pairing = false; live.connect(); }} />
+{:else if !live.settings || !live.snap}
+  <main class="center full">{t('connecting')}</main>
+{:else}
+  <div class="panel screen">
+    <header>
+      <button class="label where" aria-haspopup="dialog" title={t('allPages')} onclick={() => (overview = true)}><Gauge size="1.2em" /><span class="app">Phone Deck{current ? ' · ' : ''}</span>{current ? pageName(current, t) : ''}<Down size="1em" /></button>
+      {#if live.ai?.permissions.length && agents >= 0 && pages[agents] !== current}
+        <button class="alert" onclick={() => goTo(agents)}><Shield size="1.2em" />{t('pendingPermission')}</button>
+      {/if}
+      <span class="label">
+        {#if pcs.now}
+          <button class="label pcs" aria-haspopup="dialog" title={t('pcs')} onclick={() => { pcs.sync(); choosing = true; }}>
+            <i class="status" class:off={!fresh}></i>
+            <span class="host">{pcName || live.snap.host}{fresh ? '' : ` · ${t('pcOff')}`}</span>{#if fresh && latency !== null}<span class="ms">· {latency} ms</span>{/if}
+            {#if others}<span class="others" title={t('pcAsks')}><Shield size="1.2em" /></span>{/if}<Down size="1em" />
+          </button>
+        {:else}
+          <i class="status" class:off={!fresh}></i>
+          <span class="host">{fresh ? live.snap.host : t('offline')}</span>{#if fresh && latency !== null}<span class="ms">· {latency} ms</span>{/if}
+        {/if}
+        <button class="lens" aria-haspopup="dialog" aria-label={t('searchPc')} onclick={() => (searching = true)}><Lens size="1.2em" /></button>
+        {#if canLock}
+          <button class="lock" class:locked={screenLock.on} aria-pressed={screenLock.on} aria-label={t(screenLock.on ? 'unlockScreen' : 'lockScreen')}
+            onpointerdown={() => screenLock.down()} onpointerup={() => screenLock.up()} onpointerleave={() => screenLock.up()} onpointercancel={() => screenLock.up()}
+            oncontextmenu={(e) => e.preventDefault()} onclick={(e) => screenLock.click(e, () => say(t('lockHold')))}>
+            {#if screenLock.holding}<svg class="ring" viewBox="0 0 36 36" aria-hidden="true" style:animation-duration="{holdFor}ms"><circle cx="18" cy="18" r="16" pathLength="1" /></svg>{/if}
+            {#if screenLock.on}<LockIcon size="1.2em" />{:else}<LockOpen size="1.2em" />{/if}
+          </button>
+        {/if}
+        {#if document.fullscreenEnabled}<button aria-label={t('fullscreen')} onclick={fullscreen}><Maximize size="1.2em" /></button>{/if}
+      </span>
+    </header>
+    <div class="over"><AlertStrip snap={live.snap} ai={live.ai} calendar={live.calendar} settings={live.settings} {now} {t} {act} {say} /></div>
+    <div class="pager" bind:this={pager} onscroll={scrolled}>
+      {#each slides as s (s.page.id + s.at)}
+        {@const p = s.page}
+        {#if s.screen}
+          <section class="grid split" class:stale={!fresh} style:grid-template-columns="repeat({layout.columns}, minmax(0, 1fr))"
+            style:grid-template-rows="repeat({s.rows}, minmax(0, 1fr))" aria-label="{pageName(p, t)}{s.of > 1 ? ` ${s.at + 1}/${s.of}` : ''}">
+            {#each s.screen as { w, col, row, cols, rows: h } (w.id)}
+              <article class="cell" data-type={w.type} class:plain={w.plain} style:grid-column="{col} / span {cols}" style:grid-row="{row} / span {h}" style={cardStyle(w)}>
+                <Cell {w} shape={layout} {live} {t} {now} {armed} {sure} {act} {say} onkill={(p) => (asking = p)} />
+              </article>
+            {/each}
+          </section>
+        {:else}
+        <section class="grid" use:fitScreen={p.fit !== false && form !== 'phone'} class:stale={!fresh} style:grid-template-columns="repeat({layout.columns}, minmax(0, 1fr))" aria-label={pageName(p, t)}>
+          {#each p[form] as w (w.id)}
+            <article class="cell" class:plain={w.plain} style:grid-column="span {spanOf(w, layout)}" style:grid-row="span {w.h}" style={cardStyle(w)}>
+              <Cell {w} shape={layout} {live} {t} {now} {armed} {sure} {act} {say} onkill={(p) => (asking = p)} />
+            </article>
+          {/each}
+        </section>
+        {/if}
+      {:else}<p class="center">{t('emptyPanel')}</p>{/each}
+    </div>
+    <PageStrip {pages} {form} current={pages.indexOf(current!)} at={slide?.at ?? 0} of={slide?.of ?? 1} {t} go={(i, k, now) => goTo(i, k, now)} />
+  </div>
+{/if}
+
+{#if overview && live.settings}
+  <Overview {pages} shape={layout} {rows} current={current?.id ?? ''} {arranging} {t} pick={(i) => { overview = false; goTo(i, 0, true); }} move={movePage}
+    arrange={() => (arranging = true)} done={finishPages} onclose={() => { overview = false; if (arranging) void finishPages(); }} />
+{/if}
+{#if choosing && live.settings}<PcList {t} {now} {say} onclose={() => { choosing = false; }} />{/if}
+{#if searching && live.settings}<Search lang={live.settings.lang} {t} {say} onclose={() => (searching = false)} />{/if}
+{#if claude && live.settings}<AiDesk view={claude} ai={live.ai} settings={live.settings} {now} {t} {act} {say} go={(v) => (claude = v)} />{/if}
+{#if asking}
+  <dialog bind:this={dialog} onclose={() => (asking = null)}>
+    <p>{t('closeAsk', { name: asking.name })}</p>
+    <div><button onclick={() => dialog?.close()}>{t('cancel')}</button><button class="danger" onclick={kill}>{t('close')}</button></div>
+  </dialog>
+{/if}
+{#if live.settings}
+  <Notices list={live.notices} lang={live.settings.lang} {t} {act} {say} dismiss={(id) => (live.notices = live.notices.filter((n) => n.id !== id))} />
+{/if}
+<div class="toast" role="status" class:show={toast}>{toast}</div>
+
+<style>
+  .center { flex: 1; min-height: 100%; display: grid; place-items: center; color: var(--muted); }
+  .full { min-height: 100vh; }
+  .panel { height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  header { display: flex; justify-content: space-between; gap: 12px; padding: 6px 14px 4px; min-height: 2rem; }
+  header .locked { color: var(--accent); }
+  /* 44 px to touch, without making the bar taller. */
+  header .lock { position: relative; z-index: 1; width: 44px; height: 44px; margin: -12px -6px; align-items: center; justify-content: center; touch-action: none; }
+  header .lens { position: relative; z-index: 1; width: 44px; height: 44px; margin: -12px -6px; align-items: center; justify-content: center; }
+  .over { position: relative; height: 0; }
+  header .label { white-space: nowrap; }
+  header .where { flex: none; }
+  header .label:last-child { min-width: 0; }
+  .host { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .ms { flex: none; margin-left: -.25em; }
+  .app { white-space: pre; margin-right: -6px; }
+  /* Upright there is room for the page's name, not the app's. */
+  @media (max-width: 480px) { .app { display: none; } }
+  header .where { position: relative; z-index: 1; padding: 10px 12px 10px 0; margin: -10px 0; align-items: center; font: inherit; font-size: .85rem; }
+  header .pcs { position: relative; z-index: 1; min-width: 0; padding: 10px 8px; margin: -10px 0; align-items: center; font: inherit; font-size: .85rem; }
+  .others { display: flex; color: var(--warn); }
+  .ring { position: absolute; inset: 4px; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: fill linear forwards; animation-duration: inherit; }
+  @keyframes fill { to { stroke-dashoffset: 0; } }
+  header { user-select: none; -webkit-user-select: none; }
+  header button { background: none; border: 0; padding: 6px; margin: -6px; display: flex; color: inherit; }
+  header .alert { gap: 6px; align-items: center; color: var(--warn); font-size: .85rem; white-space: nowrap; }
+  .status { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
+  .status.off { background: var(--danger); }
+  .pager { flex: 1; min-height: 0; display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  section { scroll-snap-align: start; scroll-snap-stop: always; transition: opacity .3s; }
+  section.stale { opacity: .45; }
+  dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; max-width: min(24rem, 90vw); }
+  dialog::backdrop { background: rgb(0 0 0 / .6); }
+  dialog div { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+  dialog button { background: none; border: 1px solid var(--line); border-radius: calc(var(--radius) * .6); padding: 10px 16px; }
+  dialog .danger { border-color: var(--danger); color: var(--danger); }
+  .toast { position: fixed; bottom: 34px; left: 50%; transform: translateX(-50%); background: var(--card); border: 1px solid var(--accent);
+    border-radius: calc(var(--radius) * .7); padding: 10px 16px; max-width: 90vw; font-size: .9rem; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .toast.show { opacity: 1; }
+</style>

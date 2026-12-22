@@ -1,0 +1,252 @@
+# Phone Deck
+
+Convierte cualquier teléfono o tablet en un panel para tu PC, desde el navegador. Sin cuentas ni nube.
+
+## Instalarlo en Windows
+
+`npm run package` crea `release/PhoneDeck-<versión>-windows-x64.zip`. Trae todo, incluido Node.js: quien lo reciba solo extrae el .zip y abre `Instalar.cmd`. Se instala para su usuario, sin permisos de administrador, y se quita desde **Configuración → Aplicaciones**.
+
+Phone Deck queda junto al reloj, en segundo plano. Para que arranque solo, activa **Iniciar con Windows** en **Ajustes → General** o en el menú del ícono.
+
+El paquete no tiene firma digital. Si se descarga de internet, Windows lo bloquea hasta marcar **Desbloquear** en las propiedades del .zip, antes de extraerlo.
+
+## Instalarlo en Mac y Linux
+
+`npm run package`, ejecutado en cada sistema, crea `release/PhoneDeck-<versión>-mac-….tar.gz` o `…-linux-….tar.gz`. Se extrae y se ejecuta `sh install.sh`, sin sudo. Phone Deck queda en segundo plano y en el menú de aplicaciones; los ajustes están en `http://127.0.0.1:8765`. Se quita con `uninstall.sh`, en la carpeta donde quedó instalado.
+
+Necesita Perl y curl, que macOS y casi todos los Linux ya traen.
+
+## App para Android
+
+`npm run android` crea la app en `android/app/build/outputs/apk/release/app-release.apk`. Necesita el SDK de Android y Java 17 o 21. `npm run package` la incluye en el instalador si ya existe.
+
+Con la conexión por Wi-Fi activada, **Ajustes → Conexión** muestra la dirección para descargarla desde el navegador del teléfono. Android pide permiso para instalar apps de fuentes desconocidas.
+
+La app:
+
+- busca la PC en el Wi-Fi o acepta su dirección escrita a mano
+- se empareja con el mismo código de 6 números y muestra la huella del certificado para compararla
+- recuerda ese certificado, así que no aparece el aviso de conexión no privada, y bloquea la conexión si cambia
+- muestra el panel a pantalla completa
+- deja la pantalla encendida y baja el brillo tras 2 minutos sin tocar
+- abre sus opciones al deslizar desde el borde superior o con Atrás: pantalla, giro y cambio de PC
+
+Está firmada con la clave de desarrollo de la PC que la compila: sirve para instalarla tú, no para Google Play.
+
+## Una PC sin Phone Deck instalado
+
+Para PC donde no puedes o no quieres instalar nada, como la del trabajo. El teléfono hace de servidor y la PC solo ejecuta un comando:
+
+1. En la app, toca **Conectar una PC sin instalar nada**. Elige Windows, Mac o Linux y aparece un comando como `irm 192.168.1.42:8800/k7q2|iex` (Windows) o `curl 192.168.1.42:8800/k7q2|sh` (Mac y Linux), válido 10 minutos.
+2. En la PC, abre PowerShell (tecla Windows → `powershell` → Enter), o la Terminal en Mac y Linux, y escríbelo.
+3. En Windows la ventana se minimiza; en Mac y Linux déjala abierta. El teléfono muestra el panel de esa PC: métricas, música con carátula, volumen, botones, cerrar apps y procesos, clima, calendario e IA.
+
+Para personalizar, abre en la PC la dirección que muestra la ventana, o toca **Abrir ajustes en la PC** en el menú de la app. Diseño, botones, IA, calendarios, temas y ajustes generales se guardan **en el teléfono** y te acompañan a cualquier PC.
+
+Al cerrar la ventana, o tocar **Desconectar** en la app o en su aviso, se acaba la conexión y no queda nada en la PC. La próxima vez se escribe el comando otra vez.
+
+### Varias PC a la vez
+
+Toca el nombre de la PC, arriba en el panel, para ver la lista. **Agregar PC** muestra un comando para la siguiente; las que ya estaban siguen conectadas. Al tocar otra PC el panel cambia al momento: la música, los programas, Claude y los botones son siempre los de la PC que ves.
+
+- Los avisos de todas llegan con el nombre de su PC, y la respuesta va a la PC que preguntó.
+- Si una se apaga queda como **Sin conexión** y las demás siguen. Si solo perdió la red, vuelve sola; si se cerró su ventana, tócala en la lista para ver el comando.
+- **Desconectar** en el menú de la app desconecta la PC que ves; en el aviso de Android, todas.
+- Todas deben estar en la misma red que el teléfono.
+
+Cómo está hecho:
+
+- El comando descarga, sin cifrar, un script de PowerShell que solo vive en esa ventana. Por eso conviene usarlo en redes de confianza: alguien en la misma red Wi-Fi podría cambiar esa primera descarga.
+- Después todo va por HTTPS con el certificado propio del teléfono. El script trae su huella y no acepta otro, y cada petición lleva una clave de un solo uso por conexión.
+- Los ajustes llegan al teléfono a través de la ventana de PowerShell. Ella escucha solo en `127.0.0.1` de la PC y pide una dirección secreta, así que no abre nada a la red.
+- No pide permisos de administrador. Aun así, el antivirus de una empresa puede avisar, y tus reglas de TI podrían no permitirlo.
+- En Windows usa Windows PowerShell 5.1, la que trae el sistema; en Mac y Linux, Perl y curl.
+- El teléfono descarga los calendarios, el clima, los PR de GitHub y el uso de Copilot, así que la PC no necesita salir a internet para eso. El token de GitHub se guarda en el teléfono.
+- **Unirse** solo abre en la PC enlaces https de Meet, Teams, Zoom, Webex, Whereby o Jitsi: el teléfono revisa el enlace antes.
+- Los límites de Claude Code y de Codex los lee la ventana de PowerShell con la cuenta de esa PC. Para Claude Code crea un archivo temporal de ajustes y lo borra al terminar.
+- Hablar con Claude, las tareas, las sesiones y los permisos los atiende esa misma ventana. Si la cierras, se detienen la conversación y las tareas mandadas desde el panel. **Conectar** (Ajustes → IA) es lo único que escribe en la PC: agrega avisos a `~/.claude/settings.json`, con copia en `settings.json.phonedeck-backup`, y **Desconectar** los quita.
+
+## Usarlo desde el código
+
+Necesitas [Node.js](https://nodejs.org) 22.18 o posterior.
+
+```
+npm install
+npm run build
+npm start
+```
+
+Se abre Ajustes en `http://127.0.0.1:8765`. Para conectar un teléfono:
+
+1. En **Conexión**, activa **Permitir conexión por Wi-Fi**. Si Windows pregunta por el firewall, permite solo redes privadas.
+2. Pulsa **Crear código** y escanea el QR.
+3. El navegador avisará de que no conoce el certificado: lo crea tu propia PC. Puedes comparar la huella SHA-256 con la que muestra Ajustes antes de continuar.
+
+## Qué hay en esta versión
+
+- Páginas Inicio, Sistema, Control, IA, Tareas y Mercado, adaptadas a teléfono y tablet
+- Tareas: los procesos agrupados por app en dos columnas, ordenados por CPU o memoria, con Cerrar, Forzar y Finalizar
+- Mercado: acciones, ETF, cripto, monedas e índices que tú eliges, con mini gráfica y detalle de 1 día a 1 año
+- Avisos de Teams, Slack, WhatsApp y Discord en el panel, para responder dictando
+- Botones tipo iPhone con el ícono real de cada app y color automático o elegido
+- Estilos de widget nuevos (anillo con línea, área, calor) y reloj y clima con cielo animado y próximas horas
+- Reproductor con la app que suena, su volumen y fondo tomado de la carátula
+- La app de Android abre directo la última PC (o el modo por comando) y las páginas entran con animaciones suaves
+- Control: botones propios, mezclador de volumen por app, OBS, bloquear y suspender
+- IA: límites de Claude, Codex y Copilot, sesiones activas, permisos de Claude Code y PR de GitHub
+- Hablar con Claude, mandarle tareas a Claude Code en tus proyectos, el detalle de cada sesión, el historial de uso y alertas de IA
+- Temas, color de acento, esquinas, tamaño del texto, español e inglés
+- Emparejamiento con QR o código, lista de dispositivos y acceso con Tailscale
+- Editor visual para cambiar páginas y widgets, con diseños distintos para teléfono y tablet
+- Estilo por widget (anillo, barra, línea o número), color de acento y de fondo, y reloj con segundos, 12/24 h y clima
+- Temas propios, que se pueden exportar e importar, y diseño y tema distintos para cada dispositivo
+- App para Android
+- Calendario del mes con tus calendarios iCal y botón para unirse a videollamadas
+- Alertas de tu PC (GPU o CPU caliente, memoria, disco, internet y descargas) con franja, vibración o sonido, a tu gusto
+- Páginas automáticas: el panel cambia de página al abrir un juego o una app, y vuelve al salir
+- Buscador del PC: apps, archivos y web, escribiendo o dictando
+- Captura de cualquiera de tus pantallas, para guardarla, compartirla o copiarla en el PC
+- Copia de seguridad de tu diseño y tus ajustes en un archivo
+- Instalador para Windows, ícono junto al reloj e inicio con Windows
+
+Pendiente: hablar con Claude y mandarle tareas en Mac y Linux, y aviso de actualizaciones.
+
+## Seguridad
+
+- Ajustes solo responde en la propia PC. El panel usa HTTPS y cada dispositivo tiene su clave; la PC guarda solo su hash.
+- El código de emparejamiento dura 5 minutos, sirve una vez y se anula tras 5 intentos fallidos.
+- Las conexiones desde fuera de la red local o de Tailscale se cortan antes de responder.
+- Un panel emparejado puede ver las métricas, controlar la música, el volumen y OBS, tocar tus botones, responder los permisos de Claude Code (se puede desactivar), bloquear o suspender la PC, ver los avisos de las apps que elijas y responderlos, capturar tus pantallas, buscar archivos por nombre y abrirlos en la PC (nunca programas sueltos ni scripts) y, si lo permites en Ajustes, cerrar procesos.
+- Los botones solo se crean en Ajustes, en la propia PC. El panel recibe su nombre y su ícono, nunca lo que ejecutan.
+- Las direcciones, los tokens de los webhooks y de GitHub y la contraseña de OBS se guardan sin cifrar en `config.json`, en la carpeta de datos de tu usuario.
+
+## Tareas
+
+La página **Tareas** muestra arriba las apps con ventana abierta y abajo todos los procesos, ordenables por CPU o memoria. Solo pide los datos a la PC mientras la página está en pantalla.
+
+- **Cerrar** pide a la app que se cierre como con su X, así que puede preguntar si guardas. Si a los 5 segundos sigue abierta, o Windows dice que no responde, aparece **Forzar**.
+- **Forzar** y **Finalizar** cierran al instante y piden confirmación, porque se pierde lo que no esté guardado.
+- Todo depende de **Cerrar procesos desde el panel** en **Ajustes → General**. Las partes del sistema, Phone Deck y la ventana del comando no aparecen o no se pueden cerrar.
+- En Linux, las apps con ventana se listan con `wmctrl` (X11). Sin él se ven solo los procesos.
+
+## Mercado
+
+En **Ajustes → Mercado** buscas acciones, ETF, criptomonedas, monedas (como USD/COP) o índices y los agregas; se arrastran para ordenarlos (hasta 30). La página **Mercado** los muestra con su precio, el cambio del día y una mini gráfica, separados por tipo. Al tocar uno ves la gráfica de 1 día, 1 semana, 1 mes o 1 año.
+
+- Los datos vienen de Yahoo Finance: acciones y ETF con unos 15 minutos de retraso. Es solo informativo; no se compra ni se vende nada.
+- Solo se consultan mientras la página está en pantalla, como mucho una vez por minuto.
+- Los símbolos de bolsas de EE. UU. y las criptomonedas `-USD` están en dólares; uno de otra bolsa (por ejemplo `.TO`) se muestra en su propia moneda.
+- Funciona también en el modo por comando: ahí los pide el teléfono.
+
+## Avisos y respuestas
+
+Cuando llega un mensaje de **Teams, Slack, WhatsApp o Discord** a la PC, aparece arriba en el panel con **Responder**. Al tocarlo, el teléfono escucha (con su propio reconocimiento de voz), revisas el texto y tocas **Enviar**.
+
+- La PC trae la app al frente, busca el chat con la búsqueda de la propia app (Ctrl+K en Slack y Discord, Ctrl+E en Teams, Ctrl+F en WhatsApp), pega tu respuesta y pulsa Enter.
+- **Solo envía si el título de la ventana muestra ese chat.** Si no lo confirma, deja el texto escrito sin enviar (y copiado) y el panel te avisa. WhatsApp no muestra el chat en el título, así que ahí siempre queda escrito para que lo envíes tú.
+- En **Ajustes → Avisos** eliges qué apps avisan; otras apps pueden avisar pero sin responder.
+- Windows debe permitir leer las notificaciones (**Configuración → Privacidad y seguridad → Notificaciones**). El texto de los avisos solo pasa por la memoria de la PC y los paneles abiertos; no se guarda.
+- Necesita Phone Deck instalado en la PC; no está en el modo por comando.
+
+## Escritorio
+
+La página **Escritorio** reúne lo que se hace en la PC sin tocarla:
+
+- **Perfiles**: un toque enciende un perfil y otro toque lo apaga. Al encenderlo se guarda cómo estaba todo (brillo de cada pantalla, volumen general, micrófono, salida de audio, modo de pantallas, tema y página) y al apagarlo vuelve a como estaba. Solo hay uno encendido: encender otro apaga el anterior. Un perfil puede además abrir apps (de la lista de apps instaladas de la PC) y cerrar programas, y si lo marcas, cerrar al apagarse lo que abrió. Se crean con **Nuevo** y se editan o borran manteniendo pulsado uno; también en **Ajustes → Perfiles**. Vienen tres de ejemplo: Trabajo, Juego y Noche. El modo «no molestar» de Windows no se puede activar desde fuera (no tiene una función pública).
+- **Pantallas**: brillo de cada monitor (por DDC/CI; algunos monitores no lo permiten), Extender, Duplicar, Solo la principal o Solo la segunda, y apagar las pantallas.
+- **Ventanas**: un carrusel con una tarjeta grande por ventana; se desliza entre ellas. Tocar una la trae al frente en la PC y muestra botones grandes para minimizar, maximizar, pasarla al otro monitor o cerrarla (como con su X, así que puede preguntar si guardas). En Chrome, Edge, Brave, Opera, Vivaldi y Firefox aparecen también sus pestañas: tocar una la abre y su X la cierra. Las pestañas se leen de la propia ventana del navegador, sin extensión.
+- **Temporizador**: suspender, apagar o bloquear en 15 min, 30 min, 1 h, 2 h o al terminar la música (medio minuto sin sonar). Se cancela con un toque.
+- **Portapapeles**: muestra lo último que copiaste en la PC y lo pasas al teléfono con **Copiar aquí**; **Enviar lo copiado a la PC** hace lo contrario. Nada viaja solo: la PC solo se lee cuando el widget está en pantalla, el historial (8) vive en memoria, y lo que un gestor de contraseñas marca como privado no se muestra.
+- **Archivos**: lo que eliges en el teléfono llega a **Descargas\Phone Deck** en la PC; lo que pongas en su carpeta **Enviar al teléfono** lo bajas al teléfono (la app lo guarda en Descargas).
+- **Notas**: una lista de tareas que se escribe o se dicta. Se guarda en la PC (o en el teléfono en el modo por comando), sin cuentas.
+
+Todo funciona también en el modo por comando, salvo los iconos de las ventanas.
+
+## Botones
+
+Cada botón ejecuta uno o varios pasos en orden y se detiene si uno falla: abrir una app, archivo o dirección, enviar un atajo, ejecutar un comando, cambiar un volumen, controlar la música u OBS, llamar a un webhook o a Home Assistant, bloquear o suspender, iniciar el pomodoro y esperar.
+
+Los atajos van a la ventana activa de la PC. Windows no los entrega a programas abiertos como administrador.
+
+Para OBS, activa **Herramientas → Ajustes del servidor WebSocket** y copia el puerto y la contraseña en **Botones**.
+
+## Diseño
+
+Puedes crear todas las páginas que quieras. En **Ajustes → Diseño** los widgets están en una barra arriba y las opciones de la página o del widget elegido en otra abajo; arrastras los widgets a la cuadrícula, los reordenas y cambias su tamaño desde la esquina. Con el teclado: flechas para mover, Supr para quitar y Ctrl+Z para deshacer. Las pestañas de las páginas también se arrastran para ordenarlas, y en **Botones** se arrastran los grupos y los botones.
+
+Desde el teléfono: mantén pulsado un botón para ordenar su grupo, o los puntos de abajo para ordenar las páginas; arrastra y toca **Listo**. Solo cambia el orden: el teléfono sigue sin ver ni cambiar lo que hace cada botón.
+
+Cada página tiene **Ajustar a la pantalla**, activado de serie: si sus widgets no caben, se achican para llenar justo la pantalla de cada teléfono o tablet, sin desplazarse. Por debajo del 60 % se leerían mal, así que ahí vuelve a desplazarse.
+
+Los dispositivos conectados muestran los cambios mientras editas, pero solo se conservan al pulsar **Guardar**. Una página sin widgets para un tipo de dispositivo no aparece en él.
+
+Al tocar un widget eliges su estilo y sus colores. Arriba puedes elegir un dispositivo y darle un diseño y un tema propios; los demás siguen el diseño de todos.
+
+En **Ajustes → Temas** creas temas con tus colores, esquinas y tamaño del texto, y los ves en los paneles mientras los editas. **Exportar** guarda un archivo `.deskpilot-theme.json` para compartirlo, e **Importar** lo carga.
+
+## Calendario
+
+En **Ajustes → Calendario** pegas la dirección secreta en formato iCal de cada calendario (Google, Outlook o iCloud) y le das nombre y color. El widget **Calendario del mes** muestra el mes con un punto por calendario en cada día con eventos; al tocar un día ves sus eventos.
+
+Si un evento trae un enlace de Meet, Teams, Zoom, Webex, Whereby o Jitsi, aparece **Unirse**, que lo abre en la PC. El panel solo envía qué evento tocaste: el enlace sale del calendario guardado en la PC.
+
+Es de solo lectura. Phone Deck consulta cada dirección cada 15 minutos mientras hay un panel abierto, entiende los eventos que se repiten, las excepciones y las zonas horarias, y guarda los eventos de dos meses atrás a seis adelante. Las direcciones quedan en `config.json` sin cifrar y nunca llegan a los paneles.
+
+## IA
+
+Todo se activa en **Ajustes → IA**.
+
+- **Límites de Claude:** se los pide a `claude` (2.1.273 o posterior) con la cuenta que tengas iniciada en la terminal. Phone Deck no lee tus credenciales.
+- **Sesiones y permisos:** **Conectar** agrega hooks a `~/.claude/settings.json` y deja una copia en `settings.json.deskpilot-backup`. Desconecta antes de mover o borrar Phone Deck.
+- **Preguntas y planes:** cuando Claude pregunta algo o propone un plan, se contesta en el panel: una o varias opciones, texto propio, aprobar o pedir cambios. También se puede contestar en la PC; vale la primera respuesta. El panel espera 30 minutos.
+- **Hablar con Claude:** usa el `claude` de la PC sin acceso a tus archivos ni a herramientas. Gasta de tus límites.
+- **Tareas:** vienen apagadas. Solo se pueden mandar a proyectos donde ya usaste Claude Code, hasta tres a la vez. Leen el proyecto sin preguntar; para cambiar archivos, ejecutar comandos o leer fuera del proyecto te piden permiso en el panel, y sin respuesta no hacen nada. Cualquier dispositivo emparejado puede mandarlas y responderlas.
+- **Historial:** suma los tokens de entrada y salida que Claude Code guardó en esa PC en los últimos 30 días. No incluye claude.ai ni otras PC.
+- **Alertas:** cuando termina, pide permiso, pasas de un porcentaje de tu límite o el límite se reinicia; cada una con franja, vibración o sonido.
+- **Permisos:** solo se esperan mientras haya un panel abierto, y como máximo 2 minutos. Si un pedido no cabe entero en el panel, solo se puede denegar.
+- **Codex:** se lee de los registros de `~/.codex`.
+- **GitHub y Copilot:** usan un token de solo lectura o, si no hay, la cuenta de `gh`. El límite de Copilot es el del plan que elijas.
+- **Reuniones:** muestra la próxima reunión de tu calendario, avisa 5 minutos antes (se cambia en Ajustes → Alertas) y la abre en la PC: pausa la música y baja los demás programas hasta que cuelgas. Durante la llamada hay botones de micrófono, cámara, mano y colgar para Meet, Teams y Zoom, con los atajos de cada app: su ventana pasa un momento al frente. Zoom pide confirmar en la PC al colgar, y Teams en el navegador no tiene atajo de cámara. Las notas se guardan con el nombre de la reunión.
+- **Avisos fuera de la app:** con el teléfono bloqueado o en otra app, los avisos de Claude, del PC y de las reuniones llegan como notificaciones de Android. Se puede permitir, rechazar, elegir una respuesta o unirse a la reunión desde la notificación; con el teléfono bloqueado, Android pide desbloquearlo antes. Un comando o cambio que no cabe entero, y los planes, solo se abren. Son los mismos avisos elegidos en Ajustes → Alertas y se apagan en la app (deslizar desde el borde superior → «Avisos fuera de la app»). Mientras tanto el teléfono sigue conectado, y eso gasta algo más de batería.
+
+## Conexiones a internet
+
+Solo si las activas: Open-Meteo (clima de la ciudad elegida; en una PC por comando lo pide el teléfono), Yahoo Finance (página Mercado), `1.1.1.1` (ping), GitHub (PR y Copilot), las direcciones de tus calendarios y Claude Code, que consulta tus límites a Anthropic. Los botones se conectan a las direcciones que tú pongas.
+
+## Qué funciona en cada sistema
+
+| | Windows | Linux | macOS |
+|---|---|---|---|
+| CPU, memoria, discos, red, procesos | sí | sí | sí |
+| Temperatura de la CPU | no | si hay sensor | no |
+| GPU | NVIDIA | NVIDIA y AMD | no |
+| Música | sí | sí | Spotify y Música |
+| Volumen | general, micrófono, por app y salida | igual, con `pactl` | general y micrófono |
+| Atajos de teclado | sí | con `xdotool` (X11) o `wtype` (Wayland) | con permiso de Accesibilidad |
+| Abrir y buscar apps y archivos, enviar archivos | sí | sí | sí |
+| Portapapeles | sí | con `xclip` o `wl-clipboard` | sí |
+| Captura de pantalla | sí | con `grim`, `gnome-screenshot`, `spectacle` o `scrot` | con permiso de Grabación de pantalla |
+| Apps abiertas y ventanas | sí | con `wmctrl` (X11) | solo las apps |
+| Brillo | sí | pantalla del portátil | no |
+| Límites de Claude y Codex | sí | sí | sí |
+| Hablar con Claude, tareas y permisos | sí | no | no |
+| Juegos, FPS, visualizador, avisos, llamadas y pestañas | sí | no | no |
+
+En macOS, la primera vez que Phone Deck controla la música, el teclado o la pantalla, el sistema pide permiso para la Terminal (por comando) o para Phone Deck (instalado).
+
+En Mac y Linux las pruebas son automáticas: todavía no se ha usado a diario en equipos reales.
+
+## Desarrollo
+
+`npm run dev` usa datos de prueba en `.dev-data`. `npm run check` revisa los tipos y `npm test` ejecuta las pruebas.
+
+- `agent/`: el programa de la PC
+- `agent/unix.pl`: lo que hace falta en Mac y Linux, instalado o por comando
+- `installer/`: los instaladores, el programa que los empaqueta y el que compila la app de Android
+- `android/`: la app de Android, en Java y sin bibliotecas aparte
+- `web/`: el panel y los ajustes
+- `shared/`: lo que comparten ambos; el diseño original está en `layout.ts`
+
+## Licencia
+
+[MIT](LICENSE)

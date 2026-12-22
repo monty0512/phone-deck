@@ -1,0 +1,1982 @@
+package app.deskpilot;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.res.AssetManager;
+import android.os.Handler;
+import android.os.Looper;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * The phone as the server, for a PC without Phone Deck installed.
+ *
+ * Port 8800, plain HTTP on the network: only hands out the PowerShell script for a code shown on the phone.
+ * Port 8801, HTTPS with the phone's certificate: the PowerShell window sends its readings and takes orders.
+ * Port 8802, only inside the phone: the panel the app shows, the same page a Phone Deck PC serves.
+ */
+final class Link {
+    static final int SCRIPT_PORT = 8800, PC_PORT = 8801, PANEL_PORT = 8802;
+    private static final long CODE_LIFE = 10 * 60_000, SILENT = 20_000;
+    private static final String ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
+
+    interface Listener { void changed(); }
+
+    enum State { IDLE, WAITING, CONNECTED, ENDED }
+
+    private static Link instance;
+    private final Context context;
+    private final SharedPreferences prefs;
+    private final SecureRandom random = new SecureRandom();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final List<Listener> listeners = new CopyOnWriteArrayList<>();
+    private final Object lock = new Object();
+    private ExecutorService pool;
+    private final List<ServerSocket> servers = new ArrayList<>();
+    private Tls tls;
+
+    // Guarded by lock.
+    private String code = "";
+    private long codeUntil;
+    private int wrongCodes;
+    /** A PC was connected and none is any more, so the app can say so. */
+    private boolean ended;
+    /** Keys given out with a script whose PC has not called yet, and until when each is good. */
+    private final java.util.Map<String, Long> given = new java.util.HashMap<>();
+    /** The PCs of this run, connected or gone, in the order they came. */
+    private final java.util.Map<String, Session> sessions = new java.util.LinkedHashMap<>();
+    /** The one the panel shows, and the one that connected last. */
+    private String viewing = "", latest = "";
+    private int arrivals;
+    /** Stands for no PC at all: the page still loads, and every order finds nobody. */
+    private final Session none;
+    /** What the settings page is trying out: shown on the panel until it saves or gives up. */
+    private String draftPages;
+    private JSONObject draftTheme;
+    private long draftThemeAt;
+    private String weather;
+    private long weatherAt;
+    /** Each calendar as the phone last downloaded it, and how that went. */
+    private final java.util.Map<String, String> icsFiles = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String, JSONObject> icsStatus = new java.util.concurrent.ConcurrentHashMap<>();
+    private long icsAt;
+
+    static synchronized Link get(Context c) {
+        if (instance == null) instance = new Link(c.getApplicationContext());
+        return instance;
+    }
+
+    private final String version;
+
+    private Link(Context context) {
+        this.context = context;
+        this.prefs = context.getSharedPreferences("deskpilot", Context.MODE_PRIVATE);
+        this.none = new Session("", "");
+        String v = "";
+        try { v = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName; } catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
+        this.version = v;
+    }
+
+    void listen(Listener l) { listeners.add(l); }
+    void unlisten(Listener l) { listeners.remove(l); }
+    private void changed() { main.post(() -> { for (Listener l : listeners) l.changed(); }); }
+
+    State state() {
+        synchronized (lock) {
+            for (Session s : sessions.values()) if (s.on) return State.CONNECTED;
+            return waiting() ? State.WAITING : ended ? State.ENDED : State.IDLE;
+        }
+    }
+    /** Whether the code can still be used; with the lock held. */
+    private boolean waiting() { return !code.isEmpty() && System.currentTimeMillis() < codeUntil; }
+    /** "" when there is none to use. */
+    String code() { synchronized (lock) { return waiting() ? code : ""; } }
+    long codeUntil() { synchronized (lock) { return codeUntil; } }
+    String pcName() { return viewed().name; }
+    /** Grows with every PC that connects. */
+    int arrivals() { synchronized (lock) { return arrivals; } }
+
+    /** A PC as the rest of the app sees it. */
+    static final class Seen {
+        final String id, name; final boolean on, asks;
+        Seen(String id, String name, boolean on, boolean asks) { this.id = id; this.name = name; this.on = on; this.asks = asks; }
+    }
+
+    List<Seen> seen() {
+        List<Session> all;
+        synchronized (lock) { all = new ArrayList<>(sessions.values()); }
+        List<Seen> out = new ArrayList<>();
+        for (Session s : all) out.add(new Seen(s.id, s.name, s.on, s.on && s.ai.asks()));
+        return out;
+    }
+
+    /** The PC the panel shows. If it is not there, the first one connected. */
+    private Session viewed() {
+        synchronized (lock) {
+            Session s = sessions.get(viewing);
+            if (s != null && s.on) return s;
+            for (Session other : sessions.values()) if (other.on) return other;
+            return s != null ? s : none;
+        }
+    }
+    /** What the panel shows now, even if that PC has gone. */
+    String viewing() { synchronized (lock) { return sessions.containsKey(viewing) ? viewing : viewed().id; } }
+    String latest() { synchronized (lock) { return latest; } }
+    /** The one that speaks for what all of them share, like the calendars. */
+    boolean speaks(String id) { return viewed().id.equals(id); }
+    /** Shows another PC; false if it is not connected. */
+    boolean view(String id) {
+        synchronized (lock) { Session s = sessions.get(id); if (s == null || !s.on) return false; viewing = id; }
+        return true;
+    }
+
+    // ---- Starting and stopping ----
+
+    /** Opens the three ports. Throws if another app holds one. */
+    synchronized void start() throws Exception {
+        if (pool != null) return;
+        if (tls == null) tls = Tls.load(context);
+        pool = Executors.newCachedThreadPool();
+        try {
+            servers.add(open(new ServerSocket(), new InetSocketAddress(SCRIPT_PORT), this::script));
+            servers.add(open(tls.factory.createServerSocket(), new InetSocketAddress(PC_PORT), this::pc));
+            servers.add(open(new ServerSocket(), new InetSocketAddress(InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }), PANEL_PORT), this::panel));
+        } catch (Exception e) {
+            stop();
+            throw e;
+        }
+        pool.execute(this::watch);
+    }
+
+    private ServerSocket open(ServerSocket s, InetSocketAddress where, Http.Handler h) throws IOException {
+        s.setReuseAddress(true);
+        s.bind(where);
+        Http.serve(s, h, pool);
+        return s;
+    }
+
+    synchronized void stop() {
+        for (ServerSocket s : servers) { try { s.close(); } catch (IOException ignored) { } }
+        servers.clear();
+        boolean was = pool != null;
+        // `ended` stays, so the app can still say the PC disconnected.
+        synchronized (lock) {
+            for (Session s : sessions.values()) { s.on = false; s.key = ""; s.reset(); }
+            code = "";
+            given.clear();
+            lock.notifyAll();
+        }
+        for (Session s : everyone()) s.hangUp();
+        if (pool != null) pool.shutdownNow();
+        pool = null;
+        if (was) changed();
+    }
+
+    private List<Session> everyone() { synchronized (lock) { List<Session> all = new ArrayList<>(sessions.values()); all.add(none); return all; } }
+
+    /** A fresh code for the command. The PCs already connected stay connected. */
+    void newCode() {
+        synchronized (lock) {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < 4; i++) b.append(ALPHABET.charAt(random.nextInt(ALPHABET.length())));
+            code = b.toString();
+            codeUntil = System.currentTimeMillis() + CODE_LIFE;
+            wrongCodes = 0;
+            ended = false;
+        }
+        changed();
+    }
+
+    /** Nobody is going to use the code any more. */
+    void dropCode() { synchronized (lock) { code = ""; } changed(); }
+
+    /** Opens the settings page in the browser of the PC on screen, and of no other. */
+    boolean openSettings() {
+        Session s;
+        synchronized (lock) { s = sessions.get(viewing()); }
+        return s != null && s.openSettings();
+    }
+
+    /** Tells a PC's PowerShell window to close. */
+    void disconnect(String id) {
+        Session s;
+        synchronized (lock) {
+            s = sessions.get(id);
+            if (s == null || !s.on) return;
+            s.leaving = true;
+            s.orders.add("{\"type\":\"bye\"}");
+            lock.notifyAll();
+        }
+        // If the window is already gone, nobody will collect the order.
+        main.postDelayed(() -> { synchronized (lock) { if (s.leaving) end(s); } }, 6000);
+    }
+
+    /** All of them, and no code waiting either. */
+    void disconnect() {
+        dropCode();
+        for (Seen s : seen()) disconnect(s.id);
+    }
+
+    /** Called with the lock held. */
+    private void end(Session s) {
+        s.on = false;
+        // One that was told to leave stays out; one that went silent may come back with the key it has.
+        if (s.leaving) { s.key = ""; if (viewing.equals(s.id)) viewing = viewed().id; }
+        s.leaving = false;
+        s.reset();
+        lock.notifyAll();
+        boolean any = false;
+        for (Session other : sessions.values()) any |= other.on;
+        if (!any) { ended = true; draftPages = null; draftTheme = null; }
+        changed();
+    }
+
+    /** Notices when a PowerShell window was closed: it simply stops calling. */
+    private void watch() {
+        while (!Thread.currentThread().isInterrupted()) {
+            try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
+            synchronized (lock) {
+                for (Session s : new ArrayList<>(sessions.values())) if (s.on && System.currentTimeMillis() - s.lastSync > SILENT) end(s);
+                if (!code.isEmpty() && !waiting()) { code = ""; changed(); }
+            }
+        }
+    }
+
+    // ---- Port 8800: the script ----
+
+    private void script(Http.Request req, Http.Reply reply) throws IOException {
+        reply.keep = false;
+        if (!req.method.equals("GET")) { reply.json(405, "{\"error\":\"method\"}"); return; }
+        String asked = req.path.replaceAll("^/+", "").toLowerCase(Locale.ROOT);
+        // The same address serves both: curl asks from a Mac or Linux, PowerShell from Windows.
+        boolean shell = req.header("user-agent").startsWith("curl/");
+        String k;
+        synchronized (lock) {
+            boolean valid = waiting();
+            if (!valid || !same(asked, code)) {
+                // A few wrong guesses end the code, so nobody can try them all.
+                if (valid && ++wrongCodes >= 20) { code = ""; changed(); }
+                reply.text(404, "text/plain; charset=utf-8", (shell ? "echo" : "Write-Host") + " 'Phone Deck: ese codigo no sirve. Pide uno nuevo en el telefono.'");
+                return;
+            }
+            // Every PC gets a key of its own.
+            byte[] b = new byte[24];
+            random.nextBytes(b);
+            k = hex(b);
+            given.values().removeIf(until -> until < System.currentTimeMillis());
+            given.put(k, System.currentTimeMillis() + CODE_LIFE);
+        }
+        // The address the PC used to reach this phone is the one that works for the rest, too.
+        String host = req.header("host").replaceAll(":\\d+$", "").replaceAll("[^0-9A-Za-z.\\-\\[\\]:]", "");
+        boolean es = Locale.getDefault().getLanguage().equals("es");
+        String body = (shell ? asset("link.sh").replace("@@UNIX@@", asset("unix.pl"))
+            : asset("agent.ps1").replace("@@NATIVE@@", asset("native.cs")).replace("@@CREW@@", asset("crew.cs")))
+            .replace("@@HOST@@", host)
+            .replace("@@PORT@@", String.valueOf(PC_PORT))
+            .replace("@@PIN@@", tls.fingerprint)
+            .replace("@@PUBPIN@@", tls.keyPin)
+            .replace("@@KEY@@", k)
+            .replace("@@LANG@@", es ? "es" : "en")
+            .replace("@@MSG_NEEDS@@", es ? "instala esto primero:" : "install this first:")
+            .replace("@@MSG_CONNECTED@@", es ? "Phone Deck: conectado a tu telefono." : "Phone Deck: connected to your phone.")
+            .replace("@@MSG_SETTINGS@@", es ? "Ajustes del panel:" : "Panel settings:")
+            .replace("@@MSG_CLOSE@@", es ? "Cierra esta ventana para desconectar." : "Close this window to disconnect.")
+            .replace("@@MSG_BYE@@", es ? "Desconectado desde el telefono." : "Disconnected from the phone.")
+            .replace("@@MSG_LOST@@", es ? "Se perdio la conexion con el telefono. Puedes cerrar esta ventana." : "Lost the connection to the phone. You can close this window.");
+        reply.text(200, "text/plain; charset=utf-8", body);
+    }
+
+    // ---- Port 8801: the PCs ----
+
+    private static boolean same(String a, String b) { return MessageDigest.isEqual(a.getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8)); }
+
+    /** The PC a key belongs to, or null. */
+    private Session byKey(String k) {
+        synchronized (lock) { for (Session s : sessions.values()) if (!s.key.isEmpty() && same(k, s.key)) return s; }
+        return null;
+    }
+
+    private void pc(Http.Request req, Http.Reply reply) throws Exception {
+        String k = req.header("x-deskpilot-key");
+        Session s = byKey(k);
+        if (req.method.equals("POST") && req.path.equals("/pc/hello")) {
+            JSONObject body = new JSONObject(req.text());
+            String name = body.optString("host", "PC").replaceAll("[^\\p{L}\\p{N} ._-]", "").trim();
+            if (name.isEmpty()) name = "PC";
+            if (name.length() > 60) name = name.substring(0, 60);
+            synchronized (lock) {
+                if (s == null) {
+                    Long until = null;
+                    for (String g : new ArrayList<>(given.keySet())) if (same(k, g)) until = given.remove(g);
+                    if (until == null || until < System.currentTimeMillis()) { reply.json(401, "{\"error\":\"key\"}"); return; }
+                    // The same PC again, with a new window: it takes the place of the one before, whose key stops working.
+                    String id = idOf(name);
+                    s = sessions.get(id);
+                    if (s == null) sessions.put(id, s = new Session(id, name));
+                    s.key = k;
+                }
+                s.ai.unix = body.optString("system").matches("mac|linux");
+                s.on = true;
+                s.leaving = false;
+                s.lastSync = System.currentTimeMillis();
+                s.epoch++;
+                s.reset();
+                s.snapshot = null;
+                s.appsKept = new JSONArray();
+                code = "";
+                ended = false;
+                latest = s.id;
+                arrivals++;
+                Session shown = sessions.get(viewing);
+                if (shown == null || !shown.on) viewing = s.id;
+                lock.notifyAll();
+            }
+            // A new window starts without what Claude was doing in the one before.
+            s.ai.crew(null);
+            remember(s.name);
+            changed();
+            s.begin();
+            reply.json(200, "{}");
+            return;
+        }
+        if (s == null) { reply.json(401, "{\"error\":\"key\"}"); return; }
+        // Anything else comes from the settings page in the PC's browser, through the PowerShell window.
+        if (!req.path.startsWith("/pc/")) { s.serve(req, reply, true); return; }
+        if (!req.method.equals("POST")) { reply.json(405, "{\"error\":\"method\"}"); return; }
+        if (!req.path.equals("/pc/sync")) { reply.json(404, "{\"error\":\"not-found\"}"); return; }
+        s.sync(new JSONObject(req.text()), reply);
+    }
+
+    /** The same for a PC every time it connects. */
+    private static String idOf(String name) {
+        try { return hex(MessageDigest.getInstance("SHA-256").digest(name.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8))).substring(0, 12); }
+        catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
+
+    /** PCs connected by command, newest first, so the app can offer them again. */
+    private void remember(String name) {
+        try {
+            JSONArray old = new JSONArray(prefs.getString("linked", "[]")), next = new JSONArray();
+            next.put(new JSONObject().put("name", name).put("at", System.currentTimeMillis()));
+            for (int i = 0; i < old.length() && next.length() < 10; i++) if (!old.getJSONObject(i).optString("name").equals(name)) next.put(old.getJSONObject(i));
+            prefs.edit().putString("linked", next.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    List<String[]> linked() {
+        List<String[]> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(prefs.getString("linked", "[]"));
+            for (int i = 0; i < a.length(); i++) out.add(new String[] { a.getJSONObject(i).getString("name"), String.valueOf(a.getJSONObject(i).getLong("at")), idOf(a.getJSONObject(i).getString("name")) });
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    /** Takes a PC that is gone off the list. */
+    void forgetLinked(String id) {
+        synchronized (lock) { Session s = sessions.get(id); if (s != null && s.on) return; sessions.remove(id); }
+        try {
+            JSONArray old = new JSONArray(prefs.getString("linked", "[]")), next = new JSONArray();
+            for (int i = 0; i < old.length(); i++) if (!idOf(old.getJSONObject(i).optString("name")).equals(id)) next.put(old.getJSONObject(i));
+            prefs.edit().putString("linked", next.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    // ---- Port 8802: the panel inside the app ----
+
+    /**
+     * Every request says which PC it is about (the panel in a cookie, the notices in the address), so what was
+     * tapped on one PC's panel never reaches another, even while the panel is changing PC.
+     */
+    private void panel(Http.Request req, Http.Reply reply) throws Exception {
+        if (!req.from.isLoopbackAddress()) { reply.json(403, "{\"error\":\"forbidden\"}"); return; }
+        String id = req.param("pc");
+        if (id.isEmpty()) for (String c : req.header("cookie").split(";")) if (c.trim().startsWith("pc=")) id = c.trim().substring(3);
+        Session s;
+        if (id.isEmpty()) s = viewed();
+        else synchronized (lock) { s = sessions.get(id); }
+        (s == null ? none : s).serve(req, reply, false);
+    }
+
+    // ---- One PC connected by command: what it says, what is asked of it, and the panel and settings page that show it ----
+
+    final class Session {
+        final String id, name;
+        // Guarded by lock.
+        private String key = "";
+        private volatile boolean on;
+        /** Grows with every window this PC opens: what was asked of the one before is not waited for. */
+        private int epoch;
+        private long lastSync;
+        private String snapshot = null;
+        private final List<String> orders = new ArrayList<>();
+        private final java.util.Map<Integer, JSONObject> results = new java.util.HashMap<>();
+        private int nextOrder;
+        private boolean leaving;
+        /** The picture of what is playing, as the PC last sent it. */
+        private String coverName = "";
+        private byte[] cover;
+        private final java.util.Map<String, byte[]> icons = new java.util.concurrent.ConcurrentHashMap<>();
+        private final PhoneAi ai;
+        private JSONObject timer;
+        private final java.util.List<JSONObject> clips = new java.util.ArrayList<>();
+        private long clipSeq = -1, clipAt, clipNext = 1;
+        private boolean clipHidden;
+        /** The PC's installed apps, asked again after a few minutes: listing them takes it a moment. */
+        private JSONArray appsKept = new JSONArray();
+        private long appsAt;
+        /** Pictures of the PC's open apps, by name, kept while the phone runs. */
+        private final java.util.Map<String, byte[]> taskIcons = new java.util.concurrent.ConcurrentHashMap<>();
+        /** The panels, settings pages and notices that listen to this PC. */
+        private final List<OutputStream> streams = new CopyOnWriteArrayList<>();
+
+        Session(String id, String name) {
+            this.id = id;
+            this.name = name;
+            this.ai = new PhoneAi(prefs, this::ask, this::aiChanged);
+        }
+
+        private void aiChanged() { try { tell("ai", ai.state().toString()); } catch (Exception ignored) { } }
+
+        /** With the lock held. */
+        private void reset() { orders.clear(); results.clear(); }
+
+        private void hangUp() {
+            for (OutputStream o : streams) { try { o.close(); } catch (IOException ignored) { } }
+            streams.clear();
+        }
+
+        private void tell(String event, String data) {
+            for (OutputStream out : streams) {
+                try { write(out, event, data); } catch (IOException e) { streams.remove(out); }
+            }
+        }
+
+        private void begin() {
+            ExecutorService p = pool;
+            int mine;
+            synchronized (lock) { mine = epoch; }
+            if (p != null) p.execute(() -> background(mine));
+        }
+
+        /** About once a second: the PC's readings and answers come in, and what it has to do goes back. */
+        private void sync(JSONObject body, Http.Reply reply) throws Exception {
+            JSONObject snap = body.optJSONObject("snapshot");
+            String crew = body.optString("crew");
+            List<String> taken = new ArrayList<>();
+            boolean back = false;
+            synchronized (lock) {
+                lastSync = System.currentTimeMillis();
+                // It went silent for a while, out of the Wi-Fi or asleep, and here it is again.
+                if (!on) { on = back = true; epoch++; ended = false; }
+                if (snap != null) { snap.put("weather", weather == null ? JSONObject.NULL : new JSONObject(weather)); snapshot = snap.toString(); }
+                JSONArray done = body.optJSONArray("results");
+                for (int i = 0; done != null && i < done.length(); i++) {
+                    JSONObject r = done.optJSONObject(i);
+                    if (r != null && r.optJSONObject("result") != null) results.put(r.optInt("id"), r.optJSONObject("result"));
+                }
+                JSONObject c = body.optJSONObject("cover");
+                if (c != null) {
+                    try { cover = android.util.Base64.decode(c.optString("data"), android.util.Base64.DEFAULT); coverName = c.optString("name"); } catch (IllegalArgumentException ignored) { }
+                }
+                if (done != null && done.length() > 0) lock.notifyAll();
+                // Holds the answer a little, so a button pressed on the panel reaches the PC right away.
+                long until = System.currentTimeMillis() + 700;
+                while (orders.isEmpty() && System.currentTimeMillis() < until) lock.wait(Math.max(1, until - System.currentTimeMillis()));
+                taken.addAll(orders);
+                orders.clear();
+                if (leaving && !taken.isEmpty()) main.postDelayed(() -> { synchronized (lock) { if (leaving) end(this); } }, 1500);
+            }
+            if (back) { changed(); begin(); }
+            if (snap != null) tell("snapshot", snap.toString());
+            if (!crew.isEmpty()) ai.crew(crew);
+            reply.json(200, "{\"commands\":[" + String.join(",", taken) + "],\"watch\":" + watchNeeds() + "}");
+        }
+
+        /** Sends one order with the next answer to the PC and waits for its result. */
+        private JSONObject ask(JSONObject order, long timeout) throws Exception {
+            synchronized (lock) {
+                if (!on) return null;
+                int id = ++nextOrder, mine = epoch;
+                orders.add(new JSONObject().put("type", "order").put("id", id).put("order", order).toString());
+                lock.notifyAll();
+                long until = System.currentTimeMillis() + timeout;
+                while (!results.containsKey(id) && on && epoch == mine && System.currentTimeMillis() < until) lock.wait(Math.max(1, until - System.currentTimeMillis()));
+                return results.remove(id);
+            }
+        }
+
+        /** The panel, and with `admin` also the settings page: the same routes a Phone Deck PC serves. */
+        private void serve(Http.Request req, Http.Reply reply, boolean admin) throws Exception {
+            String p = req.path;
+            if (admin && p.startsWith("/api/admin/")) { admin(p.substring(11), req, reply); return; }
+            if (p.equals("/api/icon")) { icon(req.param("b"), reply); return; }
+            if (p.equals("/api/ping")) { reply.json(200, "{\"ok\":true}"); return; }
+            if (p.equals("/api/stream")) { stream(reply); return; }
+            if (p.equals("/api/cover")) {
+                byte[] c; String name;
+                synchronized (lock) { c = cover; name = coverName; }
+                if (c == null || !req.param("v").equals(name)) { reply.json(404, "{\"error\":\"no-cover\"}"); return; }
+                reply.send(200, imageType(c), c);
+                return;
+            }
+            if (req.method.equals("POST") && p.equals("/api/calendar/join")) { join(req, reply); return; }
+            if (req.method.equals("POST") && p.equals("/api/order")) { reorder(req, reply); return; }
+            if (req.method.equals("GET") && p.equals("/api/tasks")) { tasks(reply); return; }
+            if (req.method.equals("GET") && p.equals("/api/market")) { reply.json(200, market()); return; }
+            if (req.method.equals("GET") && p.equals("/api/market/chart")) { marketChart(req.param("symbol"), req.param("range"), reply); return; }
+            if (req.method.equals("GET") && p.equals("/api/task-icon")) { taskIcon(req.param("v"), reply); return; }
+            if (desk(req.method + " " + p, req, reply)) return;
+            if (req.method.equals("POST") && p.startsWith("/api/")) { order(p.substring(5), req, reply); return; }
+            if (p.startsWith("/api/")) { reply.json(404, "{\"error\":\"not-found\"}"); return; }
+            if (!req.method.equals("GET")) { reply.json(405, "{\"error\":\"method\"}"); return; }
+            String file = admin && (p.equals("/") || p.equals("/settings")) ? "settings.html" : p.equals("/") || p.equals("/panel") ? "index.html" : p.substring(1);
+            if (file.contains("..") || (!admin && file.equals("settings.html"))) { reply.json(404, "{\"error\":\"not-found\"}"); return; }
+            byte[] data;
+            try { data = bytes("web/" + file); } catch (IOException e) { reply.json(404, "{\"error\":\"not-found\"}"); return; }
+            reply.send(200, type(file), data, "Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.cloudflare.steamstatic.com https://shared.cloudflare.steamstatic.com; connect-src 'self' wss://irc-ws.chat.twitch.tv; frame-ancestors 'none'");
+        }
+
+        private void stream(Http.Reply reply) throws Exception {
+            OutputStream out = reply.events();
+            write(out, "settings", settingsNow().toString());
+            write(out, "pages", pagesNow());
+            write(out, "buttons", panelButtons().toString());
+            write(out, "ai", ai.state().toString());
+            write(out, "ics", icsSource().toString());
+            String snap;
+            synchronized (lock) { snap = snapshot; }
+            if (snap != null) write(out, "snapshot", snap);
+            write(out, "timer", timerNow());
+            write(out, "notes", prefs.getString("notes", "[]"));
+            write(out, "profiles", profilesNow().toString());
+            streams.add(out);
+            try {
+                // Keeps the connection, with a comment now and then so a dropped one is noticed.
+                while (streams.contains(out)) {
+                    Thread.sleep(15_000);
+                    synchronized (out) { out.write(":\n\n".getBytes(StandardCharsets.UTF_8)); out.flush(); }
+                }
+            } catch (IOException | InterruptedException ignored) {
+            } finally { streams.remove(out); }
+        }
+
+        private void tasks(Http.Reply reply) throws Exception {
+            JSONObject r = ask(new JSONObject().put("do", "tasks"), 15_000);
+            if (r == null) { reply.json(504, "{\"error\":\"no-answer\"}"); return; }
+            reply.json(200, new JSONObject().put("apps", r.optJSONArray("apps") == null ? new JSONArray() : r.getJSONArray("apps"))
+                .put("procs", r.optJSONArray("procs") == null ? new JSONArray() : r.getJSONArray("procs"))
+                .put("canClose", settings().optBoolean("allowKill", true)).toString());
+        }
+
+        private void taskIcon(String v, Http.Reply reply) throws Exception {
+            if (!v.matches("[0-9a-f]{12}")) { reply.json(404, "{\"error\":\"no-icon\"}"); return; }
+            byte[] png = taskIcons.get(v);
+            if (png == null) {
+                JSONObject r = ask(new JSONObject().put("do", "task-icon").put("v", v), 15_000);
+                String data = r == null ? "" : r.optString("data", "");
+                if (data.isEmpty() || "null".equals(data)) { reply.json(404, "{\"error\":\"no-icon\"}"); return; }
+                png = android.util.Base64.decode(data, android.util.Base64.DEFAULT);
+                if (taskIcons.size() > 300) taskIcons.clear();
+                taskIcons.put(v, png);
+            }
+            reply.send(200, "image/png", png, "Cache-Control: private, max-age=86400");
+        }
+
+        private JSONObject adminState() throws Exception {
+            JSONObject d = defaults();
+            String name;
+            name = this.name;
+            return new JSONObject()
+                .put("version", version).put("autostart", JSONObject.NULL).put("phone", name)
+                .put("settings", settings()).put("connection", new JSONObject().put("wifi", false).put("remote", false).put("port", 8766))
+                .put("control", control()).put("pages", new JSONArray(pages())).put("ai", ai.form())
+                .put("devices", new JSONArray()).put("addresses", new JSONArray()).put("fingerprint", tls.fingerprint)
+                .put("androidApp", false).put("calendar", calendar()).put("feeds", new JSONObject(icsStatus));
+        }
+
+        private void admin(String what, Http.Request req, Http.Reply reply) throws Exception {
+            String route = req.method + " " + what;
+            switch (route) {
+                case "GET state": reply.json(200, adminState().toString()); return;
+                case "PATCH settings": {
+                    JSONObject patch = new JSONObject(req.text()), s = settings(), known = defaults().getJSONObject("settings");
+                    for (java.util.Iterator<String> k = patch.keys(); k.hasNext(); ) {
+                        String key = k.next();
+                        Object v = patch.get(key);
+                        // Only the settings Phone Deck has, each with the kind of value it holds.
+                        if (!known.has(key) || !sameKind(known.get(key), v, key)) { reply.json(400, "{\"error\":\"bad-value:" + key.replaceAll("\\W", "") + "\"}"); return; }
+                        s.put(key, v);
+                    }
+                    if (patch.has("city") || patch.has("units")) synchronized (lock) { weatherAt = 0; weather = null; }
+                    prefs.edit().putString("settings", s.toString()).apply();
+                    // Choosing a theme ends one left on trial by an editor that was closed without leaving it.
+                    if (patch.has("theme")) synchronized (lock) { draftTheme = null; }
+                    broadcast("settings", settingsNow().toString());
+                    if (patch.has("city") || patch.has("units")) pool.execute(() -> refreshWeather(true));
+                    reply.json(200, adminState().toString());
+                    return;
+                }
+                case "PUT pages": {
+                    if (!req.param("device").isEmpty()) { reply.json(404, "{\"error\":\"no-device\"}"); return; }
+                    if (req.body.length > MAX_SAVED || !(new org.json.JSONTokener(req.text()).nextValue() instanceof JSONArray)) { reply.json(400, "{\"error\":\"bad-pages\"}"); return; }
+                    prefs.edit().putString("pages", new JSONArray(req.text()).toString()).putBoolean("addedTasks", true).putBoolean("addedMarket", true).putBoolean("addedDesk", true).apply();
+                    synchronized (lock) { draftPages = null; }
+                    broadcast("pages", pagesNow());
+                    reply.json(200, adminState().toString());
+                    return;
+                }
+                case "PUT control": {
+                    Object c = req.body.length > MAX_SAVED ? null : new org.json.JSONTokener(req.text()).nextValue();
+                    if (!(c instanceof JSONObject) || ((JSONObject) c).optJSONArray("groups") == null) { reply.json(400, "{\"error\":\"bad-control\"}"); return; }
+                    prefs.edit().putString("control", c.toString()).apply();
+                    broadcast("buttons", panelButtons().toString());
+                    reply.json(200, adminState().toString());
+                    return;
+                }
+                case "POST preview": {
+                    JSONObject in = new JSONObject(req.text());
+                    if (!in.optString("device").isEmpty()) { reply.json(404, "{\"error\":\"no-device\"}"); return; }
+                    JSONArray draft = in.optJSONArray("pages");
+                    synchronized (lock) { draftPages = draft == null ? null : draft.toString(); }
+                    broadcast("pages", pagesNow());
+                    reply.json(200, "{}");
+                    return;
+                }
+                case "POST theme-preview": {
+                    JSONObject t = new JSONObject(req.text()).optJSONObject("theme");
+                    synchronized (lock) { draftTheme = t; draftThemeAt = System.currentTimeMillis(); }
+                    broadcast("settings", settingsNow().toString());
+                    reply.json(200, "{}");
+                    return;
+                }
+                case "GET options": {
+                    JSONObject r = ask(new JSONObject().put("do", "options"), 30_000);
+                    if (r == null) { reply.json(504, "{\"error\":\"no-answer\"}"); return; }
+                    reply.json(200, r.toString());
+                    return;
+                }
+                case "GET icon": {
+                    byte[] png = iconFor(req.param("target"));
+                    if (png == null) { reply.json(404, "{\"error\":\"no-icon\"}"); return; }
+                    reply.send(200, "image/png", png);
+                    return;
+                }
+                case "POST try": {
+                    JSONArray steps = new JSONObject(req.text()).optJSONArray("steps");
+                    if (steps == null) { reply.json(400, "{\"error\":\"bad-steps\"}"); return; }
+                    JSONObject r = ask(new JSONObject().put("do", "steps").put("steps", steps), 90_000);
+                    if (r == null) { reply.json(504, "{\"error\":\"no-answer\"}"); return; }
+                    reply.json(200, r.toString());
+                    return;
+                }
+                case "PATCH ai": {
+                    JSONObject patch = new JSONObject(req.text());
+                    String bad = ai.change(patch);
+                    if (bad != null) { reply.json(400, "{\"error\":\"bad-value:" + bad.replaceAll("\\W", "") + "\"}"); return; }
+                    for (Session s : everyone()) if (patch.has("tasks") && !patch.getBoolean("tasks") && s.on && s.ai.usedCrew()) pool.execute(() -> { try { s.crew(new JSONObject().put("act", "stop-all")); } catch (Exception ignored) { } });
+                    for (Session s : everyone()) if (patch.has("chat") && !patch.getBoolean("chat") && s.on && s.ai.usedCrew()) pool.execute(() -> { try { s.crew(new JSONObject().put("act", "chat-new")); } catch (Exception ignored) { } });
+                    reply.json(200, adminState().toString());
+                    return;
+                }
+                case "POST hooks": {
+                    boolean want = new JSONObject(req.text()).optBoolean("on");
+                    JSONObject r = crew(new JSONObject().put("act", "hooks").put("on", want));
+                    if (r == null || !r.optBoolean("ok")) { reply.json(r == null ? 504 : 500, "{\"error\":\"claude-settings\"}"); return; }
+                    ai.hooked(want);
+                    reply.json(200, adminState().toString());
+                    return;
+                }
+                case "PUT calendar": {
+                    JSONObject next = req.body.length > 200_000 ? null : readCalendar(req.text());
+                    if (next == null) { reply.json(400, "{\"error\":\"bad-calendar\"}"); return; }
+                    prefs.edit().putString("calendar", next.toString()).apply();
+                    java.util.Set<String> ids = new java.util.HashSet<>();
+                    JSONArray feeds = next.getJSONArray("feeds");
+                    for (int i = 0; i < feeds.length(); i++) ids.add(feeds.getJSONObject(i).getString("id"));
+                    icsFiles.keySet().retainAll(ids);
+                    icsStatus.keySet().retainAll(ids);
+                    refreshCalendars(true);
+                    reply.json(200, adminState().toString());
+                    return;
+                }
+                case "POST calendar/refresh": {
+                    refreshCalendars(true);
+                    reply.json(200, adminState().toString());
+                    return;
+                }
+                case "GET market/search": {
+                    String q = req.param("q").trim();
+                    if (q.length() > 60) q = q.substring(0, 60);
+                    if (q.isEmpty()) { reply.json(200, "[]"); return; }
+                    try {
+                        JSONArray found = getJson(YAHOO + "/v1/finance/search?quotesCount=10&newsCount=0&listsCount=0&q=" + java.net.URLEncoder.encode(q, "UTF-8")).optJSONArray("quotes"), out = new JSONArray();
+                        for (int i = 0; found != null && i < found.length() && out.length() < 10; i++) {
+                            JSONObject f = found.getJSONObject(i);
+                            String symbol = f.optString("symbol"), type = f.optString("quoteType");
+                            if (!isSymbol(symbol) || type.isEmpty() || type.equals("OPTION") || type.equals("FUTURE")) continue;
+                            String name = f.optString("shortname", f.optString("longname", symbol));
+                            out.put(new JSONObject().put("symbol", symbol).put("name", name.length() > 80 ? name.substring(0, 80) : name).put("type", type).put("exchange", f.optString("exchDisp")));
+                        }
+                        reply.json(200, out.toString());
+                    } catch (Exception e) { reply.json(502, "{\"error\":\"market-service\"}"); }
+                    return;
+                }
+                case "GET cities": {
+                    String q = req.param("q").trim();
+                    if (q.length() > 80) q = q.substring(0, 80);
+                    if (q.length() < 2) { reply.json(200, "[]"); return; }
+                    try {
+                        JSONObject d = getJson("https://geocoding-api.open-meteo.com/v1/search?count=5&name=" + java.net.URLEncoder.encode(q, "UTF-8") + "&language=" + settings().optString("lang", "en"));
+                        JSONArray found = d.optJSONArray("results"), out = new JSONArray();
+                        for (int i = 0; found != null && i < found.length(); i++) {
+                            JSONObject r = found.getJSONObject(i);
+                            StringBuilder name = new StringBuilder(r.optString("name"));
+                            for (String part : new String[] { r.optString("admin1"), r.optString("country") }) if (!part.isEmpty()) name.append(", ").append(part);
+                            out.put(new JSONObject().put("name", name.toString()).put("lat", r.getDouble("latitude")).put("lon", r.getDouble("longitude")));
+                        }
+                        reply.json(200, out.toString());
+                    } catch (Exception e) { reply.json(502, "{\"error\":\"weather-service\"}"); }
+                    return;
+                }
+                default: reply.json(404, "{\"error\":\"not-found\"}");
+            }
+        }
+
+        private byte[] iconFor(String target) throws Exception {
+            if (target.isEmpty() || target.length() > 2000) return null;
+            byte[] cached = icons.get(target);
+            if (cached != null) return cached;
+            JSONObject r = ask(new JSONObject().put("do", "icon").put("target", target), 15_000);
+            if (r == null || r.isNull("data") || r.optString("data").isEmpty()) return null;
+            byte[] png = android.util.Base64.decode(r.getString("data"), android.util.Base64.DEFAULT);
+            icons.put(target, png);
+            return png;
+        }
+
+        private void icon(String buttonId, Http.Reply reply) throws Exception {
+            JSONObject b = button(buttonId);
+            String target = b == null ? null : iconTarget(b);
+            byte[] png = target == null ? null : iconFor(target);
+            if (png == null) { reply.json(404, "{\"error\":\"no-icon\"}"); return; }
+            reply.send(200, "image/png", png, "Cache-Control: private, max-age=86400");
+        }
+
+        /** While a PC is connected: the weather, the calendars and the AI widgets, each at its own pace. */
+        private void background(int mine) {
+            while (true) {
+                synchronized (lock) { if (!on || epoch != mine) return; }
+                refreshWeather(false);
+                refreshCalendars(false);
+                ai.tick();
+                try { Thread.sleep(3000); } catch (InterruptedException e) { return; }
+            }
+        }
+
+        /** The panel read the link from the calendar; the phone checks it before the PC opens it. */
+        private void join(Http.Request req, Http.Reply reply) throws Exception {
+            String link = new JSONObject(req.text()).optString("link");
+            if (!calendar().optBoolean("join") || !isCallLink(link)) { reply.json(404, "{\"error\":\"no-link\"}"); return; }
+            JSONObject r = ask(new JSONObject().put("do", "call-join").put("target", link), 15_000);
+            if (r == null) { reply.json(504, "{\"error\":\"no-answer\"}"); return; }
+            reply.json(200, r.toString());
+        }
+
+        /** Opens the settings page in the PC's browser. */
+        boolean openSettings() {
+            try { JSONObject r = ask(new JSONObject().put("do", "settings"), 10_000); return r != null && r.optBoolean("ok"); } catch (Exception e) { return false; }
+        }
+
+        /** What the panel asked for, passed to the PC as an order. Only the actions a panel may take get through. */
+        private void order(String what, Http.Request req, Http.Reply reply) throws Exception {
+            JSONObject in = new JSONObject(req.text().isEmpty() ? "{}" : req.text());
+            JSONObject o = new JSONObject();
+            boolean pomodoro = false;
+            switch (what) {
+                case "media": {
+                    String a = in.optString("action");
+                    if (a.equals("seek")) {
+                        double at = in.optDouble("at", -1);
+                        if (!(at >= 0 && at <= 86_400_000)) { reply.json(400, "{\"error\":\"bad-position\"}"); return; }
+                        o.put("at", Math.round(at));
+                    } else if (!a.matches("toggle|next|previous")) { reply.json(400, "{\"error\":\"bad-action\"}"); return; }
+                    o.put("do", "media").put("action", a);
+                    break;
+                }
+                case "audio": {
+                    o.put("do", "audio");
+                    if (in.opt("output") instanceof String) { o.put("output", in.getString("output")); break; }
+                    String target = in.optString("target");
+                    if (!target.matches("master|mic|app:[^\\u0000-\\u001f]{1,100}")) { reply.json(400, "{\"error\":\"bad-audio\"}"); return; }
+                    o.put("target", target);
+                    if (in.has("volume")) {
+                        double v = in.optDouble("volume", -1);
+                        if (!(v >= 0 && v <= 100)) { reply.json(400, "{\"error\":\"bad-audio\"}"); return; }
+                        o.put("volume", Math.round(v));
+                    }
+                    if (in.has("muted")) {
+                        Object m = in.get("muted");
+                        if (!(m instanceof Boolean)) { reply.json(400, "{\"error\":\"bad-audio\"}"); return; }
+                        o.put("muted", m);
+                    }
+                    break;
+                }
+                case "system": {
+                    String a = in.optString("action");
+                    if (!a.matches("lock|suspend|shutdown")) { reply.json(400, "{\"error\":\"bad-action\"}"); return; }
+                    o.put("do", "system").put("action", a);
+                    break;
+                }
+                case "kill": {
+                    if (!settings().optBoolean("allowKill", true)) { reply.json(403, "{\"error\":\"disabled\"}"); return; }
+                    int pid = in.optInt("pid", 0);
+                    if (pid <= 0 || !in.has("started")) { reply.json(400, "{\"error\":\"bad-process\"}"); return; }
+                    o.put("do", "kill").put("pid", pid).put("started", in.getLong("started"));
+                    break;
+                }
+                case "tasks/close": {
+                    if (!settings().optBoolean("allowKill", true)) { reply.json(403, "{\"error\":\"disabled\"}"); return; }
+                    int pid = in.optInt("pid", 0);
+                    if (pid <= 0 || !in.has("started")) { reply.json(400, "{\"error\":\"bad-process\"}"); return; }
+                    o.put("do", "close").put("pid", pid).put("started", in.getLong("started"));
+                    break;
+                }
+                case "button": {
+                    JSONObject b = button(in.optString("id"));
+                    if (b == null) { reply.json(404, "{\"error\":\"no-button\"}"); return; }
+                    JSONArray steps = b.optJSONArray("steps");
+                    for (int i = 0; steps != null && i < steps.length(); i++) if ("pomodoro".equals(steps.getJSONObject(i).optString("type"))) pomodoro = true;
+                    o.put("do", "steps").put("steps", steps == null ? new JSONArray() : steps);
+                    break;
+                }
+                default: reply.json(404, "{\"error\":\"not-found\"}"); return;
+            }
+            JSONObject r = ask(o, what.equals("button") ? 90_000 : 15_000);
+            if (r == null) { reply.json(504, "{\"error\":\"no-answer\"}"); return; }
+            if (pomodoro && r.optBoolean("ok")) tell("pomodoro", "{}");
+            // A profile's theme and page belong to the phone: the PC only said yes to them.
+            JSONArray ran = o.optJSONArray("steps");
+            for (int i = 0; r.optBoolean("ok") && ran != null && i < ran.length(); i++) {
+                JSONObject s = ran.getJSONObject(i);
+                if ("page".equals(s.optString("type"))) r.put("page", s.optString("page"));
+                if ("theme".equals(s.optString("type")) && s.optString("theme").matches("auto|midnight|light|amber|c-[\\w-]{1,40}")) setTheme(s.optString("theme"));
+            }
+            reply.json(200, r.toString());
+        }
+
+        private String timerNow() { synchronized (lock) { return timer == null ? "null" : timer.toString(); } }
+
+        private JSONArray installed() throws Exception {
+            synchronized (lock) { if (appsKept.length() > 0 && System.currentTimeMillis() - appsAt < 5 * 60_000) return appsKept; }
+            JSONObject r = ask(new JSONObject().put("do", "apps"), 30_000);
+            JSONArray list = r == null || r.optJSONArray("list") == null ? new JSONArray() : r.getJSONArray("list");
+            synchronized (lock) { appsKept = list; appsAt = System.currentTimeMillis(); }
+            return list;
+        }
+
+        private boolean isInstalled(String target) throws Exception {
+            JSONArray list = installed();
+            for (int i = 0; !target.isEmpty() && i < list.length(); i++) if (target.equals(list.getJSONObject(i).optString("target"))) return true;
+            return false;
+        }
+
+        private JSONObject crew(JSONObject order) throws Exception {
+            JSONObject r = ask(new JSONObject().put("do", "crew").put("json", order.toString()), 20_000);
+            return r == null || !r.has("out") ? null : new JSONObject(r.getString("out"));
+        }
+
+        private boolean claude(String route, Http.Request req, Http.Reply reply) throws Exception {
+            boolean permission = route.equals("POST /api/permission");
+            if (!permission && !req.path.startsWith("/api/ai/")) return false;
+            JSONObject s = ai.settings(), in = req.method.equals("POST") ? body(req) : new JSONObject(), o = new JSONObject();
+            boolean chat = s.optBoolean("chat"), tasks = s.optBoolean("tasks"), on = true;
+            String id = in.optString("id"), text = in.optString("text");
+            boolean good = id.length() <= 1000, words = !text.trim().isEmpty() && text.length() <= 8000;
+            switch (route) {
+                case "POST /api/permission": {
+                    String a = in.optString("answer");
+                    on = id.startsWith("own-") ? tasks : s.optBoolean("answers");
+                    good &= !id.isEmpty() && (a.equals("allow") || a.equals("always") || a.equals("deny"));
+                    good &= text.length() <= 8000;
+                    o.put("act", "answer").put("id", id).put("answer", a).put("text", text).put("answers", in.opt("answers"));
+                    break;
+                }
+                case "GET /api/ai/session": id = req.param("id"); good = !id.isEmpty() && id.length() <= 1000; o.put("act", "detail").put("id", id); break;
+                case "GET /api/ai/history": o.put("act", "history"); break;
+                case "GET /api/ai/projects": on = tasks; o.put("act", "projects"); break;
+                case "POST /api/ai/chat": {
+                    on = chat;
+                    if (in.optBoolean("fresh")) o.put("act", "chat-new"); else { good = words; o.put("act", "chat").put("text", text); }
+                    break;
+                }
+                case "POST /api/ai/task": {
+                    on = tasks;
+                    String path = in.optString("path");
+                    good &= words && (!id.isEmpty() || (!path.isEmpty() && path.length() <= 1000));
+                    if (!id.isEmpty()) o.put("act", "more").put("id", id); else o.put("act", "task").put("path", path);
+                    o.put("text", text);
+                    break;
+                }
+                case "POST /api/ai/stop": good &= !id.isEmpty(); o.put("act", "stop").put("id", id); break;
+                default: return false;
+            }
+            if (!on) { reply.json(403, "{\"error\":\"disabled\"}"); return true; }
+            if (!good) { reply.json(400, "{\"error\":\"bad-value\"}"); return true; }
+            answer(reply, crew(o));
+            return true;
+        }
+
+        private boolean desk(String route, Http.Request req, Http.Reply reply) throws Exception {
+            if (claude(route, req, reply)) return true;
+            switch (route) {
+                case "GET /api/screens": answer(reply, ask(new JSONObject().put("do", "screens"), 15_000)); return true;
+                case "POST /api/screens": {
+                    JSONObject in = body(req), o = new JSONObject();
+                    if (in.optBoolean("off")) o.put("do", "screens-off");
+                    else if (in.optString("mode").matches("extend|clone|internal|external")) o.put("do", "display").put("mode", in.getString("mode"));
+                    else if (in.has("brightness") && in.optInt("brightness", -1) >= 0 && in.optInt("brightness", -1) <= 100 && in.optString("id").length() < 100)
+                        o.put("do", "brightness").put("id", in.optString("id")).put("value", in.getInt("brightness"));
+                    else { reply.json(400, "{\"error\":\"bad-screen\"}"); return true; }
+                    answer(reply, ask(o, 15_000));
+                    return true;
+                }
+                case "GET /api/windows": answer(reply, ask(new JSONObject().put("do", "windows"), 15_000)); return true;
+                case "POST /api/windows": {
+                    JSONObject in = body(req);
+                    if (!in.optString("id").matches("\\d{1,20}") || !in.optString("action").matches("focus|min|max|restore|next|close")) { reply.json(400, "{\"error\":\"bad-window\"}"); return true; }
+                    answer(reply, ask(new JSONObject().put("do", "window").put("id", in.getString("id")).put("action", in.getString("action")), 15_000));
+                    return true;
+                }
+                case "GET /api/games": answer(reply, ask(new JSONObject().put("do", "games"), 20_000)); return true;
+                case "GET /api/games/cover": {
+                    if (!req.param("app").matches("\\d{1,10}")) { reply.json(400, "{\"error\":\"bad-game\"}"); return true; }
+                    JSONObject r = ask(new JSONObject().put("do", "game-cover").put("app", req.param("app")), 15_000);
+                    String data = r == null || r.isNull("data") ? "" : r.optString("data", "");
+                    if (data.isEmpty()) { reply.json(404, "{\"error\":\"no-cover\"}"); return true; }
+                    reply.send(200, "image/jpeg", android.util.Base64.decode(data, android.util.Base64.DEFAULT));
+                    return true;
+                }
+                // ---- Batch 4: the internet for widgets, the speed test, photos and packages ----
+                case "GET /api/fetch": {
+                    boolean image = "image".equals(req.param("kind"));
+                    Fetched got;
+                    try { got = fetchPublic(req.param("url"), image, 3); }
+                    catch (IllegalArgumentException e) { reply.json(400, "{\"error\":\"bad-url\"}"); return true; }
+                    catch (Exception e) { reply.json(502, "{\"error\":\"fetch-failed\"}"); return true; }
+                    reply.send(200, got.type, got.body, "X-Status: " + got.status, "Content-Security-Policy: default-src 'none'; sandbox");
+                    return true;
+                }
+                case "POST /api/open-link": {
+                    String link = body(req).optString("url");
+                    boolean ok;
+                    try { java.net.URI u = new java.net.URI(link); ok = link.length() <= 2000 && "https".equals(u.getScheme()) && u.getHost() != null && u.getUserInfo() == null; } catch (Exception e) { ok = false; }
+                    if (!ok) { reply.json(400, "{\"error\":\"bad-link\"}"); return true; }
+                    answer(reply, ask(new JSONObject().put("do", "open").put("target", link), 15_000));
+                    return true;
+                }
+                case "GET /api/speed": {
+                    JSONObject r = ask(new JSONObject().put("do", "speed"), 15_000);
+                    reply.json(r == null ? 504 : 200, r == null ? "{\"error\":\"no-answer\"}" : String.valueOf(r.opt("state")));
+                    return true;
+                }
+                case "POST /api/speed": answer(reply, ask(new JSONObject().put("do", "speed-start"), 15_000)); return true;
+                case "GET /api/photos": {
+                    if (req.param("folder").length() > 400) { reply.json(400, "{\"error\":\"bad-folder\"}"); return true; }
+                    JSONObject r = ask(new JSONObject().put("do", "photos").put("folder", req.param("folder")), 60_000);
+                    reply.json(r == null ? 504 : 200, r == null ? "{\"error\":\"no-answer\"}" : String.valueOf(r.opt("result")));
+                    return true;
+                }
+                case "GET /api/photos/get": {
+                    String file = req.param("path");
+                    if (file.isEmpty() || file.length() > 600 || !file.toLowerCase(java.util.Locale.ROOT).matches(".*\\.(jpe?g|png|heic|heif|webp|bmp|gif)")) { reply.json(400, "{\"error\":\"bad-photo\"}"); return true; }
+                    int max; try { max = Integer.parseInt(req.param("max")); } catch (Exception e) { max = 1600; }
+                    JSONObject r = ask(new JSONObject().put("do", "photo").put("path", file).put("max", max), 30_000);
+                    Object result = r == null ? null : r.opt("result");
+                    if (!(result instanceof JSONObject)) { reply.json(404, "{\"error\":\"no-photo\"}"); return true; }
+                    reply.json(200, result.toString());
+                    return true;
+                }
+                case "GET /api/parcels": reply.json(200, prefs.getString("parcels", "[]")); return true;
+                case "PUT /api/parcels": {
+                    JSONArray next = readParcels(new JSONArray(new String(req.body, java.nio.charset.StandardCharsets.UTF_8)));
+                    if (next == null) { reply.json(400, "{\"error\":\"bad-parcels\"}"); return true; }
+                    prefs.edit().putString("parcels", next.toString()).apply();
+                    reply.json(200, next.toString());
+                    return true;
+                }
+                // ---- Batch 5: the PC's search and pictures of its screens ----
+                case "GET /api/search/apps": reply.json(200, new JSONObject().put("list", installed()).toString()); return true;
+                case "GET /api/search/icon": {
+                    String target = req.param("target");
+                    byte[] png = isInstalled(target) ? iconFor(target) : null;
+                    if (png == null) { reply.json(404, "{\"error\":\"no-icon\"}"); return true; }
+                    reply.send(200, "image/png", png, "Cache-Control: private, max-age=86400");
+                    return true;
+                }
+                case "GET /api/search/files": {
+                    String q = req.param("q").trim();
+                    if (q.isEmpty()) { reply.json(200, "{\"list\":[]}"); return true; }
+                    answer(reply, ask(new JSONObject().put("do", "find").put("query", q.length() > 200 ? q.substring(0, 200) : q), 15_000));
+                    return true;
+                }
+                case "POST /api/search/open": {
+                    JSONObject in = body(req), o = new JSONObject();
+                    if (in.has("target")) {
+                        // Only an app Windows lists as installed, never any program by its path.
+                        if (!isInstalled(in.optString("target"))) { reply.json(400, "{\"error\":\"bad-app\"}"); return true; }
+                        o.put("do", "open-app").put("target", in.getString("target"));
+                    } else {
+                        String file = in.optString("path");
+                        if (file.isEmpty() || file.length() > 1000) { reply.json(400, "{\"error\":\"bad-file\"}"); return true; }
+                        o.put("do", "open-found").put("path", file).put("folder", in.optBoolean("folder"));
+                    }
+                    answer(reply, ask(o, 15_000));
+                    return true;
+                }
+                case "POST /api/capture": {
+                    String screen = body(req).optString("screen");
+                    if (screen.length() > 100) { reply.json(400, "{\"error\":\"bad-screen\"}"); return true; }
+                    JSONObject r = ask(new JSONObject().put("do", "capture").put("id", screen), 20_000);
+                    Object shot = r == null ? null : r.opt("result");
+                    if (!(shot instanceof JSONObject)) { reply.json(r == null ? 504 : 502, "{\"error\":\"no-capture\"}"); return true; }
+                    reply.json(200, shot.toString());
+                    return true;
+                }
+                case "POST /api/capture/copy": {
+                    String id = body(req).optString("id");
+                    if (!id.matches("[0-9a-f]{32}")) { reply.json(400, "{\"error\":\"bad-capture\"}"); return true; }
+                    answer(reply, ask(new JSONObject().put("do", "capture-copy").put("id", id), 15_000));
+                    return true;
+                }
+                case "POST /api/fps/allow": {
+                    answer(reply, ask(new JSONObject().put("do", "fps-allow"), 15_000));
+                    return true;
+                }
+                case "POST /api/games": {
+                    String id = body(req).optString("id");
+                    if (!id.matches("steam:\\d{1,10}|epic:[\\w.-]{1,100}")) { reply.json(400, "{\"error\":\"bad-game\"}"); return true; }
+                    answer(reply, ask(new JSONObject().put("do", "game-launch").put("id", id), 15_000));
+                    return true;
+                }
+                case "POST /api/call": {
+                    String action = body(req).optString("action");
+                    if (!action.matches("mic|camera|hand|leave")) { reply.json(400, "{\"error\":\"bad-action\"}"); return true; }
+                    answer(reply, ask(new JSONObject().put("do", "call").put("action", action), 15_000));
+                    return true;
+                }
+                case "POST /api/discord": {
+                    // The same keys as shared/types.ts discordKeys: they go in Discord → Settings → Keybinds.
+                    String keys;
+                    switch (body(req).optString("action")) {
+                        case "mute": keys = "ctrl+shift+f7"; break;
+                        case "deafen": keys = "ctrl+shift+f8"; break;
+                        case "leave": keys = "ctrl+shift+f9"; break;
+                        default: reply.json(400, "{\"error\":\"bad-action\"}"); return true;
+                    }
+                    JSONObject r = ask(new JSONObject().put("do", "steps").put("steps", new JSONArray().put(new JSONObject().put("type", "keys").put("keys", keys))), 15_000);
+                    reply.json(200, new JSONObject().put("ok", r != null && r.optBoolean("ok")).toString());
+                    return true;
+                }
+                case "POST /api/timer": {
+                    JSONObject in = body(req);
+                    if (in.optBoolean("cancel")) { synchronized (lock) { timer = null; } tell("timer", "null"); reply.json(200, "{\"timer\":null}"); return true; }
+                    String action = in.optString("action");
+                    boolean after = in.optBoolean("afterMedia");
+                    double minutes = in.isNull("minutes") ? -1 : in.optDouble("minutes", -1);
+                    if (!action.matches("suspend|shutdown|lock") || (minutes == -1 && !after) || (minutes != -1 && !(minutes >= 1 && minutes <= 1440))) { reply.json(400, "{\"error\":\"bad-timer\"}"); return true; }
+                    long now = System.currentTimeMillis();
+                    JSONObject t = new JSONObject().put("action", action).put("at", minutes == -1 ? JSONObject.NULL : (Object) (now + Math.round(minutes * 60_000))).put("afterMedia", after).put("started", now);
+                    synchronized (lock) { timer = t; }
+                    tell("timer", t.toString());
+                    pool.execute(() -> watchTimer(t));
+                    reply.json(200, new JSONObject().put("timer", t).toString());
+                    return true;
+                }
+                case "GET /api/clipboard": {
+                    if (System.currentTimeMillis() - clipAt > 1000) {
+                        clipAt = System.currentTimeMillis();
+                        JSONObject r = ask(new JSONObject().put("do", "clip-read"), 10_000);
+                        synchronized (lock) {
+                            if (r != null && r.optLong("seq", -1) != clipSeq) {
+                                clipSeq = r.optLong("seq", -1);
+                                clipHidden = r.optBoolean("hidden");
+                                String text = r.isNull("text") ? "" : r.optString("text");
+                                if (!clipHidden && !text.trim().isEmpty()) addClip(text, "pc");
+                            }
+                        }
+                    }
+                    synchronized (lock) { reply.json(200, new JSONObject().put("items", new JSONArray(clips)).put("hidden", clipHidden).toString()); }
+                    return true;
+                }
+                case "POST /api/clipboard": {
+                    String text = body(req).optString("text");
+                    if (text.isEmpty() || text.length() > 20_000) { reply.json(400, "{\"error\":\"bad-text\"}"); return true; }
+                    JSONObject r = ask(new JSONObject().put("do", "clip-write").put("text", text), 10_000);
+                    if (r != null && r.optBoolean("ok")) synchronized (lock) { addClip(text, "phone"); }
+                    answer(reply, r);
+                    return true;
+                }
+                case "GET /api/files": answer(reply, ask(new JSONObject().put("do", "files"), 15_000)); return true;
+                case "POST /api/files/part": {
+                    if (req.body.length > 2_200_000) { reply.json(413, "{\"error\":\"too-large\"}"); return true; }
+                    JSONObject o = new JSONObject().put("do", "file-put").put("id", req.param("id")).put("name", req.param("name"))
+                        .put("at", Long.parseLong(req.param("at").matches("\\d{1,15}") ? req.param("at") : "-1")).put("last", req.param("last").equals("1"))
+                        .put("data", android.util.Base64.encodeToString(req.body, android.util.Base64.NO_WRAP));
+                    JSONObject r = ask(o, 60_000);
+                    if (r == null || !r.optBoolean("ok")) { reply.json(r == null ? 504 : 400, "{\"error\":\"bad-part\"}"); return true; }
+                    reply.json(200, new JSONObject().put("name", r.optString("name")).toString());
+                    return true;
+                }
+                case "GET /api/files/get": {
+                    // Asked of the PC a piece at a time and passed straight on.
+                    String name = req.param("name");
+                    JSONObject first = ask(new JSONObject().put("do", "file-get").put("name", name).put("at", 0).put("len", 1_000_000), 60_000);
+                    if (first == null || !first.optBoolean("ok")) { reply.json(404, "{\"error\":\"no-file\"}"); return true; }
+                    long size = first.optLong("size");
+                    OutputStream out = reply.begin(200, "application/octet-stream", size, "Content-Disposition: attachment; filename*=UTF-8''" + java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20"));
+                    byte[] piece = android.util.Base64.decode(first.optString("data"), android.util.Base64.DEFAULT);
+                    long at = 0;
+                    while (true) {
+                        synchronized (out) { out.write(piece); }
+                        at += piece.length;
+                        if (at >= size || piece.length == 0) break;
+                        JSONObject next = ask(new JSONObject().put("do", "file-get").put("name", name).put("at", at).put("len", 1_000_000), 60_000);
+                        if (next == null || !next.optBoolean("ok")) break;
+                        piece = android.util.Base64.decode(next.optString("data"), android.util.Base64.DEFAULT);
+                    }
+                    synchronized (out) { out.flush(); }
+                    return true;
+                }
+                case "POST /api/files/open": answer(reply, ask(new JSONObject().put("do", "open-folder").put("which", body(req).optString("which")), 15_000)); return true;
+                case "GET /api/profiles": reply.json(200, profilesNow().toString()); return true;
+                case "POST /api/profiles": {
+                    if (req.body.length > 100_000) { reply.json(413, "{\"error\":\"too-large\"}"); return true; }
+                    JSONArray list = body(req).optJSONArray("list");
+                    if (!validProfiles(list)) { reply.json(400, "{\"error\":\"bad-profiles\"}"); return true; }
+                    JSONObject now = profilesNow();
+                    String active = now.isNull("active") ? null : now.optString("active");
+                    boolean kept = false;
+                    for (int i = 0; active != null && i < list.length(); i++) if (list.getJSONObject(i).getString("id").equals(active)) kept = true;
+                    JSONObject next = new JSONObject().put("list", list).put("active", kept ? active : JSONObject.NULL).put("before", kept ? now.opt("before") : JSONObject.NULL);
+                    keepProfiles(next);
+                    reply.json(200, next.toString());
+                    return true;
+                }
+                case "GET /api/profiles/options": {
+                    JSONObject o = ask(new JSONObject().put("do", "options"), 30_000), tk = ask(new JSONObject().put("do", "tasks"), 15_000);
+                    JSONObject audio = o == null ? null : o.optJSONObject("audio");
+                    java.util.TreeSet<String> names = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+                    JSONArray procs = tk == null ? null : tk.optJSONArray("procs");
+                    for (int i = 0; procs != null && i < procs.length(); i++) { String n = procs.optJSONObject(i) == null ? "" : procs.getJSONObject(i).optString("name"); if (!n.isEmpty()) names.add(n); }
+                    reply.json(200, new JSONObject().put("apps", o == null || o.optJSONArray("apps") == null ? new JSONArray() : o.getJSONArray("apps"))
+                        .put("procs", new JSONArray(names))
+                        .put("outputs", audio == null || audio.optJSONArray("outputs") == null ? new JSONArray() : audio.getJSONArray("outputs")).toString());
+                    return true;
+                }
+                case "POST /api/profiles/run": {
+                    if (req.body.length > 100_000) { reply.json(413, "{\"error\":\"too-large\"}"); return true; }
+                    JSONObject in = body(req);
+                    JSONArray steps = in.optJSONArray("steps");
+                    if (!profileSteps(steps)) { reply.json(400, "{\"error\":\"bad-steps\"}"); return true; }
+                    // Apps only from the PC's own list of installed ones.
+                    java.util.Set<String> wanted = new java.util.HashSet<>();
+                    for (int i = 0; i < steps.length(); i++) if ("app".equals(steps.getJSONObject(i).optString("type"))) wanted.add(steps.getJSONObject(i).optString("target"));
+                    if (!wanted.isEmpty()) {
+                        JSONObject o = ask(new JSONObject().put("do", "options"), 30_000);
+                        JSONArray apps = o == null ? null : o.optJSONArray("apps");
+                        for (int i = 0; apps != null && i < apps.length(); i++) wanted.remove(apps.getJSONObject(i).optString("target"));
+                        if (!wanted.isEmpty()) { reply.json(400, "{\"error\":\"bad-app\"}"); return true; }
+                    }
+                    JSONObject now = profilesNow();
+                    String active = in.isNull("active") ? null : in.optString("active", "\u0000");
+                    boolean known = active == null;
+                    JSONArray list = now.getJSONArray("list");
+                    for (int i = 0; !known && i < list.length(); i++) if (list.getJSONObject(i).getString("id").equals(active)) known = true;
+                    Object before = in.opt("before");
+                    if (!known || (active != null && !(before instanceof JSONObject)) || String.valueOf(before).length() > 5000) { reply.json(400, "{\"error\":\"bad-state\"}"); return true; }
+                    JSONObject r = ask(new JSONObject().put("do", "profile-steps").put("steps", steps), 120_000);
+                    if (r == null) { reply.json(504, "{\"error\":\"no-answer\"}"); return true; }
+                    for (int i = 0; i < steps.length(); i++) if ("theme".equals(steps.getJSONObject(i).optString("type"))) setTheme(steps.getJSONObject(i).getString("theme"));
+                    JSONObject next = new JSONObject().put("list", list).put("active", active == null ? JSONObject.NULL : active).put("before", active == null ? JSONObject.NULL : before);
+                    keepProfiles(next);
+                    int failed = r.optInt("failed", 0);
+                    reply.json(200, new JSONObject().put("ok", failed == 0).put("failed", failed).toString());
+                    return true;
+                }
+                case "GET /api/windows/thumb": {
+                    String w = req.param("w");
+                    if (!req.param("id").matches("\\d{1,20}") || !w.matches("\\d{2,4}")) { reply.json(400, "{\"error\":\"bad-window\"}"); return true; }
+                    JSONObject r = ask(new JSONObject().put("do", "thumb").put("id", req.param("id")).put("width", Integer.parseInt(w)), 15_000);
+                    String data = r == null || r.isNull("data") ? "" : r.optString("data", "");
+                    if (data.isEmpty()) { reply.json(404, "{\"error\":\"no-thumb\"}"); return true; }
+                    reply.send(200, "image/jpeg", android.util.Base64.decode(data, android.util.Base64.DEFAULT));
+                    return true;
+                }
+                case "GET /api/windows/tabs": {
+                    if (!req.param("id").matches("\\d{1,20}")) { reply.json(400, "{\"error\":\"bad-window\"}"); return true; }
+                    answer(reply, ask(new JSONObject().put("do", "tabs").put("id", req.param("id")), 15_000));
+                    return true;
+                }
+                case "POST /api/windows/tabs": {
+                    JSONObject in = body(req);
+                    int i = in.optInt("i", -1);
+                    if (!in.optString("id").matches("\\d{1,20}") || i < 0 || i > 100 || in.optString("name").length() > 500 || !in.optString("action").matches("select|close")) { reply.json(400, "{\"error\":\"bad-tab\"}"); return true; }
+                    answer(reply, ask(new JSONObject().put("do", "tab").put("id", in.getString("id")).put("i", i).put("name", in.optString("name")).put("action", in.getString("action")), 15_000));
+                    return true;
+                }
+                case "GET /api/notes": reply.json(200, prefs.getString("notes", "[]")); return true;
+                case "POST /api/notes": {
+                    JSONArray next = changeNotes(new JSONArray(prefs.getString("notes", "[]")), body(req));
+                    if (next == null) { reply.json(400, "{\"error\":\"bad-note\"}"); return true; }
+                    prefs.edit().putString("notes", next.toString()).apply();
+                    broadcast("notes", next.toString());
+                    reply.json(200, next.toString());
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private JSONObject profilesNow() throws Exception {
+            String saved = prefs.getString("profiles", null), on = prefs.getString("profilesOn", null);
+            JSONObject s = saved != null ? new JSONObject(saved) : new JSONObject().put("list", defaults().optJSONArray("profiles") == null ? new JSONArray() : defaults().getJSONArray("profiles"));
+            // The list goes with the phone; which one is on is each PC's own.
+            JSONObject mine = on == null ? s : new JSONObject(on).optJSONObject(id);
+            Object active = mine == null || mine.isNull("active") ? JSONObject.NULL : mine.get("active"), before = mine == null || mine.isNull("before") ? JSONObject.NULL : mine.get("before");
+            // One that was deleted from another PC is not on any more.
+            boolean known = false;
+            for (int i = 0; i < s.getJSONArray("list").length(); i++) known |= s.getJSONArray("list").getJSONObject(i).optString("id").equals(active);
+            return new JSONObject().put("list", s.getJSONArray("list")).put("active", known ? active : JSONObject.NULL).put("before", known ? before : JSONObject.NULL);
+        }
+
+        private void keepProfiles(JSONObject next) throws Exception {
+            String on = prefs.getString("profilesOn", null);
+            JSONObject all = on == null ? new JSONObject() : new JSONObject(on);
+            all.put(id, new JSONObject().put("active", next.get("active")).put("before", next.get("before")));
+            prefs.edit().putString("profiles", new JSONObject().put("list", next.getJSONArray("list")).toString()).putString("profilesOn", all.toString()).apply();
+            for (Session s : everyone()) s.tell("profiles", s.profilesNow().toString());
+        }
+
+        /** Fires the timer at its time, or once the music has been stopped for half a minute. */
+        private void watchTimer(JSONObject t) {
+            int quiet = 0;
+            try {
+                while (true) {
+                    Thread.sleep(5000);
+                    synchronized (lock) { if (timer != t) return; }
+                    boolean due = !t.isNull("at") && System.currentTimeMillis() >= t.getLong("at");
+                    if (!due && t.optBoolean("afterMedia")) {
+                        String snap;
+                        synchronized (lock) { snap = snapshot; }
+                        JSONObject media = snap == null ? null : new JSONObject(snap).optJSONObject("media");
+                        quiet = media != null && !media.optBoolean("playing") || media == null && snap != null ? quiet + 5 : 0;
+                        due = quiet >= 30;
+                    }
+                    if (!due) continue;
+                    synchronized (lock) { if (timer != t) return; timer = null; }
+                    tell("timer", "null");
+                    ask(new JSONObject().put("do", "system").put("action", t.getString("action")), 15_000);
+                    return;
+                }
+            } catch (Exception ignored) { }
+        }
+
+        private void addClip(String text, String from) throws Exception {
+            for (int i = clips.size() - 1; i >= 0; i--) if (clips.get(i).optString("text").equals(text)) clips.remove(i);
+            clips.add(0, new JSONObject().put("id", clipNext++).put("text", text).put("time", System.currentTimeMillis()).put("from", from));
+            while (clips.size() > 8) clips.remove(clips.size() - 1);
+        }
+    }
+
+    // ---- Settings, kept on the phone ----
+
+    private JSONObject defaults() throws Exception { return new JSONObject(asset("defaults.json")); }
+
+    private JSONObject settings() throws Exception {
+        String saved = prefs.getString("settings", null);
+        if (saved != null) {
+            JSONObject s = new JSONObject(saved);
+            // Settings that came later: what was saved before them gets their usual value.
+            JSONObject alerts = s.optJSONObject("alerts");
+            if (alerts != null && (!alerts.has("aiDone") || !alerts.has("meeting"))) {
+                // Kinds of alert that came later.
+                JSONObject all = defaults().getJSONObject("settings").getJSONObject("alerts");
+                for (java.util.Iterator<String> k = all.keys(); k.hasNext(); ) { String key = k.next(); if (!alerts.has(key)) alerts.put(key, all.get(key)); }
+            }
+            if (!s.has("alerts") || !s.has("autoPages")) {
+                JSONObject d = defaults().getJSONObject("settings");
+                for (java.util.Iterator<String> k = d.keys(); k.hasNext(); ) { String key = k.next(); if (!s.has(key)) s.put(key, d.get(key)); }
+            }
+            return s;
+        }
+        JSONObject s = defaults().getJSONObject("settings");
+        return s.put("lang", Locale.getDefault().getLanguage().equals("es") ? "es" : "en");
+    }
+
+    private static final String[][] LATER_PAGES = { { "tasks", "addedTasks" }, { "market", "addedMarket" }, { "desk", "addedDesk" }, { "meetings", "addedMeetings" } };
+
+    /** The AI page's new widgets, once (shared/layout.ts, growAi). */
+    private JSONArray growAi(JSONArray pages) throws Exception {
+        if (pages.toString().matches("(?s).*\"type\":\"(ask|usage)\".*")) return pages;
+        JSONArray all = defaults().getJSONArray("pages");
+        JSONObject fresh = null;
+        for (int i = 0; i < all.length(); i++) if ("ai".equals(all.getJSONObject(i).optString("id"))) fresh = all.getJSONObject(i);
+        for (int i = 0; fresh != null && i < pages.length(); i++) {
+            JSONObject p = pages.getJSONObject(i);
+            if (!"ai".equals(p.optString("id"))) continue;
+            for (String form : new String[] { "phone", "tablet" }) {
+                JSONArray list = p.getJSONArray(form), next = fresh.getJSONArray(form), out = new JSONArray();
+                StringBuilder shape = new StringBuilder();
+                boolean plain = true;
+                for (int j = 0; j < list.length(); j++) {
+                    JSONObject w = list.getJSONObject(j);
+                    shape.append(j > 0 ? " " : "").append(w.optString("type")).append(w.optInt("w"));
+                    plain &= w.optInt("h") == 1 && w.optString("title").isEmpty() && w.optString("accent").isEmpty() && w.optString("background").isEmpty() && !w.optBoolean("plain");
+                }
+                if (plain && shape.toString().equals(form.equals("phone") ? "claude1 copilot1 codex1 github1 agents4" : "claude2 copilot2 codex2 agents3 github3")) { p.put(form, next); continue; }
+                if (list.length() == 0) continue;
+                JSONObject ask = null, usage = null;
+                for (int j = 0; j < next.length(); j++) { String type = next.getJSONObject(j).optString("type"); if (type.equals("ask")) ask = next.getJSONObject(j); if (type.equals("usage")) usage = next.getJSONObject(j); }
+                out.put(ask);
+                for (int j = 0; j < list.length(); j++) out.put(list.get(j));
+                p.put(form, out.put(usage));
+            }
+        }
+        return pages;
+    }
+
+    private String pages() throws Exception {
+        String saved = prefs.getString("pages", null);
+        if (saved == null) return defaults().getJSONArray("pages").toString();
+        // Pages that came later: a design saved before one gets it once, and keeps it removed if removed.
+        for (String[] later : LATER_PAGES) {
+            if (prefs.getBoolean(later[1], false)) continue;
+            JSONArray list = new JSONArray(saved), all = defaults().getJSONArray("pages");
+            boolean has = false;
+            for (int i = 0; i < list.length(); i++) if (later[0].equals(list.getJSONObject(i).optString("id"))) has = true;
+            for (int i = 0; !has && i < all.length(); i++) if (later[0].equals(all.getJSONObject(i).optString("id"))) list.put(all.getJSONObject(i));
+            saved = list.toString();
+            prefs.edit().putString("pages", saved).putBoolean(later[1], true).apply();
+        }
+        if (!prefs.getBoolean("aiV2", false)) {
+            saved = growAi(new JSONArray(saved)).toString();
+            prefs.edit().putString("pages", saved).putBoolean("aiV2", true).apply();
+        }
+        return saved;
+    }
+
+    /** `list` in the order `ids` gives, if `ids` names every item once and nothing else; otherwise null. */
+    static JSONArray reorder(JSONArray list, JSONArray ids) throws Exception {
+        if (ids == null || ids.length() != list.length()) return null;
+        java.util.Map<String, Object> byId = new java.util.HashMap<>();
+        for (int i = 0; i < list.length(); i++) byId.put(list.getJSONObject(i).optString("id"), list.get(i));
+        JSONArray next = new JSONArray();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < ids.length(); i++) {
+            Object id = ids.opt(i);
+            if (!(id instanceof String) || !byId.containsKey(id) || !seen.add((String) id)) return null;
+            next.put(byId.get(id));
+        }
+        return next;
+    }
+
+    /** A panel can put the pages and the buttons in another order; it never sees or changes what they do. */
+    private void reorder(Http.Request req, Http.Reply reply) throws Exception {
+        JSONObject in = new JSONObject(req.text());
+        if (in.has("pages")) {
+            JSONArray next = reorder(new JSONArray(pages()), in.optJSONArray("pages"));
+            if (next == null) { reply.json(400, "{\"error\":\"bad-order\"}"); return; }
+            prefs.edit().putString("pages", next.toString()).apply();
+            broadcast("pages", pagesNow());
+            reply.json(200, "{\"ok\":true}");
+            return;
+        }
+        JSONObject c = control();
+        JSONArray groups = c.getJSONArray("groups");
+        for (int g = 0; g < groups.length(); g++) {
+            JSONObject group = groups.getJSONObject(g);
+            if (!group.optString("id").equals(in.optString("group"))) continue;
+            JSONArray next = reorder(group.getJSONArray("buttons"), in.optJSONArray("buttons"));
+            if (next == null) { reply.json(400, "{\"error\":\"bad-order\"}"); return; }
+            group.put("buttons", next);
+            prefs.edit().putString("control", c.toString()).apply();
+            broadcast("buttons", panelButtons().toString());
+            reply.json(200, "{\"ok\":true}");
+            return;
+        }
+        reply.json(404, "{\"error\":\"no-group\"}");
+    }
+
+    /** The settings the panel shows, with a theme being tried out on top. */
+    private JSONObject settingsNow() throws Exception {
+        JSONObject s = settings();
+        JSONObject t;
+        synchronized (lock) {
+            // An editor closed by force must not leave the panels on its trial theme for ever.
+            if (draftTheme != null && System.currentTimeMillis() - draftThemeAt > 5 * 60_000) draftTheme = null;
+            t = draftTheme;
+        }
+        if (t == null) return s;
+        JSONArray themes = s.optJSONArray("themes"), next = new JSONArray();
+        for (int i = 0; themes != null && i < themes.length(); i++) if (!themes.getJSONObject(i).optString("id").equals(t.optString("id"))) next.put(themes.get(i));
+        next.put(t);
+        return s.put("themes", next).put("theme", t.optString("id"));
+    }
+
+    private String pagesNow() throws Exception {
+        synchronized (lock) { if (draftPages != null) return draftPages; }
+        return pages();
+    }
+
+    private static final int MAX_SAVED = 4_000_000;
+
+    /** A setting may only change to the same kind of value it has; the city may also be cleared. */
+    private static boolean sameKind(Object known, Object v, String key) {
+        if (key.equals("city")) return v == JSONObject.NULL || (v instanceof JSONObject && ((JSONObject) v).has("lat") && ((JSONObject) v).has("lon") && ((JSONObject) v).optString("name").length() < 120);
+        if (key.equals("market")) {
+            if (!(v instanceof JSONArray) || ((JSONArray) v).length() > 30) return false;
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (int i = 0; i < ((JSONArray) v).length(); i++) { String s = ((JSONArray) v).optString(i, ""); if (!isSymbol(s) || !seen.add(s)) return false; }
+            return true;
+        }
+        if (key.equals("notify")) {
+            if (!(v instanceof JSONArray) || ((JSONArray) v).length() > 40) return false;
+            for (int i = 0; i < ((JSONArray) v).length(); i++) { String s = ((JSONArray) v).optString(i, ""); if (s.isEmpty() || s.length() > 60) return false; }
+            return true;
+        }
+        if (key.equals("alerts")) {
+            if (!(v instanceof JSONObject) || ((JSONObject) v).length() != ((JSONObject) known).length()) return false;
+            for (java.util.Iterator<String> k = ((JSONObject) known).keys(); k.hasNext(); ) {
+                JSONObject r = ((JSONObject) v).optJSONObject(k.next());
+                if (r == null || r.length() != 4 || !(r.opt("limit") instanceof Integer) || r.optInt("limit") < 0 || r.optInt("limit") > 500) return false;
+                for (String way : new String[] { "banner", "vibrate", "sound" }) if (!(r.opt(way) instanceof Boolean)) return false;
+            }
+            return true;
+        }
+        if (key.equals("autoPages")) {
+            JSONArray rules = v instanceof JSONObject ? ((JSONObject) v).optJSONArray("rules") : null;
+            if (rules == null || rules.length() > 20 || !(((JSONObject) v).opt("on") instanceof Boolean)) return false;
+            for (int i = 0; i < rules.length(); i++) {
+                JSONObject r = rules.optJSONObject(i);
+                if (r == null || r.optString("app").isEmpty() || r.optString("app").length() > 300 || r.optString("name").length() > 200 || r.optString("page").isEmpty() || r.optString("page").length() > 60) return false;
+            }
+            return true;
+        }
+        if (key.equals("themes")) return v instanceof JSONArray && ((JSONArray) v).length() <= 20 && v.toString().length() < 200_000;
+        if (known instanceof String) return v instanceof String && ((String) v).length() < 200;
+        if (known instanceof Boolean) return v instanceof Boolean;
+        if (known instanceof Number) return v instanceof Number;
+        return false;
+    }
+
+    // ---- Market prices, asked from Yahoo Finance by the phone itself (shared/market.ts reads them the same way) ----
+
+    private static final String YAHOO = "https://query1.finance.yahoo.com";
+    private static final java.util.Map<String, String> INTERVAL = new java.util.HashMap<String, String>() {{ put("1d", "5m"); put("5d", "30m"); put("1mo", "1d"); put("1y", "1wk"); }};
+    private String marketKey = "", marketKept = null;
+    private long marketAt;
+    private final java.util.Map<String, Object[]> charts = new java.util.HashMap<>();
+
+    static boolean isSymbol(String s) { return s != null && s.matches("[A-Za-z0-9.=^-]{1,20}"); }
+
+    private JSONArray marketSymbols() throws Exception {
+        JSONArray list = settings().optJSONArray("market");
+        return list != null ? list : defaults().getJSONObject("settings").getJSONArray("market");
+    }
+
+    private static JSONObject quote(String symbol, String range) {
+        try {
+            JSONObject r = getJson(YAHOO + "/v8/finance/chart/" + java.net.URLEncoder.encode(symbol, "UTF-8") + "?includePrePost=false&range=" + range + "&interval=" + INTERVAL.get(range))
+                .getJSONObject("chart").getJSONArray("result").getJSONObject(0);
+            JSONObject m = r.getJSONObject("meta");
+            if (!m.has("regularMarketPrice")) return null;
+            double price = m.getDouble("regularMarketPrice"), before = m.optDouble("chartPreviousClose", m.optDouble("previousClose", price));
+            JSONArray close = r.optJSONObject("indicators") == null ? null : r.getJSONObject("indicators").getJSONArray("quote").getJSONObject(0).optJSONArray("close"), series = new JSONArray();
+            for (int i = 0; close != null && i < close.length(); i++) if (!close.isNull(i)) series.put(close.getDouble(i));
+            while (series.length() > 120) series.remove(0);
+            String type = m.optString("instrumentType");
+            JSONObject regular = m.optJSONObject("currentTradingPeriod") == null ? null : m.getJSONObject("currentTradingPeriod").optJSONObject("regular");
+            long now = System.currentTimeMillis() / 1000;
+            boolean open = type.equals("CRYPTOCURRENCY") || (regular != null && now >= regular.optLong("start") && now < regular.optLong("end"));
+            String name = m.optString("shortName", m.optString("longName", symbol));
+            return new JSONObject().put("symbol", symbol).put("type", type).put("currency", m.optString("currency")).put("name", name.length() > 80 ? name.substring(0, 80) : name)
+                .put("price", price).put("change", price - before).put("pct", before == 0 ? 0 : (price - before) / before * 100).put("series", series).put("open", open);
+        } catch (Exception e) { return null; }
+    }
+
+    /** At most once a minute, and only while a panel asks. */
+    private String market() throws Exception {
+        JSONArray symbols = marketSymbols();
+        String key = symbols.toString();
+        synchronized (lock) { if (marketKept != null && key.equals(marketKey) && System.currentTimeMillis() - marketAt < 60_000) return marketKept; }
+        java.util.List<java.util.concurrent.Future<JSONObject>> asked = new java.util.ArrayList<>();
+        for (int i = 0; i < symbols.length(); i++) { String s = symbols.getString(i); asked.add(pool.submit(() -> quote(s, "1d"))); }
+        JSONArray quotes = new JSONArray(), failed = new JSONArray();
+        for (int i = 0; i < asked.size(); i++) {
+            JSONObject q = null;
+            try { q = asked.get(i).get(15, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception ignored) { }
+            if (q != null) quotes.put(q); else failed.put(symbols.getString(i));
+        }
+        String out = new JSONObject().put("quotes", quotes).put("failed", failed).put("at", System.currentTimeMillis()).toString();
+        synchronized (lock) { marketKept = out; marketKey = key; marketAt = System.currentTimeMillis(); }
+        return out;
+    }
+
+    private void marketChart(String symbol, String range, Http.Reply reply) throws Exception {
+        boolean listed = false;
+        JSONArray symbols = marketSymbols();
+        for (int i = 0; i < symbols.length(); i++) if (symbols.getString(i).equals(symbol)) listed = true;
+        if (!listed || !INTERVAL.containsKey(range)) { reply.json(400, "{\"error\":\"bad-symbol\"}"); return; }
+        String id = symbol + ":" + range;
+        Object[] kept;
+        synchronized (lock) { kept = charts.get(id); }
+        if (kept == null || System.currentTimeMillis() - (long) kept[0] > 5 * 60_000) {
+            JSONObject q = quote(symbol, range);
+            kept = new Object[] { System.currentTimeMillis(), q == null ? "null" : q.toString() };
+            synchronized (lock) { if (charts.size() > 100) charts.clear(); charts.put(id, kept); }
+        }
+        reply.json(200, (String) kept[1]);
+    }
+
+    // ---- App icons, asked from the PC once and kept while the app runs ----
+
+    /** The app a button opens, when it shows that app's own icon. */
+    private static String iconTarget(JSONObject b) {
+        if (!"app".equals(b.optString("icon"))) return null;
+        JSONArray steps = b.optJSONArray("steps");
+        for (int i = 0; steps != null && i < steps.length(); i++) {
+            JSONObject st = steps.optJSONObject(i);
+            if (st != null && "app".equals(st.optString("type")) && !st.optString("target").isEmpty()) return st.optString("target");
+        }
+        return null;
+    }
+
+    // ---- The weather, which the phone asks for itself: the PC may not be allowed out ----
+
+    private void refreshWeather(boolean now) {
+        try {
+            synchronized (lock) { if (!now && System.currentTimeMillis() < weatherAt) return; weatherAt = System.currentTimeMillis() + 15 * 60_000; }
+            JSONObject s = settings(), city = s.optJSONObject("city");
+            if (city == null) { synchronized (lock) { weather = null; } return; }
+            JSONObject d = getJson("https://api.open-meteo.com/v1/forecast?timezone=auto&forecast_days=4&forecast_hours=7&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&hourly=temperature_2m,weather_code,is_day"
+                + "&latitude=" + city.getDouble("lat") + "&longitude=" + city.getDouble("lon") + "&temperature_unit=" + ("F".equals(s.optString("units")) ? "fahrenheit" : "celsius"));
+            JSONObject daily = d.getJSONObject("daily");
+            JSONArray days = new JSONArray(), time = daily.getJSONArray("time");
+            for (int i = 0; i < time.length(); i++) days.put(new JSONObject().put("date", time.getString(i)).put("code", daily.getJSONArray("weather_code").get(i))
+                .put("max", daily.getJSONArray("temperature_2m_max").get(i)).put("min", daily.getJSONArray("temperature_2m_min").get(i)));
+            JSONArray hours = new JSONArray();
+            JSONObject hourly = d.optJSONObject("hourly");
+            if (hourly != null) {
+                JSONArray at = hourly.getJSONArray("time");
+                for (int i = 0; i < at.length(); i++) hours.put(new JSONObject().put("time", at.getString(i)).put("temp", hourly.getJSONArray("temperature_2m").get(i))
+                    .put("code", hourly.getJSONArray("weather_code").get(i)).put("day", hourly.getJSONArray("is_day").optInt(i) == 1));
+            }
+            JSONObject current = d.getJSONObject("current");
+            JSONObject w = new JSONObject().put("city", city.optString("name").split(",")[0]).put("temp", current.get("temperature_2m"))
+                .put("code", current.get("weather_code")).put("day", current.optInt("is_day", 1) == 1).put("days", days).put("hours", hours);
+            synchronized (lock) { weather = w.toString(); }
+        } catch (Exception e) {
+            synchronized (lock) { weatherAt = System.currentTimeMillis() + 60_000; }
+        }
+    }
+
+    private static JSONObject getJson(String url) throws Exception {
+        javax.net.ssl.HttpsURLConnection c = (javax.net.ssl.HttpsURLConnection) new java.net.URL(url).openConnection();
+        c.setConnectTimeout(10_000);
+        c.setReadTimeout(10_000);
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) PhoneDeck");
+        try (InputStream in = c.getInputStream()) {
+            if (c.getResponseCode() != 200) throw new IOException("http " + c.getResponseCode());
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0 && out.size() < 1_000_000) out.write(buf, 0, n);
+            return new JSONObject(out.toString("UTF-8"));
+        } finally { c.disconnect(); }
+    }
+
+    // ---- Calendars: the phone downloads them, each panel reads them ----
+
+    private JSONObject calendar() throws Exception {
+        String saved = prefs.getString("calendar", null);
+        return saved != null ? new JSONObject(saved) : defaults().getJSONObject("calendar");
+    }
+
+    /** The calendar settings if they are valid (the same rules as agent/calendar.ts), or null. */
+    static JSONObject readCalendar(String text) {
+        try {
+            Object v = new org.json.JSONTokener(text).nextValue();
+            if (!(v instanceof JSONObject)) return null;
+            JSONObject c = (JSONObject) v;
+            if (c.length() != 3 || !(c.opt("join") instanceof Boolean) || !(c.opt("feeds") instanceof JSONArray)) return null;
+            Object ws = c.opt("weekStart");
+            if (!(ws instanceof Integer) || ((Integer) ws != 0 && (Integer) ws != 1)) return null;
+            JSONArray feeds = c.getJSONArray("feeds"), out = new JSONArray();
+            if (feeds.length() > 20) return null;
+            java.util.Set<String> ids = new java.util.HashSet<>();
+            for (int i = 0; i < feeds.length(); i++) {
+                JSONObject f = feeds.optJSONObject(i);
+                if (f == null || f.length() != 4) return null;
+                String id = f.optString("id"), name = f.optString("name").trim(), color = f.optString("color"), url = f.optString("url").trim();
+                if (!id.matches("[\\w-]{1,40}") || name.isEmpty() || f.optString("name").length() > 40 || !color.matches("#[0-9a-fA-F]{6}")
+                    || url.length() > 2000 || !url.matches("(?i)(https?|webcal)://\\S+") || !ids.add(id)) return null;
+                out.put(new JSONObject().put("id", id).put("name", name).put("color", color.toLowerCase(Locale.ROOT)).put("url", url));
+            }
+            return new JSONObject().put("feeds", out).put("weekStart", ws).put("join", c.getBoolean("join"));
+        } catch (Exception e) { return null; }
+    }
+
+    /** What the panels read the calendars from: the files themselves. */
+    private JSONObject icsSource() throws Exception {
+        JSONObject c = calendar(), files = new JSONObject();
+        JSONArray feeds = c.getJSONArray("feeds"), cals = new JSONArray();
+        for (int i = 0; i < feeds.length(); i++) {
+            JSONObject f = feeds.getJSONObject(i);
+            cals.put(new JSONObject().put("id", f.getString("id")).put("name", f.getString("name")).put("color", f.getString("color")));
+            String text = icsFiles.get(f.getString("id"));
+            if (text != null) files.put(f.getString("id"), text);
+        }
+        return new JSONObject().put("calendars", cals).put("files", files).put("weekStart", c.getInt("weekStart")).put("join", c.getBoolean("join"));
+    }
+
+    private static final int ICS_MAX = 5_000_000;
+
+    /** Every 15 minutes, or now when the settings change. */
+    private void refreshCalendars(boolean now) {
+        try {
+            synchronized (lock) { if (!now && System.currentTimeMillis() < icsAt) return; icsAt = System.currentTimeMillis() + 15 * 60_000; }
+            JSONArray feeds = calendar().getJSONArray("feeds");
+            for (int i = 0; i < feeds.length(); i++) {
+                JSONObject f = feeds.getJSONObject(i);
+                String id = f.getString("id");
+                JSONObject was = icsStatus.get(id);
+                try {
+                    String body = download(f.getString("url").replaceFirst("(?i)^webcal://", "https://"));
+                    if (!body.substring(0, Math.min(2000, body.length())).toUpperCase(Locale.ROOT).contains("BEGIN:VCALENDAR")) throw new IOException("not-ics");
+                    int events = 0;
+                    for (int at = body.indexOf("BEGIN:VEVENT"); at >= 0; at = body.indexOf("BEGIN:VEVENT", at + 1)) events++;
+                    icsFiles.put(id, body);
+                    icsStatus.put(id, new JSONObject().put("at", System.currentTimeMillis()).put("error", "").put("events", events));
+                } catch (Exception e) {
+                    String m = e.getMessage() == null ? "" : e.getMessage();
+                    icsStatus.put(id, new JSONObject().put("at", was == null ? 0 : was.optLong("at")).put("error", m.matches("not-ics|http-\\d+|too-big") ? m : "network")
+                        .put("events", was == null ? 0 : was.optInt("events")));
+                }
+            }
+            broadcast("ics", icsSource().toString());
+        } catch (Exception ignored) { }
+    }
+
+    private static String download(String url) throws Exception {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        c.setConnectTimeout(30_000);
+        c.setReadTimeout(30_000);
+        c.setRequestProperty("Accept", "text/calendar, */*");
+        try {
+            int code = c.getResponseCode();
+            if (code != 200) throw new IOException("http-" + code);
+            if (c.getContentLengthLong() > ICS_MAX) throw new IOException("too-big");
+            try (InputStream in = c.getInputStream()) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); if (out.size() > ICS_MAX) throw new IOException("too-big"); }
+                return out.toString("UTF-8");
+            }
+        } finally { c.disconnect(); }
+    }
+
+    /** Only video call links from the hosts Phone Deck knows, over https (agent/calendar.ts callLink). */
+    static boolean isCallLink(String link) {
+        try {
+            java.net.URI u = new java.net.URI(link);
+            if (!"https".equalsIgnoreCase(u.getScheme()) || u.getHost() == null || u.getUserInfo() != null) return false;
+            String h = u.getHost().toLowerCase(Locale.ROOT);
+            return h.equals("meet.google.com") || h.equals("teams.microsoft.com") || h.equals("teams.live.com") || h.equals("whereby.com") || h.equals("meet.jit.si")
+                || h.equals("zoom.us") || h.endsWith(".zoom.us") || h.endsWith(".webex.com");
+        } catch (Exception e) { return false; }
+    }
+
+    // ---- Batch 2 for a PC connected by command: screens, windows, timer, clipboard, files and notes ----
+
+    private static JSONObject body(Http.Request req) throws Exception { return new JSONObject(req.text().isEmpty() ? "{}" : req.text()); }
+
+    /** Packages as shared/packages.ts readParcels checks them: at most 40, a short name, a known carrier, a plausible number. */
+    static JSONArray readParcels(JSONArray in) throws Exception {
+        if (in == null || in.length() > 40) return null;
+        JSONArray out = new JSONArray(); java.util.Set<String> ids = new java.util.HashSet<>();
+        for (int i = 0; i < in.length(); i++) {
+            JSONObject p = in.optJSONObject(i);
+            if (p == null) return null;
+            String id = p.optString("id"), name = p.optString("name").trim(), carrier = p.optString("carrier"), number = p.optString("number").trim();
+            if (!id.matches("[\\w-]{1,40}") || !ids.add(id) || name.length() > 40 || !number.matches("[A-Za-z0-9-]{4,40}")
+                || !carrier.matches("servientrega|coordinadora|interrapidisimo|envia|tcc|deprisa|c472|dhl|fedex|ups|usps|amazon|other")) return null;
+            out.put(new JSONObject().put("id", id).put("name", name).put("carrier", carrier).put("number", number));
+        }
+        return out;
+    }
+
+    static final class Fetched { int status; String type; byte[] body; }
+
+    /** The picture format of some bytes (JPEG, PNG, GIF or WebP), or "" when they are none of these. */
+    static String sniffImage(byte[] b) {
+        if (b.length > 3 && (b[0] & 255) == 0xff && (b[1] & 255) == 0xd8 && (b[2] & 255) == 0xff) return "image/jpeg";
+        if (b.length > 8 && (b[0] & 255) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return "image/png";
+        if (b.length > 6 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8') return "image/gif";
+        if (b.length > 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') return "image/webp";
+        return "";
+    }
+
+    /** A public address (not this phone, the home network or anything private), as agent/fetcher.ts isPublic. */
+    static boolean isPublic(java.net.InetAddress a) {
+        if (a.isAnyLocalAddress() || a.isLoopbackAddress() || a.isLinkLocalAddress() || a.isSiteLocalAddress() || a.isMulticastAddress()) return false;
+        byte[] b = a.getAddress();
+        if (b.length == 4) {
+            int x = b[0] & 255, y = b[1] & 255;
+            return !(x == 0 || (x == 100 && y >= 64 && y < 128) || (x == 198 && (y == 18 || y == 19)) || x >= 224);
+        }
+        return (b[0] & 0xfe) != 0xfc;   // fc00::/7, unique local
+    }
+
+    /**
+     * Reads a public https page for a widget, as agent/fetcher.ts does on the PC: never a private address,
+     * at most 3 MB, ten seconds, only text or images, three redirects at most (each one checked again).
+     */
+    static Fetched fetchPublic(String raw, boolean image, int hops) throws Exception {
+        java.net.URL url;
+        try { url = new java.net.URL(raw); } catch (Exception e) { throw new IllegalArgumentException("bad-url"); }
+        if (!"https".equals(url.getProtocol()) || url.getUserInfo() != null || (url.getPort() != -1 && url.getPort() != 443)) throw new IllegalArgumentException("bad-url");
+        for (java.net.InetAddress a : java.net.InetAddress.getAllByName(url.getHost())) if (!isPublic(a)) throw new IllegalArgumentException("bad-url");
+        javax.net.ssl.HttpsURLConnection c = (javax.net.ssl.HttpsURLConnection) url.openConnection();
+        c.setInstanceFollowRedirects(false); c.setConnectTimeout(10_000); c.setReadTimeout(10_000);
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (PhoneDeck)"); c.setRequestProperty("Accept", image ? "image/*" : "*/*");
+        try {
+            int status = c.getResponseCode();
+            String moved = c.getHeaderField("Location");
+            if (status >= 300 && status < 400 && moved != null && hops > 0) return fetchPublic(new java.net.URL(url, moved).toString(), image, hops - 1);
+            String type = String.valueOf(c.getContentType() == null ? "" : c.getContentType()).split(";")[0].trim().toLowerCase(java.util.Locale.ROOT);
+            // Some picture servers say only "binary data": allowed for images, then told apart by their first bytes.
+            boolean unnamed = image && type.matches("(application|binary)/octet-stream");
+            boolean fits = image ? type.matches("image/(jpeg|png|gif|webp|avif|svg\\+xml)") || unnamed
+                : type.isEmpty() || type.startsWith("text/") || type.matches("application/(json|xml|rss\\+xml|atom\\+xml|xhtml\\+xml|javascript)");
+            if (!fits) throw new java.io.IOException("bad-type");
+            java.io.InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            if (in != null) try (java.io.InputStream s = in) {
+                byte[] buf = new byte[16384]; int n;
+                while ((n = s.read(buf)) > 0) { out.write(buf, 0, n); if (out.size() > 3_000_000) throw new java.io.IOException("too-big"); }
+            }
+            Fetched f = new Fetched(); f.status = status; f.body = out.toByteArray();
+            f.type = unnamed ? sniffImage(f.body) : type.isEmpty() ? "text/plain" : type;
+            if (f.type.isEmpty()) throw new java.io.IOException("bad-type");
+            return f;
+        } finally { c.disconnect(); }
+    }
+
+    /** What the alerts that are on need the PC to look at (shared/alerts.ts, watchNeeds). */
+    private JSONObject watchNeeds() throws Exception {
+        JSONObject a = settings().optJSONObject("alerts");
+        if (a == null) return new JSONObject().put("net", false).put("downloads", false);
+        return new JSONObject().put("net", alertOn(a.optJSONObject("net"))).put("downloads", alertOn(a.optJSONObject("download")));
+    }
+
+    private static boolean alertOn(JSONObject r) { return r != null && (r.optBoolean("banner") || r.optBoolean("vibrate") || r.optBoolean("sound")); }
+
+    private void answer(Http.Reply reply, JSONObject r) throws Exception {
+        if (r == null) reply.json(504, "{\"error\":\"no-answer\"}"); else reply.json(200, r.toString());
+    }
+
+    // ---- Claude Code from the panel (agent/crew.cs does the work on the PC; agent/server.ts has the same routes) ----
+
+    private static boolean validProfiles(JSONArray list) throws Exception {
+        if (list == null || list.length() > 12) return false;
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject p = list.optJSONObject(i);
+            if (p == null || !p.optString("id").matches("[\\w-]{1,40}") || !ids.add(p.getString("id"))) return false;
+            String name = p.optString("name").trim();
+            if (name.isEmpty() || name.length() > 40 || p.optString("icon").length() > 60 || p.optString("color").length() > 20) return false;
+            JSONArray open = p.optJSONArray("open"), close = p.optJSONArray("close");
+            if (open == null || close == null || open.length() > 8 || close.length() > 8) return false;
+        }
+        return true;
+    }
+
+    /** Only the kinds of step a profile uses, each with sane values (the same rules as agent/control.ts). */
+    private static boolean profileSteps(JSONArray steps) throws Exception {
+        if (steps == null || steps.length() > 40) return false;
+        for (int i = 0; i < steps.length(); i++) {
+            JSONObject s = steps.optJSONObject(i);
+            if (s == null) return false;
+            int v = s.optInt("value", -1), vol = s.optInt("volume", -1);
+            boolean ok;
+            switch (s.optString("type")) {
+                case "brightness": ok = v >= 0 && v <= 100 && s.optString("screen").length() <= 100; break;
+                case "audio": ok = s.optString("target").matches("master|mic") && s.optString("action").matches("set|mute|unmute") && vol >= 0 && vol <= 100; break;
+                case "output": ok = !s.optString("id").isEmpty() && s.optString("id").length() <= 500; break;
+                case "display": ok = s.optString("mode").matches("extend|clone|internal|external"); break;
+                case "theme": ok = s.optString("theme").matches("auto|midnight|light|amber|c-[\\w-]{1,40}"); break;
+                case "close": ok = s.optString("name").matches("[^\\\\/:*?\"<>|]{1,100}"); break;
+                case "app": ok = !s.optString("target").isEmpty() && s.optString("target").length() <= 1000; break;
+                default: ok = false;
+            }
+            if (!ok) return false;
+        }
+        return true;
+    }
+
+    /** A profile's theme shows at once: it ends a theme left on trial, and "auto" is the day/night one. */
+    private void setTheme(String theme) throws Exception {
+        JSONObject set = settings();
+        if (theme.equals("auto")) set.put("autoTheme", true); else set.put("theme", theme).put("autoTheme", false);
+        prefs.edit().putString("settings", set.toString()).apply();
+        synchronized (lock) { draftTheme = null; }
+        broadcast("settings", settingsNow().toString());
+    }
+
+    /** shared agent/desk.ts changeNotes, for notes kept on the phone. */
+    static JSONArray changeNotes(JSONArray notes, JSONObject op) throws Exception {
+        String what = op.optString("op"), id = op.optString("id"), text = op.optString("text").trim();
+        if (text.length() > 500) text = text.substring(0, 500);
+        JSONArray out = new JSONArray();
+        boolean found = false;
+        switch (what) {
+            case "add":
+                if (text.isEmpty() || notes.length() >= 300) return null;
+                JSONObject added = new JSONObject().put("id", Long.toHexString(System.nanoTime())).put("text", text).put("done", false).put("at", System.currentTimeMillis());
+                String from = op.optString("from").trim();
+                if (!from.isEmpty()) added.put("from", from.substring(0, Math.min(from.length(), 120)));
+                out.put(added);
+                for (int i = 0; i < notes.length(); i++) out.put(notes.get(i));
+                return out;
+            case "toggle": case "edit": case "remove": case "clear":
+                for (int i = 0; i < notes.length(); i++) {
+                    JSONObject n = notes.getJSONObject(i);
+                    boolean me = n.optString("id").equals(id);
+                    found |= me;
+                    if (what.equals("remove") && me) continue;
+                    if (what.equals("clear") && n.optBoolean("done")) continue;
+                    if (what.equals("toggle") && me) n = new JSONObject(n.toString()).put("done", !n.optBoolean("done")).put("at", System.currentTimeMillis());
+                    if (what.equals("edit") && me) { if (text.isEmpty()) return null; n = new JSONObject(n.toString()).put("text", text); }
+                    out.put(n);
+                }
+                return (what.equals("toggle") || what.equals("edit")) && !found ? null : out;
+        }
+        return null;
+    }
+
+    /** The buttons, kept on the phone, so they come along to any PC. */
+    private JSONObject control() throws Exception {
+        String saved = prefs.getString("control", null);
+        if (saved == null) return new JSONObject(asset("defaults.json")).getJSONObject("control");
+        JSONObject c = new JSONObject(saved);
+        // Profiles were first a group of example buttons; they have their own place now.
+        if (!prefs.getBoolean("profilesV2", false)) {
+            JSONArray groups = c.getJSONArray("groups"), kept = new JSONArray();
+            for (int i = 0; i < groups.length(); i++) {
+                JSONObject g = groups.getJSONObject(i);
+                boolean examples = "profiles".equals(g.optString("id"));
+                JSONArray bs = g.optJSONArray("buttons");
+                for (int j = 0; examples && bs != null && j < bs.length(); j++) if (!bs.getJSONObject(j).optString("id").startsWith("profile-")) examples = false;
+                if (!examples) kept.put(g);
+            }
+            c.put("groups", kept);
+            prefs.edit().putString("control", c.toString()).putBoolean("profilesV2", true).apply();
+        }
+        return c;
+    }
+
+    private JSONObject button(String id) throws Exception {
+        JSONArray groups = control().getJSONArray("groups");
+        for (int g = 0; g < groups.length(); g++) {
+            JSONArray buttons = groups.getJSONObject(g).getJSONArray("buttons");
+            for (int i = 0; i < buttons.length(); i++) if (buttons.getJSONObject(i).getString("id").equals(id)) return buttons.getJSONObject(i);
+        }
+        return null;
+    }
+
+    /** The buttons as the panel shows them: without their steps. */
+    private JSONArray panelButtons() throws Exception {
+        JSONArray groups = control().getJSONArray("groups"), out = new JSONArray();
+        for (int g = 0; g < groups.length(); g++) {
+            JSONObject group = groups.getJSONObject(g);
+            JSONArray buttons = group.getJSONArray("buttons"), shown = new JSONArray();
+            for (int i = 0; i < buttons.length(); i++) {
+                JSONObject b = new JSONObject(buttons.getJSONObject(i).toString());
+                String target = iconTarget(b);
+                b.remove("steps");
+                shown.put(b.put("image", target == null ? "" : Integer.toHexString(("256:" + target).hashCode())));
+            }
+            out.put(new JSONObject().put("id", group.getString("id")).put("name", group.getString("name")).put("buttons", shown));
+        }
+        return out;
+    }
+
+    private static String imageType(byte[] b) {
+        if (b.length > 1 && (b[0] & 0xff) == 0x89 && b[1] == 0x50) return "image/png";
+        if (b.length > 1 && b[0] == 0x47 && b[1] == 0x49) return "image/gif";
+        if (b.length > 1 && b[0] == 0x42 && b[1] == 0x4d) return "image/bmp";
+        if (b.length > 11 && new String(b, 8, 4, StandardCharsets.US_ASCII).equals("WEBP")) return "image/webp";
+        return "image/jpeg";
+    }
+
+    /** To every panel, settings page and notice, whichever PC it is about. */
+    private void broadcast(String event, String data) { for (Session s : everyone()) s.tell(event, data); }
+
+    private static void write(OutputStream out, String event, String data) throws IOException {
+        synchronized (out) {
+            out.write(("event: " + event + "\ndata: " + data + "\n\n").getBytes(StandardCharsets.UTF_8));
+            out.flush();
+        }
+    }
+
+    // ---- Helpers ----
+
+    private String asset(String name) throws IOException { return new String(bytes(name), StandardCharsets.UTF_8); }
+
+    private byte[] bytes(String name) throws IOException {
+        AssetManager assets = context.getAssets();
+        try (InputStream in = assets.open(name)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return out.toByteArray();
+        }
+    }
+
+    private static String type(String file) {
+        String f = file.toLowerCase(Locale.ROOT);
+        if (f.endsWith(".html")) return "text/html; charset=utf-8";
+        if (f.endsWith(".js")) return "text/javascript; charset=utf-8";
+        if (f.endsWith(".css")) return "text/css; charset=utf-8";
+        if (f.endsWith(".svg")) return "image/svg+xml";
+        if (f.endsWith(".png")) return "image/png";
+        if (f.endsWith(".webmanifest")) return "application/manifest+json";
+        return "application/octet-stream";
+    }
+
+    private static String hex(byte[] b) {
+        StringBuilder s = new StringBuilder();
+        for (byte x : b) s.append(String.format("%02x", x));
+        return s.toString();
+    }
+}

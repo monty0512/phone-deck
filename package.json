@@ -1,0 +1,37 @@
+{
+  "name": "deskpilot",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Panel táctil para tu PC en cualquier teléfono o tablet",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node agent/main.ts --open",
+    "dev": "node --env-file=dev.env agent/main.ts",
+    "build": "vite build web",
+    "package": "npm run build && node installer/package.ts",
+    "android": "node installer/android.ts",
+    "check": "tsc -p tsconfig.json && svelte-check --tsconfig web/tsconfig.json",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "selfsigned": "^5.5.0",
+    "systeminformation": "^6.0.4"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tabler/icons-svelte": "^3.59.0",
+    "@types/node": "^24.19.5",
+    "@types/qrcode": "^1.5.6",
+    "@types/ws": "^8.18.2",
+    "svelte": "^5.61.1",
+    "svelte-check": "^4.8.1",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.4",
+    "ws": "^8.23.4"
+  }
+}

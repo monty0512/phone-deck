@@ -1,0 +1,46 @@
+name: check
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: npm test
+      - run: npm run package
+      # The package installs, starts, answers and goes away again.
+      - if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/try" && tar -xzf release/*.tar.gz -C "$RUNNER_TEMP/try" --strip-components 1
+          export PHONEDECK_TARGET="$RUNNER_TEMP/phone deck" DESKPILOT_HOME="$RUNNER_TEMP/data"
+          sh "$RUNNER_TEMP/try/install.sh"
+          for i in $(seq 30); do curl -sf http://127.0.0.1:8765/api/admin/state -o state.json && break; sleep 1; done
+          node -e 'const s = JSON.parse(require("fs").readFileSync("state.json", "utf8")); console.log(s.version, s.autostart); if (s.autostart !== false) process.exit(1)'
+          sh "$PHONEDECK_TARGET/uninstall.sh"
+          test ! -e "$PHONEDECK_TARGET"
+          ! curl -sf http://127.0.0.1:8765/api/admin/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone-deck-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            release/*.zip
+            release/*.tar.gz
