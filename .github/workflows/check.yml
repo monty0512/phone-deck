@@ -29,7 +29,10 @@ jobs:
       - if: runner.os == 'macOS'
         run: |
           sh test/mac-permissions.sh
-          PHONEDECK_MAC=1 node --test test/mac.test.ts
+          PHONEDECK_MAC=1 node --test test/mac.test.ts > mac.txt 2>&1 && ok=1 || ok=0
+          cat mac.txt
+          # What failed, where it can be read without opening the log.
+          [ $ok = 1 ] || { echo "::error title=mac::$(tail -c 3000 mac.txt | perl -pe 's/%/%25/g; s/\n/%0A/g')"; exit 1; }
       - run: npm run package
       # The package installs, starts, answers and goes away again.
       - if: runner.os != 'Windows'

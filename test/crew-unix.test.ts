@@ -9,7 +9,8 @@ import { after, before, test } from 'node:test';
 
 const sh = process.env.DESKPILOT_SH ?? (process.platform === 'win32' ? '' : '/bin/sh');
 const skip = !sh && 'only on Mac and Linux';
-const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'phonedeck-crew-')));
+// Claude does not work in the temporary folder, which on Linux is where every test's things are.
+const home = fs.realpathSync(fs.mkdtempSync(path.join(process.platform === 'linux' ? os.homedir() : os.tmpdir(), 'phonedeck-crew-')));
 /** As the shell writes it: on Windows, Git's own way. */
 const posix = (p: string) => (process.platform === 'win32' ? p.replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`).replaceAll('\\', '/') : p);
 const config = path.join(home, 'claude home'), project = path.join(home, 'work', 'Mi proyecto ñ');
