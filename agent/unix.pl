@@ -30,6 +30,11 @@ my $json = JSON::PP->new->ascii->canonical->allow_nonref;
 my $reader = JSON::PP->new->utf8->allow_nonref;
 my $main = $$;
 my @kids;
+# Two parts apart: Claude Code from the panel, and what only a Mac's own frameworks know. By command they come in the same download.
+my $byCommand = $link{key} !~ /^\@\@/;
+my %part = (crew => [4, 'crew.pl'], mac => [5, 'mac.js']);
+$_ = $byCommand ? slurp("/dev/fd/$_->[0]") : dirname(__FILE__) . "/$_->[1]" for values %part;
+sub part { my $p = $part{$_[0]}; $byCommand ? $p : slurp($p) }
 $SIG{PIPE} = 'IGNORE';
 
 sub yes { $_[0] ? JSON::PP::true : JSON::PP::false }
@@ -111,6 +116,8 @@ sub launch {
     1;
 }
 
+my ($macPid, $macIn, $macOut, $macBad) = (0, undef, undef, 0);
+my (%needed, $inJob, $why);
 # Slow work beside everything else: its answer is collected when it is ready.
 my @jobs;
 sub job {
@@ -121,7 +128,10 @@ sub job {
     if (!$pid) {
         close $r;
         $SIG{$_} = 'DEFAULT' for qw(INT TERM HUP);
+        # The helpers belong to the one that started them.
+        ($macPid, $inJob, @kids) = (0, 1);
         my $a = eval { $do->() };
+        mac_stop();
         binmode $w; print $w $json->encode($a || { problem => 'failed', ok => yes(0) }); close $w;
         POSIX::_exit(0);
     }
@@ -145,6 +155,58 @@ sub finished {
 }
 
 sub osa { my ($secs, @lines) = @_; my $o = run($secs, 'osascript', map { ('-e', $_) } @lines); return undef unless defined $o; $o =~ s/\n$//; text($o) }
+
+# What only macOS's own frameworks know: mac.js in the Mac's own osascript, which stays open and answers one line per question.
+sub mac_stop { return unless $macPid; close $macIn; close $macOut; kill 'KILL', $macPid; waitpid $macPid, 0; my $p = $macPid; @kids = grep { $_ != $p } @kids; $macPid = 0 }
+sub mac_ask {
+    my ($o, $secs) = @_;
+    return undef unless $mac;
+    if (!$macPid) {
+        # Started again and again it would only waste time.
+        return undef if time < $macBad;
+        $macBad = time + 5;
+        $macPid = eval { open2($macOut, $macIn, 'osascript', '-l', 'JavaScript', '-e', part('mac'), 'serve') } or return undef;
+        push @kids, $macPid;
+        binmode $_ for $macIn, $macOut; $macIn->autoflush(1); $macOut->blocking(0);
+    }
+    print $macIn $json->encode($o), "\n" or do { mac_stop(); return undef };
+    my $line = line_from($macOut, $secs || 5);
+    if (!defined $line) { mac_stop(); return undef }
+    my $a = eval { $reader->decode($line) };
+    ref $a ? $a : undef;
+}
+# One line of what a program writes, or undef when it takes too long or ends.
+sub line_from {
+    my ($h, $secs) = @_;
+    my ($buf, $until) = ('', time + $secs);
+    while ($buf !~ /\n/) {
+        my $left = $until - time;
+        return undef if $left <= 0;
+        my $bits = ''; vec($bits, fileno $h, 1) = 1;
+        select $bits, undef, undef, $left;
+        my $got = sysread $h, $buf, 65536, length $buf;
+        return undef if defined $got && !$got;
+    }
+    $buf =~ s/\n.*//s;
+    $buf;
+}
+# macOS lets a program do these only when its user says so. It is asked for once, and said in this window.
+sub need {
+    my $what = shift;
+    $why = $what;
+    # Said by the one that stays, or it would be said every time.
+    return if $inJob || $needed{$what}++;
+    mac_ask({ do => 'allow', what => $what }, 5);
+    return unless $byCommand;
+    my $es = $link{lang} ne 'en';
+    my %where = $es ? (access => 'Accesibilidad', screen => "Grabaci\xc3\xb3n de pantalla y audio del sistema", sound => "Grabaci\xc3\xb3n de pantalla y audio del sistema") : (access => 'Accessibility', screen => 'Screen & System Audio Recording', sound => 'Screen & System Audio Recording');
+    my %for = $es ? (access => 'usar los atajos de teclado y manejar las ventanas', screen => 'ver las miniaturas de las ventanas y capturar la pantalla', sound => "que el visualizador oiga la m\xc3\xbasica") : (access => 'use keyboard shortcuts and control windows', screen => 'see window pictures and take screenshots', sound => 'let the visualizer hear the music');
+    print $es ? "  Para $for{$what}, permite Terminal en:\n  Ajustes del Sistema > Privacidad y seguridad > $where{$what}\n" : "  To $for{$what}, allow Terminal in:\n  System Settings > Privacy & Security > $where{$what}\n";
+    # macOS does not offer Terminal by itself in this list.
+    print $es ? "  En la lista de abajo, \"Solo grabaci\xc3\xb3n de audio del sistema\", pulsa + y elige\n  Aplicaciones > Utilidades > Terminal.\n" : "  In the list below, \"System Audio Recording Only\", press + and choose\n  Applications > Utilities > Terminal.\n" if $what eq 'sound';
+    print $es ? "  Despu\xc3\xa9s cierra Terminal del todo (Cmd+Q) y conecta otra vez.\n\n" : "  Then quit Terminal (Cmd+Q) and connect again.\n\n" if $what ne 'access';
+    print "\n" if $what eq 'access';
+}
 
 # ---- What does not change ----
 sub host_name {
@@ -385,33 +447,56 @@ sub set_output { !$mac && defined $_[0] && works(3, 'pactl', 'set-default-sink',
 
 # ---- What is playing ----
 my @mpris = ('/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player');
-my ($player, $trackId, $coverKey, $cover, $mediaWait) = ('', '', '', undef, 0);
+my ($player, $trackId, $coverKey, $cover) = ('', '', '', undef);
 
 sub mac_player {
     my %on;
     for (split /\n/, run(3, 'ps', '-axo', 'comm=') || '') { $on{$1} = 1 if m{/(Spotify|Music)\.app/Contents/MacOS/\1$} }
     grep { $on{$_} } qw(Spotify Music);
 }
-sub mac_media {
-    return undef if time < $mediaWait;
+# Older Macs, and players macOS says nothing of: asked one by one. The Mac asks its user once whether Terminal may control
+# the player, so this waits aside for the answer as long as it takes.
+my ($askedAt, $asking, $told, $artFor, $artIs, $artTries) = (0, 0, undef, '', '', 0);
+sub ask_players {
     my @paused;
     for my $app (mac_player()) {
-        my $art = $app eq 'Spotify' ? 'artwork url of t' : '""';
         my $long = $app eq 'Spotify' ? '(duration of t)' : '((duration of t) * 1000)';
-        my $o = osa(4, "tell application \"$app\"", 'set s to player state as text', 'if s is "stopped" then return ""', 'set t to current track', 'set d to (character id 31)',
-            "return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & ((round $long) as text) & d & ((round (player position * 1000)) as text) & d & $art", 'end tell');
-        # The Mac asks once whether Terminal may control the player; until then, and after a no, not every second.
-        if (!defined $o) { $mediaWait = time + 30; next }
-        my ($s, $title, $artist, $album, $length, $at, $url) = split /\x1f/, $o;
+        my $o = osa(80, "tell application \"$app\"", 'set s to player state as text', 'if s is "stopped" then return ""', 'set t to current track', 'set d to (character id 31)',
+            "return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & ((round $long) as text) & d & ((round (player position * 1000)) as text)", 'end tell');
+        return { denied => 1 } unless defined $o;
+        my ($s, $title, $artist, $album, $length, $at) = split /\x1f/, $o;
         next unless defined $title;
-        s/[^\d]//g for $length, $at;
-        my $m = { title => $title, artist => $artist, album => $album, playing => yes($s eq 'playing'), length => ($length || 0) + 0, at => ($at || 0) + 0, seek => yes($length), source => $app, art => $url || '' };
-        if ($s eq 'playing') { $player = $app; return $m }
-        push @paused, [$app, $m];
+        s/\D//g for $length, $at;
+        my $m = { title => $title, artist => $artist, album => $album, playing => yes($s eq 'playing'), length => ($length || 0) + 0, at => ($at || 0) + 0, app => $app, when => now_ms() };
+        return { media => $m } if $s eq 'playing';
+        push @paused, $m;
     }
-    return undef unless @paused;
-    $player = $paused[0][0];
-    $paused[0][1];
+    { media => $paused[0] };
+}
+sub mac_done {
+    my ($id, $r) = @_;
+    if ($id eq 'players') { $asking = 0; $told = $r->{media}; $askedAt = time + ($r->{denied} || $r->{problem} ? 60 : 0) }
+}
+sub mac_media {
+    my $m = mac_ask({ do => 'media' }, 4);
+    if (!$m || !$m->{title}) {
+        $m = undef;
+        if (mac_player()) {
+            if (!$asking && time - $askedAt >= 2) { $asking = 1; $askedAt = time; job('players', \&ask_players) }
+            if ($told) { $m = { %$told }; $m->{at} = $m->{at} + now_ms() - $m->{when} if $m->{playing}; $m->{at} = $m->{length} if $m->{length} && $m->{at} > $m->{length} }
+        } else { $told = undef }
+        return undef unless $m;
+    }
+    my $app = $m->{app} || '';
+    $player = $app;
+    my $song = join "\x1f", $app, map { defined $m->{$_} ? $m->{$_} : '' } qw(title artist album);
+    ($artFor, $artIs, $artTries) = ($song, '', 0) if $song ne $artFor;
+    if (!$artIs) {
+        # The picture may come a moment after the song. When there is none, the app's own icon.
+        my $r = mac_ask({ do => 'art' }, 4) || {};
+        if ($r->{data} && $r->{title} eq $m->{title}) { $artIs = "data:image/jpeg;base64,$r->{data}" } elsif (++$artTries >= 5) { $artIs = 'icon' }
+    }
+    { title => $m->{title}, artist => $m->{artist}, album => $m->{album}, playing => yes($m->{playing}), length => $m->{length}, at => $m->{at}, seek => yes($m->{length}), source => $app, art => $artIs eq 'icon' ? "app:$app" : $artIs };
 }
 sub prop { my ($who, @names) = @_; my $o = run(2, 'busctl', '--user', '--json=short', 'get-property', $who, @mpris, @names); defined $o ? map { eval { $reader->decode($_)->{data} } } split /\n/, $o : () }
 sub linux_media {
@@ -445,6 +530,7 @@ sub media {
         my $data;
         if ($art =~ m{^file://(/.+)}) { my $f = $1; $f =~ s/%([0-9a-f]{2})/chr hex $1/gie; $data = slurp(bytes($f)) if -s bytes($f) && -s _ < 5e6 }
         elsif ($art =~ m{^https://}) { $data = run(6, 'curl', '-qsfL', '--proto', '=https', '--max-filesize', '5000000', '--max-time', '5', '--', $art) }
+        elsif ($art =~ m{^app:(.+)}) { my $t = app_like($1); $data = icon($t, 512) if $t }
         elsif ($art =~ m{^data:image/[\w+.-]+;base64,(.+)}s) { $data = decode_base64($1) }
         $cover = { name => substr(sha1_hex($data), 0, 16), data => encode_base64($data, '') } if $data;
     }
@@ -456,8 +542,11 @@ sub media_act {
     media() unless $player;
     return 0 unless $player;
     if ($mac) {
+        my $r = mac_ask({ do => 'media-act', action => $action, at => $at }, 4);
+        return 1 if $r && $r->{ok};
+        return 0 unless $player =~ /^(Spotify|Music)$/;
         my $do = { toggle => 'playpause', next => 'next track', previous => 'previous track', seek => 'set player position to ' . sprintf('%.1f', ($at || 0) / 1000) }->{$action} or return 0;
-        return defined osa(4, "tell application \"$player\" to $do") ? 1 : 0;
+        return defined osa(8, "tell application \"$player\" to $do") ? 1 : 0;
     }
     if ($action eq 'seek') { return $trackId && works(3, 'busctl', '--user', 'call', $player, @mpris, 'SetPosition', 'ox', $trackId, int(($at || 0) * 1000)) }
     my $do = { toggle => 'PlayPause', next => 'Next', previous => 'Previous' }->{$action} or return 0;
@@ -469,16 +558,28 @@ my %x11 = (win => 'super', enter => 'Return', esc => 'Escape', tab => 'Tab', spa
     pageup => 'Prior', pagedown => 'Next', left => 'Left', up => 'Up', right => 'Right', down => 'Down', printscreen => 'Print', plus => 'plus', '-' => 'minus', ',' => 'comma', '.' => 'period');
 my %macKeys = (enter => 36, tab => 48, space => 49, backspace => 51, esc => 53, home => 115, pageup => 116, delete => 117, end => 119, pagedown => 121, left => 123, right => 124, down => 125, up => 126,
     f1 => 122, f2 => 120, f3 => 99, f4 => 118, f5 => 96, f6 => 97, f7 => 98, f8 => 100, f9 => 101, f10 => 109, f11 => 103, f12 => 111);
-my %macMods = (ctrl => 'control down', shift => 'shift down', alt => 'option down', win => 'command down');
+# The keys a Mac uses for what these do on Windows. Besides, Ctrl with a letter is Command there.
+my %twinKeys = ('alt+tab' => 'win+tab', 'alt+f4' => 'win+q', 'ctrl+f4' => 'win+w', 'win+d' => 'f11', 'win+l' => 'ctrl+win+q', 'win+tab' => 'ctrl+up', 'shift+win+s' => 'shift+win+4', 'printscreen' => 'shift+win+3',
+    'win+printscreen' => 'shift+win+3', 'alt+printscreen' => 'shift+win+4', 'f5' => 'win+r', 'ctrl+f5' => 'shift+win+r', 'f11' => 'ctrl+win+f', 'alt+enter' => 'ctrl+win+f', 'ctrl+y' => 'shift+win+z', 'ctrl+win+left' => 'ctrl+left', 'ctrl+win+right' => 'ctrl+right',
+    'ctrl+home' => 'win+up', 'ctrl+end' => 'win+down', 'ctrl+left' => 'alt+left', 'ctrl+right' => 'alt+right', 'ctrl+backspace' => 'alt+backspace');
+# Where each letter is on an American keyboard; mac.js finds the place it has on this one.
+my %macPlace = do { my $k = 0; map { ($_ => $k++) } split //, "asdfhgzxcv\0bqweryt123465=97-80]ou[ip\0lj'k;\\,/nm." };
 sub press {
     my @parts = map { s/^\s+|\s+$//gr } split /\+/, lc(defined $_[0] ? $_[0] : '');
     my $key = pop @parts;
-    return 0 if !defined $key || grep { !$macMods{$_} } @parts;
+    return 0 if !defined $key || grep { !/^(ctrl|shift|alt|win)$/ } @parts;
     return 0 unless $key =~ /^[a-z0-9]$/ || $key =~ /^f([1-9]|1\d|2[0-4])$/ || $x11{$key} && $key ne 'win';
     if ($mac) {
-        my $what = $macKeys{$key} ? "key code $macKeys{$key}" : length $key == 1 ? "keystroke \"$key\"" : $key eq 'plus' ? 'keystroke "+"' : return 0;
-        $what .= ' using {' . join(', ', map { $macMods{$_} } @parts) . '}' if @parts;
-        return defined osa(5, "tell application \"System Events\" to $what") ? 1 : 0;
+        return open_target('/System/Library/CoreServices/Finder.app') if $key eq 'e' && "@parts" eq 'win';
+        my $twin = $twinKeys{ join '+', sort(@parts), $key };
+        if ($twin) { @parts = split /\+/, $twin; $key = pop @parts }
+        elsif ($key =~ /^[a-z0-9]$/ && !grep { $_ eq 'win' } @parts) { @parts = map { $_ eq 'ctrl' ? 'win' : $_ } @parts }
+        $key = '=' if $key eq 'plus';
+        my $code = defined $macKeys{$key} ? $macKeys{$key} : $macPlace{$key};
+        return 0 unless defined $code;
+        my $r = mac_ask({ do => 'key', code => $code, char => $key =~ /^[a-z]$/ ? $key : '', mods => [@parts] }, 5) || {};
+        need('access') if $r->{access};
+        return $r->{ok} ? 1 : 0;
     }
     my $k = $x11{$key} || ($key =~ /^f\d/ ? uc $key : $key);
     if ($ENV{WAYLAND_DISPLAY} && have('wtype')) {
@@ -535,9 +636,51 @@ sub open_target {
     launch('xdg-open', $t);
 }
 
+# Buttons are the same for every computer, so one made for Windows opens here the app with the same name.
+my @twins = (['explorer', 'explorador de archivos', 'file explorer', 'finder', 'files', 'archivos'], ['ms settings', 'configuracion', 'settings', 'ajustes', 'system settings', 'system preferences'],
+    ['cmd', 'powershell', 'pwsh', 'wt', 'windows powershell', 'windows terminal', 'simbolo del sistema', 'command prompt', 'terminal'], ['notepad', 'bloc de notas', 'textedit', 'gedit', 'text editor'],
+    ['calc', 'calculadora', 'calculatorapp', 'calculator'], ['taskmgr', 'administrador de tareas', 'task manager', 'activity monitor', 'system monitor'], ['msedge', 'edge', 'microsoft edge'], ['chrome', 'google chrome'],
+    ['brave', 'brave browser'], ['code', 'vs code', 'visual studio code'], ['winword', 'word', 'microsoft word'], ['excel', 'microsoft excel'], ['powerpnt', 'powerpoint', 'microsoft powerpoint'], ['outlook', 'olk', 'microsoft outlook'],
+    ['ms teams', 'teams', 'microsoft teams'], ['zoom', 'zoom workplace', 'zoom us'], ['snippingtool', 'recortes', 'snipping tool', 'screenshot'], ['fotos', 'microsoft photos', 'photos'], ['camara', 'windowscamera', 'camera', 'photo booth'],
+    ['correo', 'mail', 'hxoutlook'], ['calendario', 'calendar'], ['reloj', 'clock'], ['wmplayer', 'reproductor multimedia', 'media player', 'quicktime player'], ['obs64', 'obs studio', 'obs'], ['epicgameslauncher', 'epic games launcher'], ['spotify'], ['steam']);
+sub plain_name {
+    my $n = lc text($_[0]);
+    $n =~ tr/\x{e1}\x{e9}\x{ed}\x{f3}\x{fa}\x{fc}\x{f1}/aeiouun/;
+    $n =~ s/^.*[\\\/!]//; $n =~ s/\.(lnk|exe|app|desktop|url|appref-ms)$//; $n =~ s/[^\p{L}\p{N}]+/ /g; $n =~ s/^ | $//g;
+    $n;
+}
+# Every name one app may have, the given ones first.
+sub names_of { my %seen; my @n = grep { length && !$seen{$_}++ } map { plain_name($_) } grep { defined } @_; for my $n (@n[0 .. $#n]) { for my $t (@twins) { push @n, grep { !$seen{$_}++ } @$t if grep { $_ eq $n } @$t } } @n }
+my ($appsKept, $appsAt) = (undef, 0);
+sub app_like {
+    my @names = names_of(@_) or return undef;
+    ($appsKept, $appsAt) = (apps(), time) if !$appsKept || time - $appsAt > 60;
+    my @all = map { [$_->{target}, plain_name($_->{name}), plain_name($_->{target})] } @$appsKept, $mac ? { name => 'Finder', target => '/System/Library/CoreServices/Finder.app' } : ();
+    for my $n (@names) { for (@all) { return $_->[0] if $_->[1] eq $n || $_->[2] eq $n } }
+    for my $n (grep { length > 3 } @names) { for (@all) { return $_->[0] if index(" $_->[1] ", " $n ") >= 0 || length $_->[1] > 3 && index(" $n ", " $_->[1] ") >= 0 } }
+    undef;
+}
+sub foreign { $_[0] =~ m{^([A-Za-z]:[\\/]|\\\\|shell:|ms-settings:|%\w+%)} || $_[0] =~ /\.(lnk|exe)$/i || $_[0] =~ m{^/.+\.(app|desktop)$} && !-e bytes($_[0]) }
+sub open_app {
+    my ($t, $name) = map { defined $_ ? $_ : '' } @_[0, 1];
+    return open_target($t) unless foreign($t);
+    # The user's own folders have the same place on every computer.
+    if ($t =~ m{^[A-Za-z]:[\\/]Users[\\/][^\\/]+(?:[\\/]OneDrive)?(?:[\\/](Desktop|Documents|Downloads|Music|Pictures|Videos)((?:[\\/].*)?))?$}i) {
+        my ($where, $rest) = (ucfirst lc($1 || ''), defined $2 ? $2 : '');
+        $where = 'Movies' if $mac && $where eq 'Videos';
+        $rest =~ s{\\}{/}g;
+        my $path = "$home/$where$rest"; $path =~ s{/+$}{};
+        return open_target(text($path)) if -e bytes($path);
+    }
+    my $app = app_like($name, $t =~ /^ms-settings:/ ? 'ms-settings' : $t);
+    if (!$app) { $why = 'no-app'; return 0 }
+    open_target($app);
+}
+
 # A picture of an app as PNG.
 sub icon {
     my ($t, $size) = (bytes($_[0]), $_[1] || 256);
+    if (foreign(text($t))) { $t = bytes(app_like(text($t))) or return undef }
     if ($mac) {
         return undef unless $t =~ m{^/.+\.app$} && -d $t;
         my $name = run(3, 'defaults', 'read', "$t/Contents/Info", 'CFBundleIconFile') || run(3, 'defaults', 'read', "$t/Contents/Info", 'CFBundleIconName') || return undef;
@@ -617,12 +760,12 @@ sub open_apps {
 }
 sub quit_app {
     my ($a) = grep { $_->{pid} == $_[0] } open_apps() or return 0;
-    return works(10, 'osascript', '-e', 'on run a', '-e', 'tell application (item 1 of a) to quit', '-e', 'end run', $a->{file} || $a->{name}) if $mac;
+    return ((mac_ask({ do => 'quit', pid => $a->{pid} }, 5) || {})->{ok} ? 1 : 0) if $mac;
     my $n = 0;
     for (wm_windows()) { $n++ if $_->{pid} == $_[0] && works(3, 'wmctrl', '-ic', wm_id($_->{id})) }
     $n > 0;
 }
-sub quit_named { my $n = lc(defined $_[0] ? $_[0] : ''); my $done = 0; for (open_apps()) { $done++ if lc $_->{name} eq $n && quit_app($_->{pid}) } $done }
+sub quit_named { my $n = lc(defined $_[0] ? $_[0] : ''); my $done = 0; my @n = names_of($n); for my $a (open_apps()) { $done++ if (lc $a->{name} eq $n || grep { $_ eq plain_name($a->{name}) } @n) && quit_app($a->{pid}) } $done }
 
 sub front_window { my $o = $mac || !$ENV{DISPLAY} ? undef : run(2, 'xdotool', 'getactivewindow'); defined $o && $o =~ /(\d+)/ ? $1 : 0 }
 sub front {
@@ -632,8 +775,20 @@ sub front {
     $pid =~ s/\D//g;
     text(line_of("/proc/$pid/comm") || '');
 }
+my (%macWindows, $windowsProblem);
+sub mac_windows {
+    my $r = mac_ask({ do => 'windows' }, 6);
+    return undef unless $r && ref $r->{list} eq 'ARRAY';
+    $windowsProblem = $r->{access} ? undef : 'access';
+    need('access') unless $r->{access};
+    need('screen') unless $r->{screen};
+    %macWindows = map { ($_->{id} => $_) } @{ $r->{list} };
+    # This Terminal window holds the connection.
+    [grep { !($byCommand && $_->{app} =~ /^(Terminal|iTerm2)$/ && $_->{title} =~ /perl|osascript|curl/) } @{ $r->{list} }];
+}
 sub windows {
-    return undef if $mac || !have('wmctrl') || !defined run(3, 'wmctrl', '-m');
+    return mac_windows() if $mac;
+    return undef if !have('wmctrl') || !defined run(3, 'wmctrl', '-m');
     my $front = front_window();
     [map {
         my $state = have('xprop') ? run(2, 'xprop', '-id', wm_id($_->{id}), '_NET_WM_STATE') || '' : '';
@@ -643,6 +798,14 @@ sub windows {
 }
 sub window_act {
     my ($id, $act) = @_;
+    if ($mac) {
+        return 0 unless defined $id && $id =~ /^\d+$/;
+        mac_windows() unless $macWindows{$id};
+        my $w = $macWindows{$id} || {};
+        my $r = mac_ask({ do => 'window', id => $id, action => $act, pid => $w->{pid}, title => $w->{title} }, 6) || {};
+        need('access') if $r->{access};
+        return $r->{ok} ? 1 : 0;
+    }
     return 0 unless defined $id && grep { $_->{id} eq $id } wm_windows();
     my $n = $id;
     $id = wm_id($id);
@@ -651,6 +814,27 @@ sub window_act {
     return works(3, 'xdotool', 'windowminimize', $n) if $act eq 'min';
     return works(3, 'wmctrl', '-ir', $id, '-b', ($act eq 'max' ? 'add' : 'remove') . ',maximized_vert,maximized_horz') && works(3, 'wmctrl', '-ia', $id) if $act eq 'max' || $act eq 'restore';
     0;
+}
+
+# A picture of a window, and the tabs of a browser's. Their pictures need a permission; the tabs, that the Mac's user lets this window control the browser.
+sub thumb {
+    my ($id, $width) = @_;
+    return undef unless $mac && defined $id && $id =~ /^\d+$/;
+    my $dir = File::Temp->newdir;
+    my $f = "$dir/w.jpg";
+    works(8, 'screencapture', '-x', '-o', '-t', 'jpg', '-l', $id, $f) && -s $f or return undef;
+    run(5, 'sips', '-Z', least(1600, most(100, int($width || 480))), $f);
+    slurp($f);
+}
+my %browsers = ('Safari' => 1, 'Google Chrome' => 1, 'Microsoft Edge' => 1, 'Brave Browser' => 1, 'Vivaldi' => 1, 'Opera' => 1, 'Chromium' => 1, 'Google Chrome Beta' => 1);
+sub tabs {
+    my ($id, $do, $i, $name) = @_;
+    mac_windows() if $mac && defined $id && !$macWindows{$id};
+    my $w = $mac && defined $id ? $macWindows{$id} : undef;
+    return undef unless $w && $browsers{$w->{app}};
+    # On its own: the first time it waits for the answer of whoever is at the Mac.
+    my $o = run(60, 'osascript', '-l', 'JavaScript', '-e', part('mac'), 'tabs', $json->encode({ app => $w->{app}, title => $w->{title}, x => $w->{x}, y => $w->{y}, w => $w->{w}, h => $w->{h}, action => $do || '', i => $i, name => $name }));
+    $o ? eval { $reader->decode($o) } : undef;
 }
 
 sub protected {
@@ -947,6 +1131,131 @@ sub watch {
     { online => defined $online ? yes($online) : undef, front => front(), files => [@fresh] };
 }
 
+# ---- Games: Steam's and Epic's, and on a Mac the ones from the App Store ----
+sub steam_root { my ($r) = grep { -d "$_/steamapps" } $mac ? "$home/Library/Application Support/Steam" : ("$home/.local/share/Steam", "$home/.steam/steam", "$home/.var/app/com.valvesoftware.Steam/.local/share/Steam", "$home/snap/steam/common/.local/share/Steam"); $r }
+# The quoted keys and values of a Steam .vdf/.acf file, with the path of blocks each one is in.
+sub vdf {
+    my ($text, @path, $key, @all) = (slurp($_[0]) || '');
+    while ($text =~ /"((?:[^"\\]|\\.)*)"|([{}])/g) {
+        if ($2) { if ($2 eq '{') { push @path, defined $key ? $key : ''; $key = undef } else { pop @path } next }
+        my $v = $1 =~ s/\\\\/\\/gr;
+        if (!defined $key) { $key = $v; next }
+        push @all, [@path, $key, $v]; $key = undef;
+    }
+    @all;
+}
+my ($games, $gamesAt, %epic, %gameFolder, %gameIcon) = (undef, 0);
+sub steam_games {
+    my $root = steam_root() or return;
+    my (@libs, %played, %minutes, %seen, @list) = ($root);
+    push @libs, map { bytes($_->[-1]) } grep { $_->[-2] eq 'path' } vdf("$root/steamapps/libraryfolders.vdf");
+    # Hours played and when, from the most recent user's settings.
+    my ($config) = sort { (stat $b)[9] <=> (stat $a)[9] } glob "\Q$root\E/userdata/*/config/localconfig.vdf";
+    if ($config) { for (vdf($config)) { next unless @$_ > 3 && lc $_->[-4] eq 'apps' && $_->[-1] =~ /^\d+$/; $played{$_->[-3]} = $_->[-1] if $_->[-2] eq 'LastPlayed'; $minutes{$_->[-3]} = $_->[-1] if $_->[-2] eq 'Playtime' } }
+    for my $lib (@libs) {
+        for my $f (glob "\Q$lib\E/steamapps/appmanifest_*.acf") {
+            my %k = map { ($_->[1] => $_->[2]) } grep { @$_ == 3 } vdf($f);
+            my ($id, $name) = @k{qw(appid name)};
+            next if !$id || !defined $name || $id eq '228980' || $seen{$id}++ || $name =~ /Redistributable|Steamworks|Proton|Steam Linux Runtime/i;
+            $gameFolder{"steam:$id"} = "$lib/steamapps/common/$k{installdir}/" if $k{installdir};
+            push @list, { id => "steam:$id", store => 'steam', app => $id, name => text($name), played => most($k{LastPlayed} || 0, $played{$id} || 0) * 1000, minutes => ($minutes{$id} || 0) + 0 };
+        }
+    }
+    @list;
+}
+sub epic_games {
+    my @list;
+    return unless $mac;
+    for my $f (glob "\Q$home\E/Library/Application\\ Support/Epic/EpicGamesLauncher/Data/Manifests/*.item") {
+        my $e = eval { $reader->decode(slurp($f)) } or next;
+        next if !$e->{AppName} || !$e->{DisplayName} || !grep { $_ eq 'games' } @{ $e->{AppCategories} || [] };
+        my $id = "epic:$e->{AppName}";
+        $epic{$id} = join ':', map { defined $_ ? $_ : '' } @$e{qw(CatalogNamespace CatalogItemId AppName)};
+        $gameFolder{$id} = bytes("$e->{InstallLocation}/") if $e->{InstallLocation};
+        push @list, { id => $id, store => 'epic', app => $e->{AppName}, name => $e->{DisplayName}, played => (stat $f)[9] * 1000, minutes => 0 };
+    }
+    @list;
+}
+sub store_games {
+    return unless $mac;
+    my @list;
+    for my $f (split /\n/, run(6, 'mdfind', '-attr', 'kMDItemLastUsedDate', 'kMDItemContentType == "com.apple.application-bundle" && kMDItemAppStoreCategoryType == "public.app-category.*games"') || '') {
+        my ($p, $used) = $f =~ m{^(/(?:System/)?Applications/.+\.app|\Q$home\E/Applications/.+\.app)\s+kMDItemLastUsedDate = (.*)$} or next;
+        next if $p =~ m{/(Steam|Epic Games Launcher|Games|Game Center)\.app$};
+        my $app = '' . hex(substr sha1_hex($p), 0, 7);
+        $gameFolder{"app:$app"} = "$p/"; $gameIcon{$app} = $p;
+        push @list, { id => "app:$app", store => 'app', app => $app, name => text(basename($p, '.app')), played => $used =~ /^(\d+)-(\d+)-(\d+) (\d+):(\d+):(\d+)/ ? utc($1, $2, $3, $4, $5, $6) * 1000 : 0, minutes => 0 };
+    }
+    @list;
+}
+# Read again at most once a minute.
+sub games {
+    return $games if $games && time - $gamesAt < 60;
+    $gamesAt = time;
+    $games = [sort { $b->{played} <=> $a->{played} || lc $a->{name} cmp lc $b->{name} } map { my $from = $_; eval { $from->() } } \&steam_games, \&epic_games, \&store_games];
+}
+sub game_cover {
+    my $app = defined $_[0] ? $_[0] : '';
+    return undef unless $app =~ /^\d{1,10}$/;
+    my $root = steam_root();
+    if ($root) {
+        my $cache = "$root/appcache/librarycache";
+        for my $n (qw(library_600x900.jpg library_capsule.jpg library_header.jpg header.jpg)) { for (glob "{\Q$cache/${app}_$n\E,\Q$cache/$app/$n\E,\Q$cache/$app\E/*/$n}") { return slurp($_) if -s $_ && -s _ < 2e6 } }
+    }
+    games() unless $gameIcon{$app};
+    $gameIcon{$app} ? icon(text($gameIcon{$app}), 512) : undef;
+}
+# Only what is in the list, through its own store.
+sub game_launch {
+    my $id = defined $_[0] ? $_[0] : '';
+    my ($g) = grep { $_->{id} eq $id } @{ games() } or return 0;
+    return open_target("steam://rungameid/$g->{app}") if $g->{store} eq 'steam';
+    return open_target(text($gameIcon{$g->{app}})) if $g->{store} eq 'app';
+    open_target('com.epicgames.launcher://apps/' . join('%3A', split /:/, $epic{$id}) . '?action=launch&silent=true');
+}
+# The game being played, known by the folder its program runs from.
+my %playing = (id => '');
+sub running_game {
+    games();
+    my $found = '';
+    if (%gameFolder) {
+        my @paths = $mac ? split /\n/, run(3, 'ps', '-axo', 'comm=') || '' : grep { defined } map { readlink "$_/exe" } glob '/proc/[0-9]*';
+        FIND: for my $id (sort keys %gameFolder) { for (@paths) { if (index($_, $gameFolder{$id}) == 0) { $found = $id; last FIND } } }
+    }
+    if (!$found) { $playing{id} = ''; return undef }
+    %playing = (id => $found, since => now_ms()) if $playing{id} ne $found;
+    my ($g) = grep { $_->{id} eq $found } @$games or return undef;
+    +{ map({ ($_ => $g->{$_}) } qw(id store app name minutes)), since => $playing{since} };
+}
+
+# ---- What sounds, by pitch, for the visualizer: only while a page shows it ----
+my ($earPid, $earOut, $earBuf, $earAsked, $earBad, $earProblem) = (0, undef, '', 0, 0);
+sub ear_stop { return unless $earPid; close $earOut; kill 'TERM', $earPid; waitpid $earPid, 0; my $p = $earPid; @kids = grep { $_ != $p } @kids; $earPid = 0 }
+sub levels {
+    return undef unless $mac;
+    if (!$_[0]) { ear_stop() if $earPid && time - $earAsked > 10; return $earProblem ? { out => [], mic => [], micMuted => undef, problem => $earProblem } : { out => [], mic => [], micMuted => undef } }
+    $earAsked = time;
+    if (!$earPid && time > $earBad) {
+        # When it ends by itself, it is tried again now and then: the permission may have come.
+        $earBad = time + 20; $earBuf = '';
+        $earPid = open($earOut, '-|');
+        if (defined $earPid && !$earPid) { $SIG{$_} = 'DEFAULT' for qw(PIPE INT TERM HUP); open STDIN, '<', '/dev/null'; open STDERR, '>', '/dev/null'; exec 'osascript', '-l', 'JavaScript', '-e', part('mac'), 'ear' or POSIX::_exit(127) }
+        if ($earPid) { $earOut->blocking(0); push @kids, $earPid }
+    }
+    my @bands;
+    if ($earPid) {
+        my $got; while ($got = sysread $earOut, $earBuf, 65536, length $earBuf) { }
+        while ($earBuf =~ s/^([^\n]*)\n//) {
+            my $r = eval { $reader->decode($1) } || {};
+            push @bands, @{ $r->{bands} } if $r->{bands};
+            if ($r->{problem}) { $earProblem = $r->{problem}; need('sound') if $earProblem eq 'access' } elsif ($r->{bands}) { $earProblem = undef }
+        }
+        ear_stop() if defined $got && !$got;
+    }
+    splice @bands, 0, @bands - 640 if @bands > 640;
+    { out => [], mic => [], micMuted => undef, bands => \@bands, bandCount => 16, problem => $earProblem };
+}
+
 # ---- Internet speed, as on Windows: Cloudflare's own test ----
 my %speed = (running => 0, problem => undef, history => [], last => time, asked => 0);
 sub speed_test {
@@ -975,6 +1284,8 @@ sub speed_done {
     $speed{history} = [grep { $_->{at} > now_ms() - 86400_000 } @{ $speed{history} }];
     shift @{ $speed{history} } while @{ $speed{history} } > 48;
 }
+# What was asked aside for this one itself, not for the phone.
+sub inner { my $j = shift; return 0 unless $j->{id} =~ /^(speed|players)$/; $j->{id} eq 'speed' ? speed_done($j->{result}) : mac_done($j->{id}, $j->{result}); 1 }
 sub speed_state { $speed{asked} = time; { running => yes($speed{running}), problem => $speed{problem}, history => $speed{history} } }
 sub speed_clock { speed_start() if !$speed{running} && time - $speed{asked} < 900 && time - $speed{last} >= 3600 }
 
@@ -982,7 +1293,7 @@ sub speed_clock { speed_start() if !$speed{running} && time - $speed{asked} < 90
 sub step {
     my $s = shift;
     my $t = $s->{type} || '';
-    return open_target($s->{target}) if $t eq 'app';
+    return open_app($s->{target}, $s->{name}) if $t eq 'app';
     return open_target($s->{url}) if $t eq 'url';
     return press($s->{keys}) if $t eq 'keys';
     if ($t eq 'command') {
@@ -1013,14 +1324,27 @@ sub step {
 }
 
 # ---- AI tools' limits, read as on Windows ----
+# Where Claude Code is. Started with the system, the PATH does not have the places its installers use.
+my ($claudeIs, $claudeAsked) = ('', 0);
+sub claude_path {
+    return $claudeIs if $claudeIs && -x $claudeIs;
+    delete $where{claude};
+    ($claudeIs) = grep { $_ && -f $_ && -x _ } have('claude'), map({ "$home/$_/claude" } qw(.claude/local .npm-global/bin .volta/bin .bun/bin n/bin .asdf/shims .local/share/mise/shims .yarn/bin)), reverse(glob "\Q$home\E/.nvm/versions/node/*/bin/claude"), glob("\Q$home\E/.local/share/fnm/node-versions/*/installation/bin/claude");
+    # Last, whoever knows it: the user's own shell.
+    if (!$claudeIs && time - $claudeAsked > 600) { $claudeAsked = time; my $o = run(8, $ENV{SHELL} || '/bin/sh', '-lic', 'command -v claude') || ''; $claudeIs = $1 if $o =~ m{^(/\S.*)$}m && -x $1 }
+    $claudeIs || '';
+}
 sub claude_usage {
-    return { problem => 'missing' } unless have('claude');
-    my ($a, $b, $c) = (run(30, 'claude', '--version') || '') =~ /(\d+)\.(\d+)\.(\d+)/ or return { problem => 'failed' };
+    my $claude = claude_path() or return { problem => 'missing' };
+    # An `npm` one starts with the node that is beside it.
+    local $ENV{PATH} = dirname($claude) . ":$ENV{PATH}";
+    delete local @ENV{qw(CLAUDECODE CLAUDE_CODE_ENTRYPOINT)};
+    my ($a, $b, $c) = (run(30, $claude, '--version') || '') =~ /(\d+)\.(\d+)\.(\d+)/ or return { problem => 'failed' };
     # Older versions could take "/usage" for a question and spend tokens on it.
     return { problem => 'old' } if $a < 2 || $a == 2 && ($b < 1 || $b == 1 && $c < 273);
     # No hooks, so this run is not one more session.
     my $f = File::Temp->new(SUFFIX => '.json'); print $f '{"disableAllHooks":true}'; close $f;
-    my $o = run(110, 'claude', '-p', '/usage', '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--strict-mcp-config', '--settings', "$f");
+    my $o = run(110, $claude, '-p', '/usage', '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--strict-mcp-config', '--settings', "$f");
     { out => text($o) };
 }
 sub codex_usage {
@@ -1047,6 +1371,28 @@ sub codex_usage {
     { limits => $limits, sessions => \@sessions };
 }
 sub utc { my ($y, $m, $d, $h, $mi, $s) = @_; $y-- if $m <= 2; my $n = 365 * $y + int($y / 4) - int($y / 100) + int($y / 400) + int((153 * ($m + ($m > 2 ? -3 : 9)) + 2) / 5) + $d - 719469; $n * 86400 + $h * 3600 + $mi * 60 + $s }
+
+# ---- Claude Code from the panel: crew.pl, in a copy of this process, so nothing waits for it ----
+my ($crewPid, $crewIn, $crewOut, $crewSent) = (0, undef, undef, '');
+sub crew_run { my ($in, $out) = @_; my $code = part('crew'); defined $code && eval "$code" or die $@ || "crew\n"; Crew::main_loop($in, $out) }
+sub crew_stop { return unless $crewPid; close $crewIn; close $crewOut; kill 'TERM', $crewPid; waitpid $crewPid, 0; my $p = $crewPid; @kids = grep { $_ != $p } @kids; $crewPid = 0 }
+sub crew_ask {
+    my ($line, $secs) = @_;
+    if (!$crewPid) {
+        pipe(my $r, $crewIn) && pipe($crewOut, my $w) or return undef;
+        my $pid = fork;
+        return undef unless defined $pid;
+        if (!$pid) { close $crewIn; close $crewOut; @kids = (); $macPid = $earPid = 0; eval { crew_run($r, $w) }; POSIX::_exit(1) }
+        close $r; close $w;
+        $crewPid = $pid; push @kids, $pid;
+        $crewIn->autoflush(1); $crewOut->blocking(0);
+    }
+    $line = bytes($line); $line =~ s/\n/ /g;
+    print $crewIn "$line\n";
+    my $a = line_from($crewOut, $secs);
+    crew_stop() unless defined $a;
+    $a;
+}
 
 # ---- One order, from the phone or from the installed Phone Deck ----
 my %taskIcons;
@@ -1084,12 +1430,15 @@ my %orders = (
     screens => sub { { list => screens(), mode => undef } },
     brightness => sub { { ok => yes(set_brightness($_[0]{id}, $_[0]{value})) } },
     'screens-off' => sub { { ok => yes(screens_off()) } },
-    windows => sub { my $l = windows(); { list => $l ? [map { my %w = %$_; delete $w{file}; \%w } @$l] : undef } },
+    windows => sub { my $l = windows(); { problem => $windowsProblem, list => $l ? [map { my %w = %$_; $w{icon} = task_icon(delete $w{file}) if $mac; delete @w{qw(file x y w h)}; \%w } @$l] : undef } },
     window => sub { { ok => yes(window_act($_[0]{id}, $_[0]{action})) } },
-    thumb => sub { { data => undef } },
-    tabs => sub { { list => undef } },
-    games => sub { { list => undef } },
-    'game-cover' => sub { { data => undef } },
+    thumb => sub { my $d = thumb($_[0]{id}, $_[0]{width}); { data => $d ? encode_base64($d, '') : undef } },
+    tabs => sub { my $r = tabs($_[0]{id}); { list => $r ? $r->{list} : undef } },
+    tab => sub { my $r = tabs(@{ $_[0] }{qw(id action i name)}); { ok => yes($r && $r->{ok}) } },
+    games => sub { { list => games() } },
+    'game-cover' => sub { my $d = game_cover($_[0]{app}); { data => $d ? encode_base64($d, '') : undef } },
+    'game-launch' => sub { { ok => yes(game_launch($_[0]{id})) } },
+    crew => sub { my $r = crew_ask($_[0]{json}, 18); defined $r ? { out => $r } : { ok => yes(0) } },
     speed => sub { { state => speed_state() } },
     'speed-start' => sub { { ok => yes(speed_start()) } },
     photos => sub { { result => photos($_[0]{folder}) } },
@@ -1104,32 +1453,36 @@ my %orders = (
     'file-put' => \&file_put,
     'file-get' => \&file_get,
     'open-folder' => sub { my $p = ($_[0]{which} || '') eq 'outbox' ? outbox() : do { make_path(inbox()); inbox() }; { ok => yes(open_target(text($p))) } },
-    steps => sub { my $i = 0; for (@{ $_[0]{steps} || [] }) { $i++; return { ok => yes(0), step => $i } unless eval { step($_) } } { ok => yes(1), step => $i } },
+    steps => sub { my $i = 0; for (@{ $_[0]{steps} || [] }) { $i++; $why = undef; return { ok => yes(0), step => $i, why => $why } unless eval { step($_) } } { ok => yes(1), step => $i } },
     'profile-steps' => sub { my $n = 0; for (@{ $_[0]{steps} || [] }) { $n++ unless eval { step($_) } } { failed => $n } },
     claude => \&claude_usage,
     codex => \&codex_usage,
 );
 # These may take a while and leave nothing behind here: they run beside the readings.
-my %aside = map { ($_ => 1) } qw(claude codex steps profile-steps photos photo);
+my %aside = map { ($_ => 1) } qw(claude codex steps profile-steps photos photo thumb tabs tab games game-cover);
+
+my ($round, $lastGame) = (0);
 
 # ---- For the installed Phone Deck ----
 sub serve {
     $| = 1;
     my %more = (
         'audio-read' => sub { audio() },
-        press => sub { yes(press($_[0]{keys})) },
-        launch => sub { yes(open_target($_[0]{target})) },
+        # What went wrong is told, when it is known.
+        press => sub { $why = undef; my $ok = press($_[0]{keys}); { ok => yes($ok), why => $why } },
+        launch => sub { $why = undef; my $ok = open_app($_[0]{target}); { ok => yes($ok), why => $why } },
         'open-apps' => sub { { list => [open_apps()] } },
         'close-app' => sub { yes(quit_app($_[0]{pid})) },
         'close-named' => sub { yes(quit_named($_[0]{name}) > 0) },
-        'windows-all' => sub { { list => windows() } },
+        'windows-all' => sub { my $l = windows(); { list => $l, problem => $windowsProblem } },
         watch => sub { watch($_[0]{net}, $_[0]{downloads}) },
+        play => sub { { watch => watch($_[0]{net}, $_[0]{downloads}), game => $round++ % 5 ? $lastGame : ($lastGame = running_game()), levels => levels($_[0]{levels}) } },
         'media-read' => sub { media() },
         cover => sub { $cover },
     );
     while (defined(my $line = <STDIN>)) {
         my $o = eval { $reader->decode($line) };
-        for (finished()) { speed_done($_->{result}) if $_->{id} eq 'speed' }
+        inner($_) for finished();
         speed_clock();
         my $do = $o && ($more{ $o->{do} || '' } || $orders{ $o->{do} || '' });
         my $a = $do ? eval { $do->($o) } : undef;
@@ -1219,7 +1572,7 @@ sub bridge {
     $settingsUrl = "http://127.0.0.1:$port/open/$token";
 }
 
-my ($round, $lastGpu, $lastDisks, $lastAudio, $lastMedia, $lastMediaAt) = (0, undef, []);
+my ($lastGpu, $lastDisks, $lastAudio, $lastMedia, $lastMediaAt) = (undef, []);
 my %needs = (net => 0, downloads => 0);
 sub snapshot {
     $round++;
@@ -1231,6 +1584,7 @@ sub snapshot {
     # On a Mac each of these starts a program that takes a moment.
     $lastAudio = audio() if !$mac || $round % 2 == 1;
     if (!$mac || $round % 2 == 0) { $lastMedia = media(); $lastMediaAt = now_ms() }
+    $lastGame = running_game() if $round % 5 == 1;
     my $pct = $macCpu || 0;
     if (@c) { $pct = 0; $pct += $_ for @c; $pct /= @c }
     my $t = now_ms();
@@ -1238,7 +1592,7 @@ sub snapshot {
     $m->{at} = least($m->{length}, $m->{at} + $t - $lastMediaAt) if $m && $m->{playing} && $m->{length};
     { t => $t, host => $hostName, os => $osName, uptime => uptime(), cpu => { name => $cpuName, pct => $pct, cores => [map { int($_ + .5) } @c], temp => cpu_temp() }, mem => mem(),
       gpu => $lastGpu, disks => $lastDisks, net => net(), ping => undef, procs => [@allProcs > 6 ? @allProcs[0 .. 5] : @allProcs], media => $m, weather => undef, audio => $lastAudio, obs => undef,
-      game => undef, discord => undef, call => undef, levels => undef, fps => undef, watch => watch($needs{net}, $needs{downloads}), helperProblem => undef };
+      game => $lastGame, discord => undef, call => undef, levels => levels($needs{levels}), fps => undef, watch => watch($needs{net}, $needs{downloads}), helperProblem => undef };
 }
 
 sub connect_phone {
@@ -1250,27 +1604,34 @@ sub connect_phone {
     $| = 1;
     print "\n  $say{connected}\n  $say{settings} $settingsUrl\n  $say{close}\n\n";
     linux_cores() unless $mac;
+    # The hooks of another day, still in Claude Code's settings.
+    crew_ask('{"act":"resume"}', 10) if index(slurp(($ENV{CLAUDE_CONFIG_DIR} || "$home/.claude") . '/settings.json') || '', 'phonedeck-hook.txt') >= 0;
     sleep .3;
     my ($failed, $sentCover, @results) = (0, '');
     while (1) {
-        for (finished()) { if ($_->{id} eq 'speed') { speed_done($_->{result}) } else { push @results, $_ } }
+        for (finished()) { next if inner($_); need('access') if (ref $_->{result} ? $_->{result}{why} || '' : '') eq 'access'; push @results, $_ }
         speed_clock();
         my $began = time;
         my $busy = 0;
         my $body = { snapshot => snapshot(), results => [@results] };
         $body->{cover} = $cover if $cover && $cover->{name} ne $sentCover;
+        my $crew = $crewPid ? crew_ask('state', 5) : undef;
+        $body->{crew} = $crew if defined $crew && $crew ne $crewSent;
         my ($code, $text) = post('/pc/sync', $body, 8);
         my $a = $code == 200 ? eval { answer_of($text) } : undef;
         if ($a) {
             $failed = 0; @results = ();
             $sentCover = $body->{cover}{name} if $body->{cover};
-            %needs = (net => $a->{watch}{net}, downloads => $a->{watch}{downloads});
+            $crewSent = $crew if defined $crew;
+            %needs = %{ $a->{watch} || {} };
             for my $c (@{ $a->{commands} || [] }) {
                 if ($c->{type} eq 'bye') { print "  $say{bye}\n"; exit 0 }
                 next unless $c->{type} eq 'order';
                 my $o = $c->{order};
                 my $do = $orders{ $o->{do} || '' } || sub { { ok => yes(0) } };
-                if ($aside{ $o->{do} || '' }) { job($c->{id}, sub { $do->($o) }); next }
+                # One key or one change of volume is quicker done here.
+                my $steps = $o->{do} eq 'steps' ? $o->{steps} || [] : [];
+                if ($aside{ $o->{do} || '' } && !(@$steps == 1 && ($steps->[0]{type} || '') =~ /^(keys|media|audio)$/)) { job($c->{id}, sub { $do->($o) }); next }
                 push @results, { id => $c->{id}, result => (eval { $do->($o) } || { ok => yes(0) }) };
                 $lastAudio = audio() if $o->{do} eq 'audio';
                 $busy = 1;
@@ -1300,4 +1661,4 @@ sub answer_of {
 $SIG{$_} = sub { exit 0 } for qw(INT TERM HUP);
 # However it ends, nothing it started for the connection goes on alone.
 END { if (defined $main && $$ == $main) { local $?; kill 'TERM', @kids if @kids } }
-if (@ARGV && $ARGV[0] eq '--serve') { serve() } else { connect_phone() }
+if (@ARGV && $ARGV[0] eq '--serve') { serve() } elsif (@ARGV && $ARGV[0] eq '--crew') { crew_run(\*STDIN, \*STDOUT) } else { connect_phone() }

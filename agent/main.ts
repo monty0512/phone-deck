@@ -16,7 +16,9 @@ const address = `http://127.0.0.1:${adminPort}`;
 const has = (flag: string) => process.argv.includes(flag);
 const dir = dataDir();
 // Started with the system, the PATH is short: where people's own programs (claude, codex, gh) usually are.
-if (process.platform !== 'win32') process.env.PATH = [process.env.PATH, path.join(os.homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin'].filter(Boolean).join(':');
+const nvm = path.join(os.homedir(), '.nvm/versions/node');
+const nodes = process.platform !== 'win32' && fs.existsSync(nvm) ? fs.readdirSync(nvm).map((v) => path.join(nvm, v, 'bin')).reverse() : [];
+if (process.platform !== 'win32') process.env.PATH = [process.env.PATH, ...['.local/bin', '.claude/local', '.npm-global/bin', '.volta/bin', '.bun/bin'].map((d) => path.join(os.homedir(), d)), '/opt/homebrew/bin', '/usr/local/bin', ...nodes].filter(Boolean).join(':');
 
 function openSettings() {
   const [cmd, args] = process.platform === 'win32' ? ['explorer.exe', [address]] : process.platform === 'darwin' ? ['open', [address]] : ['xdg-open', [address]];

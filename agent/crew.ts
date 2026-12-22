@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { AiChat, AiSession, Permission } from '../shared/types.ts';
-import { PowerShell } from './powershell.ts';
+import { Helper, PowerShell } from './powershell.ts';
 
 const source = path.join(import.meta.dirname, 'crew.cs').replaceAll("'", "''");
 const script = `
@@ -19,11 +19,11 @@ const ascii = (v: unknown) => JSON.stringify(v).replace(/[\u007f-\uffff]/g, (c) 
 interface CrewState { chat: AiChat | null; sessions: AiSession[]; permissions: Permission[] }
 
 /**
- * Claude Code used from the panel (crew.cs does the work). It has a PowerShell of its own, started the first
+ * Claude Code used from the panel (crew.cs does the work; on Mac and Linux, crew.pl). It has a PowerShell of its own, started the first
  * time it is needed: closing that one ends whatever Claude was doing, so no other slow reading may restart it.
  */
 export class Crew {
-  private readonly shell = new PowerShell(script);
+  private readonly shell = process.platform === 'win32' ? new PowerShell(script) : new Helper('perl', [path.join(import.meta.dirname, 'unix.pl'), '--crew']);
   private readonly changed: () => void;
   private timer: NodeJS.Timeout | undefined;
   private stopped = false;

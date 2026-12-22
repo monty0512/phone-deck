@@ -23,7 +23,7 @@ fs.writeFileSync(path.join(assets, 'defaults.json'), JSON.stringify({ settings, 
 fs.copyFileSync(path.resolve(import.meta.dirname, '..', 'agent', 'native-windows.cs'), path.join(assets, 'native.cs'));
 fs.copyFileSync(path.resolve(import.meta.dirname, '..', 'agent', 'crew.cs'), path.join(assets, 'crew.cs'));
 // Mac and Linux: their Terminal's shell takes these only with plain line ends.
-for (const f of ['unix.pl', 'link.sh']) fs.writeFileSync(path.join(assets, f), fs.readFileSync(path.resolve(import.meta.dirname, '..', 'agent', f), 'utf8').replaceAll('\r\n', '\n'));
+for (const f of ['unix.pl', 'crew.pl', 'mac.js', 'link.sh']) fs.writeFileSync(path.join(assets, f), fs.readFileSync(path.resolve(import.meta.dirname, '..', 'agent', f), 'utf8').replaceAll('\r\n', '\n'));
 const java = process.env.DESKPILOT_JAVA ?? [path.join(os.homedir(), '.jdks')].flatMap((d) => fs.existsSync(d) ? fs.readdirSync(d).filter((j) => /-(17|21)\./.test(j) && fs.existsSync(path.join(d, j, 'bin'))).map((j) => path.join(d, j)) : [])[0];
 const env = java ? { ...process.env, JAVA_HOME: java } : process.env;
 const gradlew = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';

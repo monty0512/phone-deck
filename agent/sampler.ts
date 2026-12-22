@@ -75,8 +75,12 @@ export class Sampler {
   private coverKey = '';
   private coverTries = 0;
 
-  constructor(settings: () => Settings, obs: () => Control['obs'], emit: (s: Snapshot) => void) {
+  /** Whether some page shows the sound: a Mac listens to it only then. */
+  private readonly hears: () => boolean;
+
+  constructor(settings: () => Settings, obs: () => Control['obs'], emit: (s: Snapshot) => void, hears: () => boolean = () => true) {
     this.settings = settings;
+    this.hears = hears;
     this.obs = new Obs(obs);
     this.emit = emit;
     this.data = {
@@ -143,7 +147,7 @@ export class Sampler {
 
   private async audio() { this.data.audio = await this.desktop.audio(); }
   private async play() {
-    const p = this.desktop.play ? await this.desktop.play(watchNeeds(this.settings())) : null;
+    const p = this.desktop.play ? await this.desktop.play({ ...watchNeeds(this.settings()), levels: this.hears() }) : null;
     this.data.game = p?.game ?? null; this.data.discord = p?.discord ?? null; this.data.call = p?.call ?? null; this.data.levels = p?.levels ?? null; this.data.fps = p?.fps ?? null; this.data.watch = p?.watch ?? null;
   }
 

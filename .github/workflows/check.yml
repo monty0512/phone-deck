@@ -25,6 +25,11 @@ jobs:
       - run: npm run check
       - run: npm run build
       - run: npm test
+      # Music, windows, keys, games and sound, on a Mac nobody is using.
+      - if: runner.os == 'macOS'
+        run: |
+          sh test/mac-permissions.sh
+          PHONEDECK_MAC=1 node --test test/mac.test.ts
       - run: npm run package
       # The package installs, starts, answers and goes away again.
       - if: runner.os != 'Windows'

@@ -287,7 +287,7 @@ final class Link {
         // The address the PC used to reach this phone is the one that works for the rest, too.
         String host = req.header("host").replaceAll(":\\d+$", "").replaceAll("[^0-9A-Za-z.\\-\\[\\]:]", "");
         boolean es = Locale.getDefault().getLanguage().equals("es");
-        String body = (shell ? asset("link.sh").replace("@@UNIX@@", asset("unix.pl"))
+        String body = (shell ? asset("link.sh").replace("@@UNIX@@", asset("unix.pl")).replace("@@CREW@@", asset("crew.pl")).replace("@@MACJS@@", asset("mac.js"))
             : asset("agent.ps1").replace("@@NATIVE@@", asset("native.cs")).replace("@@CREW@@", asset("crew.cs")))
             .replace("@@HOST@@", host)
             .replace("@@PORT@@", String.valueOf(PC_PORT))
@@ -333,7 +333,6 @@ final class Link {
                     if (s == null) sessions.put(id, s = new Session(id, name));
                     s.key = k;
                 }
-                s.ai.unix = body.optString("system").matches("mac|linux");
                 s.on = true;
                 s.leaving = false;
                 s.lastSync = System.currentTimeMillis();
@@ -971,7 +970,8 @@ final class Link {
                     JSONObject r = ask(new JSONObject().put("do", "game-cover").put("app", req.param("app")), 15_000);
                     String data = r == null || r.isNull("data") ? "" : r.optString("data", "");
                     if (data.isEmpty()) { reply.json(404, "{\"error\":\"no-cover\"}"); return true; }
-                    reply.send(200, "image/jpeg", android.util.Base64.decode(data, android.util.Base64.DEFAULT));
+                    byte[] cover = android.util.Base64.decode(data, android.util.Base64.DEFAULT);
+                    reply.send(200, imageType(cover), cover);
                     return true;
                 }
                 // ---- Batch 4: the internet for widgets, the speed test, photos and packages ----
@@ -1072,7 +1072,7 @@ final class Link {
                 }
                 case "POST /api/games": {
                     String id = body(req).optString("id");
-                    if (!id.matches("steam:\\d{1,10}|epic:[\\w.-]{1,100}")) { reply.json(400, "{\"error\":\"bad-game\"}"); return true; }
+                    if (!id.matches("(steam|app):\\d{1,10}|epic:[\\w.-]{1,100}")) { reply.json(400, "{\"error\":\"bad-game\"}"); return true; }
                     answer(reply, ask(new JSONObject().put("do", "game-launch").put("id", id), 15_000));
                     return true;
                 }
@@ -1794,8 +1794,10 @@ final class Link {
     /** What the alerts that are on need the PC to look at (shared/alerts.ts, watchNeeds). */
     private JSONObject watchNeeds() throws Exception {
         JSONObject a = settings().optJSONObject("alerts");
-        if (a == null) return new JSONObject().put("net", false).put("downloads", false);
-        return new JSONObject().put("net", alertOn(a.optJSONObject("net"))).put("downloads", alertOn(a.optJSONObject("download")));
+        // A Mac listens to its own sound only for a visualizer: while it does, macOS says so on its menu bar.
+        JSONObject n = new JSONObject().put("levels", pagesNow().contains("\"type\":\"visualizer\""));
+        if (a == null) return n.put("net", false).put("downloads", false);
+        return n.put("net", alertOn(a.optJSONObject("net"))).put("downloads", alertOn(a.optJSONObject("download")));
     }
 
     private static boolean alertOn(JSONObject r) { return r != null && (r.optBoolean("banner") || r.optBoolean("vibrate") || r.optBoolean("sound")); }

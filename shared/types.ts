@@ -91,7 +91,8 @@ export interface ObsState {
 }
 /** `step` counts from 1 and says which one failed. */
 /** `page`: a profile asked the panel to go to this page. */
-export interface RunResult { ok: boolean; step: number; page?: string }
+/** `why`: on Mac and Linux, that a permission is missing (`access`) or there is no such app (`no-app`). */
+export interface RunResult { ok: boolean; step: number; page?: string; why?: string | null }
 
 /** `percent` can pass 100. `fullAt` is set only if, at this pace, it runs out before the reset. */
 export interface Quota { label: string; percent: number; resetsAt: number | null; perHour: number | null; fullAt: number | null; used?: number; total?: number }
@@ -284,10 +285,12 @@ export interface PairInfo { code: string; expiresAt: number; url: string; qr: st
 export interface Watched { online: boolean | null; front: string; files: { name: string; size: number; at: number }[] }
 /** A picture of one screen: JPEG in base64. `id` names it for copying it on the PC. */
 export interface Capture { id: string; data: string; width: number; height: number }
-export interface RunningGame { id: string; store: 'steam' | 'epic'; app: string; name: string; minutes: number; since: number }
-export interface Game { id: string; store: 'steam' | 'epic'; app: string; name: string; played: number; minutes: number }
+/** Store `app`: a Mac's own app that is a game; its `app` is a number made from where it is. */
+export interface RunningGame { id: string; store: 'steam' | 'epic' | 'app'; app: string; name: string; minutes: number; since: number }
+export interface Game { id: string; store: 'steam' | 'epic' | 'app'; app: string; name: string; played: number; minutes: number }
 /** Sound levels since the last snapshot, ten a second. `bands`: the same moments by pitch, `bandCount` values each, low to high. */
-export interface Levels { out: number[]; mic: number[]; micMuted: boolean | null; bands?: number[]; bandCount?: number }
+export interface Levels { out: number[]; mic: number[]; micMuted: boolean | null; bands?: number[]; bandCount?: number;
+  /** On a Mac: the sound cannot be heard, for want of permission or because its macOS is too old. */ problem?: 'access' | 'old' | null }
 /** Frames a second of the window in front; `denied` when Windows hasn't given the permission to count them. */
 export interface FrameRate { value: number | null; denied: boolean }
 /** One internet speed test of the PC: Mbps down and up, ping in ms, `at` when (ms since 1970). */

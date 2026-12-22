@@ -160,7 +160,7 @@ export async function runSteps(steps: Step[], tools: Tools): Promise<RunResult> 
   const result: RunResult = { ok: true, step: steps.length };
   for (const [i, s] of steps.entries()) {
     const ok = await runStep(s, tools, result).catch(() => false);
-    if (!ok) return { ok: false, step: i + 1 };
+    if (!ok) return { ok: false, step: i + 1, ...(['app', 'url', 'keys'].includes(s.type) && tools.desktop.why && { why: tools.desktop.why }) };
   }
   return result;
 }

@@ -33,8 +33,8 @@ export interface Desktop {
   openChat?(how: ChatRecipe, launch: string, query: string): Promise<{ result: string; title?: string; window?: number } | null>;
   /** Pastes text into the app opened by openChat, and sends it with Enter when told. */
   typeChat?(window: number, text: string, send: boolean): Promise<string | null>;
-  /** The game being played, whether Discord is in a call, the sound levels since last asked and what the alerts watch. Windows only. */
-  play?(needs: { net: boolean; downloads: boolean }): Promise<{ watch?: Watched | null; game: RunningGame | null; discord: boolean | null; call?: Call | null; levels: Levels | null; fps?: FrameRate | null } | null>;
+  /** The game being played, whether Discord is in a call, the sound levels since last asked and what the alerts watch. */
+  play?(needs: { net: boolean; downloads: boolean; levels: boolean }): Promise<{ watch?: Watched | null; game: RunningGame | null; discord: boolean | null; call?: Call | null; levels: Levels | null; fps?: FrameRate | null } | null>;
   /** Before a video call opens: lowers the other programs until it ends. False for a call this app has no buttons for. */
   beginCall?(link: string): Promise<boolean>;
   endCall?(): Promise<void>;
@@ -67,6 +67,8 @@ export interface Desktop {
   /** A browser window's tabs; null when it is not a browser or cannot be read. */
   tabs?(id: string): Promise<BrowserTab[] | null>;
   tabAct?(id: string, i: number, name: string, action: 'select' | 'close'): Promise<boolean>;
+  /** Why the last of its windows, keys or programs did not work, when the system says it: see RunResult. */
+  readonly why?: string | null;
   windows?(): Promise<(Omit<WindowInfo, 'icon'> & { file: string })[]>;
   windowAct?(id: string, action: WindowAction): Promise<boolean>;
   /** Asks the windows of every program with this name to close. */

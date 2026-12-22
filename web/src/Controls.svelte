@@ -59,7 +59,7 @@
     busy = b.id;
     const r = await act<RunResult>('/api/button', { id: b.id });
     busy = '';
-    if (r) say(r.ok ? `✓ ${b.name}` : t('buttonFailed', { name: b.name, n: String(r.step) }));
+    if (r) say(r.ok ? `✓ ${b.name}` : r.why === 'access' ? t('macAccess') : r.why === 'no-app' ? t('noSuchApp', { name: b.name }) : t('buttonFailed', { name: b.name, n: String(r.step) }));
   }
 
   async function simple(path: string, body: object, done: string) {

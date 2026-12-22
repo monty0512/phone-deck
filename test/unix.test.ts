@@ -16,9 +16,19 @@ const skip = !sh && 'only on Mac and Linux';
 const agent = path.resolve(import.meta.dirname, '..', 'agent');
 const read = (f: string) => fs.readFileSync(path.join(agent, f), 'utf8').replaceAll('\r\n', '\n');
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'phonedeck-'));
-const env = { ...process.env, HOME: home, CODEX_HOME: path.join(home, 'codex') };
+const env = { ...process.env, HOME: home, CODEX_HOME: path.join(home, 'codex'), CLAUDE_CONFIG_DIR: path.join(home, 'claude') };
 const children: ChildProcess[] = [];
 after(() => { for (const c of children) c.kill(); fs.rmSync(home, { recursive: true, force: true }); });
+
+{
+  const steam = process.platform === 'darwin' ? path.join(home, 'Library', 'Application Support', 'Steam') : path.join(home, '.local', 'share', 'Steam');
+  for (const [f, t] of Object.entries({
+    'steamapps/appmanifest_620.acf': '"AppState"\n{\n\t"appid"\t"620"\n\t"name"\t"Juego ñ"\n\t"installdir"\t"Juego"\n\t"LastPlayed"\t"1600000000"\n}\n',
+    'steamapps/appmanifest_228980.acf': '"AppState"\n{\n\t"appid"\t"228980"\n\t"name"\t"Steamworks Common Redistributables"\n}\n',
+    'userdata/1/config/localconfig.vdf': '"UserLocalConfigStore"\n{\n"Software"\n{\n"Valve"\n{\n"Steam"\n{\n"apps"\n{\n"620"\n{\n"LastPlayed"\t"1700000000"\n"Playtime"\t"90"\n}\n}\n}\n}\n}\n}\n',
+    'appcache/librarycache/620/abc/library_600x900.jpg': 'cover',
+  })) { fs.mkdirSync(path.dirname(path.join(steam, f)), { recursive: true }); fs.writeFileSync(path.join(steam, f), t); }
+}
 
 test('answers the installed Phone Deck line by line', { skip }, async () => {
   const child = spawn(sh, ['-c', 'exec perl "$1" --serve', 'sh', path.join(agent, 'unix.pl').replaceAll('\\', '/')], { env });
@@ -27,11 +37,19 @@ test('answers the installed Phone Deck line by line', { skip }, async () => {
   const ask = async (o: object) => { child.stdin!.write(JSON.stringify(o) + '\n'); return JSON.parse((await lines.next()).value!); };
   assert.equal(await ask({ do: 'nothing-like-this' }), null);
   assert.ok(Array.isArray((await ask({ do: 'apps' })).list));
-  assert.equal((await ask({ do: 'launch', target: '/no/such/file' })), false);
-  assert.equal((await ask({ do: 'press', keys: 'hello+x' })), false);
+  assert.equal((await ask({ do: 'launch', target: '/no/such/file' })).ok, false);
+  assert.equal((await ask({ do: 'press', keys: 'hello+x' })).ok, false);
   assert.equal((await ask({ do: 'open-found', path: '/etc/passwd' })).ok, false, 'only what a search gave');
   assert.equal((await ask({ do: 'kill', pid: 1, started: 0 })).result, 'gone');
   assert.deepEqual((await ask({ do: 'photos', folder: '' })).result, { problem: 'none' });
+  // Games: what Steam keeps of them, its cover and nothing that is not in the list.
+  assert.ok(Array.isArray((await ask({ do: 'games' })).list));
+  const steam = process.platform === 'darwin' ? path.join(home, 'Library', 'Application Support', 'Steam') : path.join(home, '.local', 'share', 'Steam');
+  assert.deepEqual((await ask({ do: 'games' })).list.filter((g: any) => g.store === 'steam'), [{ id: 'steam:620', store: 'steam', app: '620', name: 'Juego ñ', played: 1_700_000_000_000, minutes: 90 }]);
+  assert.equal(Buffer.from((await ask({ do: 'game-cover', app: '620' })).data, 'base64').toString(), 'cover');
+  assert.equal((await ask({ do: 'game-cover', app: '../620' })).data, null);
+  assert.equal((await ask({ do: 'game-launch', id: 'steam:1' })).ok, false);
+  assert.ok(fs.existsSync(steam));
   assert.deepEqual(Object.keys(await ask({ do: 'watch', net: false, downloads: false })).sort(), ['files', 'front', 'online']);
   child.stdin!.end();
   await new Promise((r) => child.once('exit', r));
@@ -62,7 +80,7 @@ async function phone(wrongPin = false) {
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const values: Record<string, string> = {
-    UNIX: read('unix.pl'), HOST: '127.0.0.1', PORT: String((server.address() as AddressInfo).port), PUBPIN: wrongPin ? crypto.randomBytes(32).toString('base64') : pin, KEY: key, LANG: 'es',
+    UNIX: read('unix.pl'), CREW: read('crew.pl'), MACJS: read('mac.js'), HOST: '127.0.0.1', PORT: String((server.address() as AddressInfo).port), PUBPIN: wrongPin ? crypto.randomBytes(32).toString('base64') : pin, KEY: key, LANG: 'es',
     MSG_NEEDS: 'NEEDS', MSG_CONNECTED: 'CONNECTED', MSG_SETTINGS: 'SETTINGS', MSG_CLOSE: 'CLOSE', MSG_BYE: 'BYE', MSG_LOST: 'LOST',
   };
   let script = read('link.sh');
@@ -111,11 +129,15 @@ test('connects to the phone by command, sends its readings and does what it asks
 
     // Steps run in order and stop at the first that fails.
     const mark = path.join(home, 'mark ñ').replaceAll('\\', '/');
-    assert.deepEqual(await p.ask({ do: 'steps', steps: [{ type: 'command', command: `echo si > "${mark}"` }, { type: 'command', command: 'exit 3' }, { type: 'wait', seconds: 1 }] }), { ok: false, step: 2 });
+    assert.deepEqual(await p.ask({ do: 'steps', steps: [{ type: 'command', command: `echo si > "${mark}"` }, { type: 'command', command: 'exit 3' }, { type: 'wait', seconds: 1 }] }), { ok: false, step: 2, why: null });
     assert.equal(fs.readFileSync(path.join(home, 'mark ñ'), 'utf8').trim(), 'si');
     assert.equal((await p.ask({ do: 'open', target: 'file:///etc/passwd' })).ok, false);
     assert.equal((await p.ask({ do: 'open-app', target: '/bin/sh' })).ok, false);
     assert.equal((await p.ask({ do: 'codex' })).problem, 'missing');
+    // Claude's part comes in the same download, and its news go with the readings.
+    assert.deepEqual(JSON.parse((await p.ask({ do: 'crew', json: '{"act":"projects"}' })).out), { list: [] });
+    assert.equal(JSON.parse((await p.until('news of Claude', () => p.syncs.find((x) => x.crew))).crew).chat.busy, false);
+    assert.deepEqual(await p.ask({ do: 'steps', steps: [{ type: 'app', target: 'C:\\Apps\\No Existe.lnk', name: 'No existe' }] }), { ok: false, step: 1, why: 'no-app' });
 
     // The settings page: only with the secret address, and everything passes to the phone.
     const url = (await p.until('the address', () => /SETTINGS (http:\S+)/.exec(p.out())))[1];

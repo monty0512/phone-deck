@@ -35,8 +35,6 @@ final class PhoneAi {
     private volatile boolean claudeBusy;
     /** What the PC last said of the conversation, tasks, sessions and permissions; null while Claude has not been used. */
     private JSONObject crew;
-    /** A Mac or a Linux PC: Claude can be read there, not used from the panel. */
-    volatile boolean unix;
 
     PhoneAi(SharedPreferences prefs, Pc pc, Runnable changed) { this.prefs = prefs; this.pc = pc; this.changed = changed; }
 
@@ -102,8 +100,6 @@ final class PhoneAi {
             .put("on", new JSONObject().put("claude", s.optBoolean("claude")).put("codex", s.optBoolean("codex")).put("copilot", copilotOn).put("github", s.optBoolean("github")).put("chat", s.optBoolean("chat")).put("tasks", s.optBoolean("tasks")))
             .put("chat", s.optBoolean("chat") && crew != null ? crew.get("chat") : JSONObject.NULL).put("hooks", crew != null && crew.optBoolean("hooks"))
             .put("sessions", sessions).put("permissions", s.optBoolean("answers") || s.optBoolean("tasks") ? asked(s) : new JSONArray());
-        // The panel tells it is not there by its absence.
-        if (unix) out.remove("chat");
         return out;
     }
 

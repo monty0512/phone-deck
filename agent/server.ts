@@ -91,7 +91,7 @@ export class App {
   private draftTimer: NodeJS.Timeout | undefined;
   private readonly sampler: Sampler;
   private readonly ai: Ai;
-  private readonly crew: Crew | null;
+  private readonly crew: Crew;
   private readonly calendars: Calendars;
   private readonly admin: http.Server;
   private panel: https.Server | null = null;
@@ -111,9 +111,9 @@ export class App {
   constructor(o: AppOptions) {
     this.o = o;
     this.autostart = o.autostart ?? null;
-    this.sampler = new Sampler(() => o.store.config.settings, () => o.store.config.control.obs, (s) => this.broadcast('snapshot', s));
+    this.sampler = new Sampler(() => o.store.config.settings, () => o.store.config.control.obs, (s) => this.broadcast('snapshot', s), () => this.streams.size > 0 && this.everyPage.some((p) => [...p.phone, ...p.tablet].some((w) => w.type === 'visualizer')));
     this.calendars = new Calendars(() => o.store.config.calendar, () => this.streams.size > 0, () => this.broadcast('calendar', this.calendars.view()));
-    this.crew = process.platform === 'win32' ? new Crew(() => this.ai.tell()) : null;
+    this.crew = new Crew(() => this.ai.tell());
     this.ai = new Ai(() => o.store.config.ai, o.store.dir, () => [...this.streams.keys()].some((r) => !this.editors.has(r)) && canAnswer(this.everyPage), () => this.broadcast('ai', this.ai.state()), this.crew);
     this.notices = new Notices(this.sampler.desktop, () => o.store.config.settings.notify, () => this.streams.size > 0, (n) => this.broadcast('notice', n));
     this.timer = new ShutdownTimer((a) => this.sampler.desktop.system(a), async () => (await this.sampler.platform.media())?.playing ?? null, () => this.broadcast('timer', this.timer.state));
@@ -189,7 +189,7 @@ export class App {
   async stop(): Promise<void> {
     clearTimeout(this.draftTimer);
     this.ai.stop();
-    this.crew?.stop();
+    this.crew.stop();
     this.calendars.stop();
     this.sampler.stop();
     this.notices.stop();
@@ -258,7 +258,6 @@ export class App {
   /** Claude Code used from the panel: the conversation, tasks, and what its sessions did. */
   private async claude(route: string, url: URL, req: Req, res: Res) {
     const { chat, tasks } = this.o.store.config.ai, crew = this.crew;
-    if (!crew) throw new HttpError(501, 'only-windows');
     const allowed = (on: boolean) => { if (!on) throw new HttpError(403, 'disabled'); };
     const text = (v: unknown) => { if (typeof v !== 'string' || !v.trim() || v.length > 8000) throw new HttpError(400, 'bad-text'); return v; };
     const name = (v: unknown) => { if (typeof v !== 'string' || !v || v.length > 1000) throw new HttpError(400, 'bad-id'); return v; };
@@ -366,7 +365,7 @@ export class App {
       if (own ? !store.config.ai.tasks : !store.config.ai.answers) throw new HttpError(403, 'disabled');
       if (typeof id !== 'string' || !['allow', 'always', 'deny'].includes(answer)) throw new HttpError(400, 'bad-answer');
       if (text !== undefined && (typeof text !== 'string' || text.length > 8000)) throw new HttpError(400, 'bad-text');
-      if (own) return send(res, 200, { ok: (await this.crew?.ask({ act: 'answer', id, answer, answers, text }))?.ok === true });
+      if (own) return send(res, 200, { ok: (await this.crew.ask({ act: 'answer', id, answer, answers, text }))?.ok === true });
       return send(res, 200, { ok: this.ai.answer(id, answer, answers, text) });
     }
     if (url.pathname.startsWith('/api/ai/')) return this.claude(route, url, req, res);
@@ -424,7 +423,7 @@ export class App {
       if (!/^\d{1,10}$/.test(app)) throw new HttpError(400, 'bad-game');
       const data = await desktop.gameCover?.(app);
       if (!data) throw new HttpError(404, 'no-cover');
-      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'Content-Length': data.length });
+      res.writeHead(200, { 'Content-Type': data[0] === 0x89 ? 'image/png' : 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'Content-Length': data.length });
       return res.end(data);
     }
     // ---- Batch 4: the internet for widgets, the speed test, photos and packages ----
@@ -505,7 +504,7 @@ export class App {
     }
     if (route === 'POST /api/games') {
       const { id } = await readJson(req);
-      if (typeof id !== 'string' || !/^(steam:\d{1,10}|epic:[\w.-]{1,100})$/.test(id)) throw new HttpError(400, 'bad-game');
+      if (typeof id !== 'string' || !/^((steam|app):\d{1,10}|epic:[\w.-]{1,100})$/.test(id)) throw new HttpError(400, 'bad-game');
       return send(res, 200, { ok: (await desktop.launchGame?.(id)) ?? false });
     }
     if (route === 'POST /api/discord') {
@@ -519,7 +518,7 @@ export class App {
       const list: WindowInfo[] = (await desktop.windows())
         .filter((w) => w.pid !== process.pid && w.pid !== process.ppid && !protectedNames.test(path.basename(w.file || w.app)))
         .map(({ file, ...w }) => ({ ...w, icon: this.taskIcon(file) }));
-      return send(res, 200, { list });
+      return send(res, 200, { list, problem: desktop.why ?? null });
     }
     if (route === 'POST /api/windows') {
       const { id, action } = await readJson(req);
@@ -760,8 +759,8 @@ export class App {
       const bad = patch?.hookKey !== undefined ? 'hookKey' : mergeAi(store.config.ai, patch);
       if (bad) throw new HttpError(400, `bad-value:${bad}`);
       store.save();
-      if (patch.tasks === false) void this.crew?.ask({ act: 'stop-all' });
-      if (patch.chat === false) void this.crew?.ask({ act: 'chat-new' });
+      if (patch.tasks === false) void this.crew.ask({ act: 'stop-all' });
+      if (patch.chat === false) void this.crew.ask({ act: 'chat-new' });
       this.ai.refresh();
       return send(res, 200, await this.state());
     }

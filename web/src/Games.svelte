@@ -66,9 +66,9 @@
     <div class="shelf" bind:clientHeight={shelfHeight} style:--rows={rows} style:--cover="{coverWidth}px">
       {#each shown as g (g.id)}
         <button class="box" class:on={g.id === running} aria-label={g.name} title={g.name} onclick={() => open(g)}>
-          {#if g.store === 'steam' && (broken[g.id] ?? 0) < covers}
-            <img src={cover(g.app, broken[g.id] ?? 0)} alt="" loading="lazy" onerror={() => (broken[g.id] = (broken[g.id] ?? 0) + 1)} />
-          {:else}<span class="letter"><b>{g.name}</b><small>{g.store === 'epic' ? 'Epic' : 'Steam'}</small></span>{/if}
+          {#if (g.store === 'steam' && (broken[g.id] ?? 0) < covers) || (g.store === 'app' && !broken[g.id])}
+            <img class:whole={g.store === 'app'} src={cover(g.app, broken[g.id] ?? 0)} alt="" loading="lazy" onerror={() => (broken[g.id] = (broken[g.id] ?? 0) + 1)} />
+          {:else}<span class="letter"><b>{g.name}</b><small>{g.store === 'epic' ? 'Epic' : g.store === 'steam' ? 'Steam' : 'Mac'}</small></span>{/if}
         </button>
       {/each}
     </div>
@@ -102,6 +102,8 @@
   .box:active { transform: scale(.94); }
   .box.on { outline: 2px solid var(--accent); outline-offset: -2px; }
   .box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  /* A Mac's own game has its icon, not a cover. */
+  .box img.whole { object-fit: contain; padding: 14%; box-sizing: border-box; }
   .letter { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding: 8px; text-align: left; color: var(--text);
     background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 35%, transparent), transparent); }
   .letter b { font-size: .8rem; line-height: 1.15; overflow-wrap: anywhere; }

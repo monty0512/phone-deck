@@ -239,19 +239,28 @@ Solo si las activas: Open-Meteo (clima de la ciudad elegida; en una PC por coman
 | CPU, memoria, discos, red, procesos | sí | sí | sí |
 | Temperatura de la CPU | no | si hay sensor | no |
 | GPU | NVIDIA | NVIDIA y AMD | no |
-| Música | sí | sí | Spotify y Música |
+| Música | sí | sí | sí |
 | Volumen | general, micrófono, por app y salida | igual, con `pactl` | general y micrófono |
 | Atajos de teclado | sí | con `xdotool` (X11) o `wtype` (Wayland) | con permiso de Accesibilidad |
 | Abrir y buscar apps y archivos, enviar archivos | sí | sí | sí |
 | Portapapeles | sí | con `xclip` o `wl-clipboard` | sí |
 | Captura de pantalla | sí | con `grim`, `gnome-screenshot`, `spectacle` o `scrot` | con permiso de Grabación de pantalla |
-| Apps abiertas y ventanas | sí | con `wmctrl` (X11) | solo las apps |
+| Apps abiertas y ventanas | sí | con `wmctrl` (X11) | con permiso de Accesibilidad; las miniaturas, con el de Grabación de pantalla |
+| Pestañas del navegador | sí | no | Safari, Chrome, Edge, Brave, Vivaldi y Opera, con permiso de Automatización |
 | Brillo | sí | pantalla del portátil | no |
 | Límites de Claude y Codex | sí | sí | sí |
-| Hablar con Claude, tareas y permisos | sí | no | no |
-| Juegos, FPS, visualizador, avisos, llamadas y pestañas | sí | no | no |
+| Hablar con Claude, tareas y permisos | sí | sí | sí |
+| Juegos | Steam y Epic | Steam | Steam, Epic y los de la App Store |
+| Visualizador | sí | no | macOS 14.4 o posterior, con permiso de audio del sistema |
+| FPS, avisos del sistema y llamadas | sí | no | no |
 
-En macOS, la primera vez que Phone Deck controla la música, el teclado o la pantalla, el sistema pide permiso para la Terminal (por comando) o para Phone Deck (instalado).
+En macOS hay que dar permiso una vez, en **Ajustes del Sistema → Privacidad y seguridad**, a **Terminal** (por comando) o a **node** (instalado):
+
+- **Accesibilidad:** los atajos de teclado y manejar las ventanas.
+- **Grabación de pantalla y audio del sistema:** la lista de arriba es para las miniaturas y la captura de pantalla. El visualizador necesita la de abajo, **Solo grabación de audio del sistema**, donde Terminal se añade a mano: pulsa **+** y elige Aplicaciones → Utilidades → Terminal. Después cierra Terminal del todo (Cmd+Q) y conecta otra vez.
+- **Automatización:** macOS lo pregunta al ver las pestañas de un navegador.
+
+Los botones hechos en Windows sirven también en el Mac: Phone Deck busca la app que se llama igual o su equivalente (Bloc de notas → TextEdit, Explorador → Finder) y cambia los atajos (Ctrl+C → Cmd+C). Si esa app no está en el Mac, lo dice.
 
 En Mac y Linux las pruebas son automáticas: todavía no se ha usado a diario en equipos reales.
 
@@ -260,7 +269,7 @@ En Mac y Linux las pruebas son automáticas: todavía no se ha usado a diario en
 `npm run dev` usa datos de prueba en `.dev-data`. `npm run check` revisa los tipos y `npm test` ejecuta las pruebas.
 
 - `agent/`: el programa de la PC
-- `agent/unix.pl`: lo que hace falta en Mac y Linux, instalado o por comando
+- `agent/unix.pl`: lo que hace falta en Mac y Linux, instalado o por comando; `agent/crew.pl` es su parte de Claude Code y `agent/mac.js` lo que solo sabe macOS (música, ventanas, teclas y sonido)
 - `installer/`: los instaladores, el programa que los empaqueta y el que compila la app de Android
 - `android/`: la app de Android, en Java y sin bibliotecas aparte
 - `web/`: el panel y los ajustes

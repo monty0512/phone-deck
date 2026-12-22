@@ -18,6 +18,8 @@
   let { title, t, act, say }: Props = $props();
 
   let list = $state.raw<WindowInfo[] | null | undefined>(undefined);
+  /** A Mac that has not let itself be controlled yet. */
+  let denied = false;
   let center = $state(0);
   let tabs = $state.raw<BrowserTab[] | null>(null);
   let shots = $state<Record<string, string>>({});
@@ -29,7 +31,7 @@
   const screens = $derived([...new Set((list ?? []).map((w) => w.screen))].sort());
 
   async function load() {
-    try { list = (await api<{ list: WindowInfo[] | null }>('GET', '/api/windows')).list; } catch { return; }
+    try { const r = await api<{ list: WindowInfo[] | null; problem?: string | null }>('GET', '/api/windows'); list = r.list; denied = r.problem === 'access'; } catch { return; }
     requestAnimationFrame(shape);
     void refreshShots();
     if (win && tabsFor !== win.id) void loadTabs();
@@ -82,7 +84,7 @@
     const w = win;
     if (!w) return;
     const r = await act<{ ok: boolean }>('/api/windows', { id: w.id, action });
-    if (r && !r.ok) say(t('windowGone'));
+    if (r && !r.ok) say(t(denied ? 'macAccess' : 'windowGone'));
     else if (r && action === 'focus') say(`✓ ${w.app}`);
     setTimeout(load, 450);
   }

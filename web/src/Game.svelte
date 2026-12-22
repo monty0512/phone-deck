@@ -31,7 +31,7 @@
     {#if g}
       <div class="top">
         <div class="art">
-          {#if g.store === 'steam' && broken < covers}
+          {#if g.store !== 'epic' && broken < (g.store === 'app' ? 1 : covers)}
             <img src={cover(g.app, broken)} alt="" onerror={() => broken++} />
           {:else}<span class="letter">{g.name.slice(0, 1)}</span>{/if}
         </div>

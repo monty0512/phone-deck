@@ -94,6 +94,7 @@
 <div class="viz">
   <span class="label"><Wave size="1.1em" />{title || t('w_visualizer')}{#if song}<span class="song">{song}</span>{/if}</span>
   {#if s.levels === undefined || s.levels === null}<span class="note">{t('windowsOnly')}</span>
+  {:else if s.levels.problem}<span class="note">{t(s.levels.problem === 'old' ? 'macOld' : 'macSound')}</span>
   {:else}<canvas bind:this={canvas} aria-hidden="true"></canvas>{/if}
 </div>
 
