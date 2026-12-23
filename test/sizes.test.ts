@@ -9,6 +9,8 @@ import { built, demo } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`';
 /** DESKPILOT_LOOK=folder keeps a picture of each screen; DESKPILOT_ONLY=files,windows looks only at those. */
+/** DESKPILOT_FONT=Verdana looks with another letter: each system has its own, some much wider. */
+const font = process.env.DESKPILOT_FONT;
 const keep = process.env.DESKPILOT_LOOK, only = process.env.DESKPILOT_ONLY?.split(',');
 const phones: [number, number][] = [[800, 360], [640, 360], [360, 740]];
 const spans: [number, number][] = [[1, 1], [2, 1], [1, 2], [2, 2], [4, 2]];
@@ -52,7 +54,7 @@ const look = `(() => {
 
 test('nothing to touch is cut or covered, at any size', { skip, timeout: 240_000 }, async () => {
   const pc = await demo();
-  const page = await openPage("try{localStorage.guide='1'}catch{}");
+  const page = await openPage(`try{localStorage.guide='1'}catch{}${font ? `addEventListener('DOMContentLoaded',()=>document.head.insertAdjacentHTML('beforeend','<style>*{font-family:${font}!important}</style>'))` : ''}`);
   const wrong = new Map<string, string[]>();
   try {
     await page.size(...phones[0]);

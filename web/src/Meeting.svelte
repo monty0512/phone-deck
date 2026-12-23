@@ -118,7 +118,7 @@
   .box { flex: 1; min-height: 0; min-width: 0; display: flex; container: meeting / size; }
   .desk { min-width: 0; gap: clamp(4px, 2.4cqh, 10px); }
   .name { font-size: clamp(1rem, 7cqh, 1.35rem); font-weight: 650; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; flex: none; }
-  .left { font-size: clamp(1.5rem, 14cqh, 3rem); font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .left { flex: none; font-size: clamp(1.1rem, min(14cqh, 14cqw), 3rem); font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .small { font-size: .84rem; }
   .then { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .go, .last { margin-top: auto; }
@@ -139,7 +139,9 @@
   .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .idle { overflow: hidden; }
   /* One row tall: what it is, how long is left and the button. */
-  @container meeting (max-height: 9rem) { .idle .label, .idle .small:not(.last) { display: none; } .name { font-size: 1rem; -webkit-line-clamp: 1; line-clamp: 1; } .left { font-size: 1.3rem; } .go { min-height: 40px !important; } }
+  @container meeting (max-height: 9rem) { .idle .label, .idle .small:not(.last) { display: none; } .name { font-size: 1rem; -webkit-line-clamp: 1; line-clamp: 1; } .left { font-size: min(1.3rem, 14cqw); } .go { min-height: 40px !important; } }
   @container meeting (max-width: 10rem) { .go { font-size: .85rem; gap: 5px; line-height: 1.1; padding: 4px 8px; } }
+  /* The button never leaves: with a wide letter, the times give way. */
+  .idle > .small:not(.last) { flex: 0 1 auto; min-height: 0; overflow: hidden; }
   .item { padding: 4px 2px; }
 </style>
