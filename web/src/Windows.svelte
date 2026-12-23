@@ -157,21 +157,23 @@
      when the widget is wide (a phone held sideways). Everything takes the size the widget has. */
   .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
   .main { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-  .track { flex: 1; min-height: 7rem; display: flex; align-items: stretch; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x pan-y; }
+  /* A card's size comes from the widget alone, never from the picture, icon or name inside it: a window without a
+     picture (minimized, or a Mac that does not let its screen be seen) takes the same room as the others. */
+  .track { flex: 1; min-height: 7rem; container-type: size; --head: calc(1.5rem + 6px); display: flex; align-items: stretch; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x pan-y; }
   .track::-webkit-scrollbar { display: none; }
   .space { flex: 0 0 12%; }
-  .card { flex: 0 0 auto; height: 100%; max-width: 76%; scroll-snap-align: center; background: none; border: 0; padding: 0 4px; display: flex; flex-direction: column; gap: 6px; color: var(--text); min-width: 0;
+  .card { flex: 0 0 auto; box-sizing: border-box; height: 100%; width: min(76cqw, (100cqh - var(--head)) * 16 / 9 + 8px); scroll-snap-align: center; background: none; border: 0; padding: 0 4px; display: flex; flex-direction: column; gap: 6px; color: var(--text); min-width: 0;
     transform-origin: center; will-change: transform, opacity; transition: transform .08s linear, opacity .08s linear; }
-  .head { display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: 2px; flex: none; }
+  .head { display: flex; align-items: center; gap: 8px; min-width: 0; height: 1.5rem; padding-left: 2px; flex: none; }
   .head b { font-size: .95rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .icon { width: 1.5rem; height: 1.5rem; border-radius: 23%; flex: none; }
   .letter { display: grid; place-items: center; color: #fff; font-weight: 700; }
-  .shot { position: relative; flex: 1; min-height: 0; aspect-ratio: 16 / 9; max-width: 100%; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); display: grid; place-items: center;
+  .shot { position: relative; flex: 1; min-height: 0; width: 100%; box-sizing: border-box; container-type: size; border-radius: 14px; overflow: hidden; border: 1px solid var(--line);
     background: color-mix(in srgb, var(--text) 6%, transparent); box-shadow: 0 8px 24px rgb(0 0 0 / .3); }
   .shot.front { border: 2px solid var(--accent); }
-  .shot > img:not(.big) { width: 100%; height: 100%; object-fit: cover; object-position: top; animation: shot-in .25s ease; }
+  .shot > img:not(.big) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; animation: shot-in .25s ease; }
   @keyframes shot-in { from { opacity: .4; } }
-  .big { height: 45%; width: auto; aspect-ratio: 1; border-radius: 23%; font-size: 2rem; }
+  .big { --big: min(50cqh, 45cqw, 7rem); position: absolute; left: calc(50% - var(--big) / 2); top: calc(50% - var(--big) / 2); width: var(--big); height: var(--big); object-fit: contain; border-radius: 23%; font-size: calc(var(--big) / 2); }
   .badge { position: absolute; left: 8px; bottom: 8px; font-size: .72rem; padding: 2px 8px; border-radius: 999px; background: rgb(0 0 0 / .6); color: #fff; }
   .badge.on { background: var(--accent); }
   .tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: none; }
@@ -197,8 +199,10 @@
   @container cell (min-aspect-ratio: 5 / 4) and (max-height: 13rem) {
     .actions { width: clamp(9rem, 34%, 15rem); grid-template-columns: 1fr 1fr; }
     .actions button { flex-direction: column; gap: 2px; justify-content: center; padding: 2px; font-size: .75rem; }
+    /* Three buttons: the last one takes the whole second row. */
+    .actions button:last-child:nth-child(odd) { grid-column: 1 / -1; }
     .head { display: none; }
-    .track { min-height: 0; }
+    .track { min-height: 0; --head: 0px; }
   }
   @media (prefers-reduced-motion: reduce) { .card { transition: none; } .shot > img { animation: none; } }
 </style>

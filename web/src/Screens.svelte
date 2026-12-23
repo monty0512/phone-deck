@@ -35,7 +35,7 @@
   {#if list === undefined}<span class="note">{t('loading')}</span>
   {:else if list === null}<span class="note">{t('windowsOnly')}</span>
   {:else}
-    <div class="list">
+    <div class="list" class:many={list.length > 1}>
       {#each list as s, i (s.id)}
         <div class="item">
           <span class="name"><b>{t('screenN', { n: String(i + 1) })}</b><small class="small">{s.primary ? t('primary') : `${s.width}×${s.height}`}</small></span>
@@ -72,6 +72,21 @@
     .item .name { flex: 1; }
     .item .name small { display: none; }
     .item input { order: 1; flex: 1 0 100%; height: 1.5rem; min-height: 0 !important; }
+  }
+  /* Short, with several screens: the sliders side by side in one row and the buttons in another, so neither hides the other. */
+  @container cell (max-height: 11rem) {
+    .list.many { flex-direction: row; gap: 14px; overflow: hidden; }
+    .list.many .item { flex-wrap: wrap; align-content: center; gap: 0 6px; min-width: 0; min-height: 0; border-bottom: 0; }
+    .list.many .name { flex: 1; width: auto; min-width: 0; }
+    .list.many .name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .list.many input { order: 1; flex: 1 0 100%; height: 1.6rem; min-height: 0 !important; }
+    .modes:not(.one) { grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.2fr); gap: 4px; }
+    .modes:not(.one) .chip { min-height: 2rem; padding: 2px 0; font-size: 10.5px !important; }
+    .modes:not(.one) .chip :global(svg) { display: none; }
+  }
+  @container cell (max-height: 11rem) and (max-width: 14rem) {
+    .modes:not(.one) { display: flex; overflow-x: auto; scrollbar-width: none; }
+    .modes:not(.one) .chip { flex: 1 0 auto; max-width: 5.6rem; padding: 2px 8px; }
   }
   .pct { width: 2rem; text-align: right; font-variant-numeric: tabular-nums; font-size: .9rem; }
 </style>

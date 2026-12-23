@@ -396,6 +396,8 @@
   header .label:last-child { min-width: 0; }
   .host { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .ms { flex: none; margin-left: -.25em; }
+  /* A narrow phone has room for one of the two: the computer's name says more. */
+  @media (max-width: 480px) { .ms { display: none; } }
   .app { white-space: pre; margin-right: -6px; }
   /* Upright there is room for the page's name, not the app's. */
   @media (max-width: 480px) { .app { display: none; } }

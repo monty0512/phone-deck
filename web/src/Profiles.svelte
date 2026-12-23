@@ -76,7 +76,9 @@
   :global(html.phone) .tiles { grid-auto-rows: minmax(0, 1fr); min-height: 0; gap: 8px; }
   :global(html.phone) .hint { display: none; }
   :global(html.phone) .tile { padding: 8px 12px; gap: 4px; container: tile / size; min-height: 0; overflow: hidden; border-radius: 18px; }
-  @container cell (max-height: 13rem) { .tiles { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); } }
+  @container cell (max-height: 13rem) { .tiles { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+    /* In one row the tiles are narrow: what they hold goes in the middle. (A tile cannot ask for its own size, so this is asked of the widget.) */
+    :global(html.phone) .tile { container-type: inline-size; align-items: center; justify-content: center; text-align: center; padding: 6px 4px; } }
   @container tile (max-height: 6rem) {
     .tile { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; }
     .glyph { width: 2.2rem; height: 2.2rem; flex: none; }
@@ -88,5 +90,6 @@
     b { font-size: .85rem; }
     small { display: none; }
   }
+  @container tile (max-width: 3.6rem) { .glyph { width: 1.9rem; height: 1.9rem; } b { font-size: .72rem; } }
   @media (prefers-reduced-motion: reduce) { .tile, .on .glyph { transition: none; animation: none; } }
 </style>
