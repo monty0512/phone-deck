@@ -141,3 +141,25 @@ export function fitScreen(node: HTMLElement, on: boolean) {
     destroy() { sizes.disconnect(); clearInterval(timer); node.style.zoom = ''; },
   };
 }
+
+/**
+ * Follows a finger that may end up over something else: while `on` says so, it moves a thing and scrolls nothing.
+ * Listening on what was touched keeps working even if that is taken off the page meanwhile.
+ */
+export function ownTouch(e: PointerEvent, on: () => boolean): void {
+  const target = e.target as HTMLElement;
+  const stop = (t: TouchEvent) => { if (on() && t.cancelable) t.preventDefault(); };
+  const end = () => { target.removeEventListener('touchmove', stop); target.removeEventListener('touchend', end); target.removeEventListener('touchcancel', end); };
+  target.addEventListener('touchmove', stop, { passive: false });
+  target.addEventListener('touchend', end);
+  target.addEventListener('touchcancel', end);
+}
+
+/** Where things are held and dragged: no menu of the browser, and `on` decides whether a finger scrolls or not. The browser has to know beforehand, so this is always listening. */
+export function dragArea(node: HTMLElement, on: () => boolean) {
+  const menu = (e: Event) => e.preventDefault();
+  const stop = (t: TouchEvent) => { if (on() && t.cancelable) t.preventDefault(); };
+  node.addEventListener('contextmenu', menu);
+  node.addEventListener('touchmove', stop, { passive: false });
+  return { destroy() { node.removeEventListener('contextmenu', menu); node.removeEventListener('touchmove', stop); } };
+}

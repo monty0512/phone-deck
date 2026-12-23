@@ -36,7 +36,7 @@
 
 <style>
   .glance { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; overflow: hidden; }
-  .time { font-size: clamp(1.5rem, 24cqmin, 3.4rem); font-weight: 550; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .time { font-size: clamp(1.4rem, min(24cqmin, 19cqw), 3.4rem); font-weight: 550; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .event { display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 0; }
   .event b { font-weight: 600; font-size: clamp(.95rem, 9cqmin, 1.4rem); line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   .date::first-letter { text-transform: uppercase; }

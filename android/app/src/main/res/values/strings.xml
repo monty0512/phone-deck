@@ -40,7 +40,7 @@
     <string name="rot_land">Landscape</string>
     <string name="rot_port">Portrait</string>
     <string name="close">Close</string>
-    <string name="menu_hint">Swipe down from the top edge to open the app options.</string>
+    <string name="menu_hint">Tap the name of your PC, at the top, to see the options.</string>
     <string name="forget">Forget this PC</string>
     <string name="link_new">Connect a PC without installing anything</string>
     <string name="link_title">On the PC, open PowerShell</string>

@@ -12,6 +12,7 @@
   import type { T } from './i18n.ts';
   import { whileSeen } from './seen.ts';
   import Setup from './Setup.svelte';
+  import Visualizer from './Visualizer.svelte';
 
   /** The words of what is playing, with the line being sung. */
   interface Props {
@@ -21,8 +22,10 @@
     act?: (path: string, body: object) => Promise<unknown>;
     /** Turns the words on from here. */
     enable?: () => void;
+    /** Told whether this song has no words, by whoever has another place to go. Without it, the visualizer is shown here instead. */
+    onnone?: (none: boolean) => void;
   }
-  let { title, on, s, now, t, bare = false, act, enable }: Props = $props();
+  let { title, on, s, now, t, bare = false, act, enable, onnone }: Props = $props();
 
   const m = $derived(s.media);
   const key = $derived(m?.title ? [m.title, m.artist, m.album, Math.round(m.length / 1000)].join('\n') : '');
@@ -59,13 +62,17 @@
   function jump(at: number) { sent = { at, when: Date.now() }; void act!('/api/media', { action: 'seek', at }); }
   const position = $derived(m && clock - sent.when < 3000 ? sent.at + (m.playing ? clock - sent.when : 0) : m ? Math.min(m.length || Infinity, mark.at + (m.playing ? Math.max(0, Math.max(clock, now) - mark.got) : 0)) : 0);
   const words = $derived(song.key === key && typeof song.lyrics === 'object' ? song.lyrics : null);
+  const none = $derived(on && !!key && song.key === key && song.lyrics !== 'loading' && !words?.lines.length && !words?.plain);
+  $effect(() => { onnone?.(none); });
+  const heard = $derived(!!s.levels && !s.levels.problem);
   const timed = $derived(!!m && m.length > 0 && !!words?.lines.length);
   const i = $derived(timed ? lineAt(words!.lines, position + 250) : -1);
   const time = (ms: number) => { const n = Math.floor(ms / 1000); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
 </script>
 
 <div class="lyrics" bind:this={root}>
-  {#if !on}
+  {#if none && heard && !onnone}<Visualizer {title} {s} {t} {bare} />
+  {:else if !on}
     {#if !bare}<span class="label"><Mic size="1.1em" />{title || t('w_lyrics')}</span>{/if}
     {#if enable}<div class="mid ask"><p>{t('lyricsHelp')}</p><button onclick={enable}>{t('lyricsOn')}</button></div>
     {:else}<Setup text={t('lyricsOff')} section="lyrics" {t} />{/if}

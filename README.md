@@ -63,7 +63,7 @@ La app:
 - recuerda ese certificado, así que no aparece el aviso de conexión no privada, y bloquea la conexión si cambia
 - muestra el panel a pantalla completa
 - deja la pantalla encendida y baja el brillo tras 2 minutos sin tocar
-- abre sus opciones al deslizar desde el borde superior o con Atrás: pantalla, giro y cambio de PC
+- abre sus opciones al tocar el nombre del PC, arriba, o con Atrás: pantalla, giro y cambio de PC
 
 ## Una PC sin Phone Deck instalado
 

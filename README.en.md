@@ -63,7 +63,7 @@ The app:
 - remembers that certificate, so there is no "not private" warning, and blocks the connection if it changes
 - shows the panel in full screen
 - keeps the screen on and lowers the brightness after 2 minutes without a touch
-- opens its options when you swipe from the top edge or press Back: screen, rotation and changing PC
+- opens its options when you tap the name of the PC, at the top, or press Back: screen, rotation and changing PC
 
 ## A PC without Phone Deck installed
 

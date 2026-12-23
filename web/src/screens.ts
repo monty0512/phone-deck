@@ -1,5 +1,5 @@
 import type { Placed } from '../../shared/layout.ts';
-import { spanOf, type Shape } from './layout.ts';
+import { isUpright, spanOf, type Shape } from './layout.ts';
 
 /**
  * How a phone shows a page without scrolling and without shrinking the text: each widget keeps the columns
@@ -75,4 +75,24 @@ export function fillScreen(spots: Spot[], columns: number): { spots: Spot[]; row
     while (s.row + s.rows <= rows && [...Array(s.cols).keys()].every((i) => !used[s.row + s.rows][s.col + i])) { s.rows++; mark(s); }
   }
   return { spots: out, rows };
+}
+
+/** A page's screens exactly as the panel shows them. */
+export const drawn = (list: Placed[], shape: Shape, rows: number): { spots: Spot[]; rows: number }[] =>
+  screensOf(list, shape, rows).map((spots) => (shape.form === 'tablet' || isUpright(shape) ? fillScreen(spots, shape.columns) : { spots, rows }));
+
+/**
+ * Where in `list` (without `w`) the widget has to go to be nearest to a place on the screen `at`, in cells from its
+ * top left corner; -1 if it cannot be on that screen. `was` is where it is now: it only moves for a place clearly
+ * better, and every widget it would push off this screen counts against a place. So nothing swaps back and forth under a still finger.
+ */
+export function placeNear(list: Placed[], w: Placed, shape: Shape, rows: number, at: number, x: number, y: number, was = -1): number {
+  const others = drawn(list, shape, rows)[at]?.spots.map((o) => o.w) ?? [];
+  const far = (i: number) => {
+    const spots = drawn([...list.slice(0, i), w, ...list.slice(i)], shape, rows)[at]?.spots ?? [], s = spots.find((o) => o.w === w);
+    return s ? Math.hypot(s.col - 1 + s.cols / 2 - x, s.row - 1 + s.rows / 2 - y) + 1.5 * others.filter((o) => !spots.some((p) => p.w === o)).length : Infinity;
+  };
+  let best = was, least = was < 0 ? Infinity : far(was) - 0.3;
+  for (let i = 0; i <= list.length; i++) { const d = far(i); if (d < least) { least = d; best = i; } }
+  return least === Infinity ? -1 : best;
 }

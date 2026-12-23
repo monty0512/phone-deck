@@ -1,7 +1,10 @@
 /** The PCs this phone knows, for the list under the name of the one on screen. Only the Android app has them. */
 export interface PcEntry { id: string; name: string; /** `away`: connected a moment ago; `saved`: paired, not opened yet. */ state: 'on' | 'off' | 'away' | 'saved'; asks: boolean }
 interface State { viewing: string; list: PcEntry[]; command: string; /** The same for a Mac or Linux. */ shell?: string; until: number }
-interface App { pcs?: () => string; openPc: (id: string) => void; addPc: () => string; addEnd: () => void; forgetPc: (id: string) => void }
+interface App { pcs?: () => string; openPc: (id: string) => void; addPc: () => string; addEnd: () => void; forgetPc: (id: string) => void;
+  options?: () => string; setOption?: (key: string, value: string) => void; openSettings?: () => void; leavePc?: () => void; finder?: () => void }
+/** What the app does with this phone's own screen. */
+export interface PhoneOptions { keepOn: boolean; dim: boolean; autoLock: boolean; notices: boolean; rotation: string; /** Connected with a command. */ linked: boolean }
 
 const found = (globalThis as unknown as { PhoneDeckApp?: App }).PhoneDeckApp;
 const app = found?.pcs ? found : null;
@@ -26,6 +29,12 @@ class Pcs {
   }
   private last = '';
 
+  /** Null outside the app, and in one older than this page. */
+  options(): PhoneOptions | null { try { return app?.options ? JSON.parse(app.options()) : null; } catch { return null; } }
+  setOption(key: string, value: string | boolean): PhoneOptions | null { app?.setOption?.(key, String(value)); return this.options(); }
+  settings(): void { app?.openSettings?.(); }
+  leave(): void { app?.leavePc?.(); }
+  finder(): void { app?.finder?.(); }
   open(id: string): void { app?.openPc(id); }
   /** Asks for a command for one more PC; '' or what is wrong. */
   add(): string { const wrong = app?.addPc() ?? ''; this.sync(); return wrong; }

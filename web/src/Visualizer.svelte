@@ -7,8 +7,8 @@
    * A vintage equalizer: one column of LED blocks per pitch band of what the PC plays (lows left, highs right),
    * green, then yellow, then red, with a peak block that holds a moment and falls.
    */
-  interface Props { title: string; s: Snapshot; t: T }
-  let { title, s, t }: Props = $props();
+  interface Props { title: string; s: Snapshot; t: T; /** Only the columns, for where the song is already named. */ bare?: boolean; /** A few plain grey bars, for the rest screen. */ soft?: boolean }
+  let { title, s, t, bare = false, soft = false }: Props = $props();
 
   const song = $derived(s.media?.title ? `${s.media.title}${s.media.artist ? ' · ' + s.media.artist : ''}` : '');
   let canvas = $state<HTMLCanvasElement>();
@@ -69,6 +69,12 @@
         else if ((held[i] -= dt) <= 0) peak[i] = Math.max(0, peak[i] - dt * 0.9);
       }
       g.clearRect(0, 0, w, h);
+      if (soft) {
+        const few = Math.ceil(n / 2), wide = w / few, bar = Math.max(1, Math.round(wide * .55));
+        g.fillStyle = '#a0a0ab';
+        for (let i = 0; i < few; i++) { const tall = Math.max(bar / 2, Math.max(shown[i * 2], shown[i * 2 + 1] ?? 0) * h); g.fillRect(Math.round(i * wide), h - tall, bar, tall); }
+        return;
+      }
       const gap = Math.max(2, Math.round(3 * d)), segH = Math.max(3, Math.round(6 * d));
       const rows = Math.max(6, Math.min(28, Math.floor((h + gap) / (segH + gap))));
       const rowH = (h + gap) / rows - gap, colW = (w + gap) / n - gap;
@@ -92,7 +98,7 @@
 </script>
 
 <div class="viz">
-  <span class="label"><Wave size="1.1em" />{title || t('w_visualizer')}{#if song}<span class="song">{song}</span>{/if}</span>
+  {#if !bare}<span class="label"><Wave size="1.1em" />{title || t('w_visualizer')}{#if song}<span class="song">{song}</span>{/if}</span>{/if}
   {#if s.levels === undefined || s.levels === null}<span class="note">{t('windowsOnly')}</span>
   {:else if s.levels.problem}<span class="note">{t(s.levels.problem === 'old' ? 'macOld' : 'macSound')}</span>
   {:else}<canvas bind:this={canvas} aria-hidden="true"></canvas>{/if}

@@ -1,26 +1,31 @@
 <script lang="ts">
-  import Down from '@tabler/icons-svelte/icons/chevron-down';
-  import Up from '@tabler/icons-svelte/icons/chevron-up';
+  import Pencil from '@tabler/icons-svelte/icons/pencil';
   import History from '@tabler/icons-svelte/icons/history';
   import Plus from '@tabler/icons-svelte/icons/plus';
   import Trash from '@tabler/icons-svelte/icons/trash';
   import Wand from '@tabler/icons-svelte/icons/wand';
-  import { untrack } from 'svelte';
+  import X from '@tabler/icons-svelte/icons/x';
+  import { onDestroy, tick, untrack } from 'svelte';
+  import { flip } from 'svelte/animate';
   import { allPages, type Page } from '../../shared/layout.ts';
   import { configure, savePages } from './edits.ts';
   import type { T } from './i18n.ts';
-  import { pageName, type Shape } from './layout.ts';
+  import { isUpright, pageName, type Shape } from './layout.ts';
+  import Mini from './Mini.svelte';
   import { pageIcon } from './pageicons.ts';
   import Sheet from './Sheet.svelte';
+  import { tap } from './signal.ts';
+  import { dragArea, ownTouch } from './sortable.ts';
 
-  /** Which pages there are and in what order. Nothing changes until it is saved. */
-  interface Props { saved: Page[]; shape: Shape; t: T; say: (text: string) => void; onclose: () => void }
-  let { saved, shape, t, say, onclose }: Props = $props();
-  let pages = $state.raw(untrack(() => saved));
-  let busy = $state(false);
-  const dirty = $derived(pages !== saved && JSON.stringify(pages) !== JSON.stringify(saved));
+  /** Every page side by side with what it has: held and dragged to put them in order, tapped to change one. Nothing changes until it is saved. */
+  interface Props { saved: Page[]; shape: Shape; cover: string; t: T; say: (text: string) => void; edit: (id: string, was: Page[] | null) => void; onclose: () => void }
+  let { saved, shape, cover, t, say, edit, onclose }: Props = $props();
+  const first = untrack(() => saved);
+  let pages = $state.raw(first);
+  let busy = $state(false), chosen = $state(''), adding = $state(false);
+  const dirty = $derived(pages !== first && JSON.stringify(pages) !== JSON.stringify(first));
   const more = $derived(allPages().filter((p) => !pages.some((x) => x.id === p.id)));
-  const swap = (i: number, j: number) => { const next = [...pages]; [next[i], next[j]] = [next[j], next[i]]; pages = next; };
+  const page = $derived(pages.find((p) => p.id === chosen));
   const rename = (id: string, name: string) => { pages = pages.map((p) => (p.id === id ? { ...p, name } : p)); };
   async function store() {
     busy = true;
@@ -28,38 +33,148 @@
     const ok = await savePages(pages.map((p) => ({ ...p, name: p.name.trim() || (pageName({ ...p, name: '' }, t) ? '' : t('newPage')) })));
     busy = false;
     say(ok ? `✓ ${t('editorSaved')}` : t('actionFailed'));
-    if (ok) onclose();
+    return ok;
+  }
+  async function open(id: string) { const was = dirty ? first : null; if (!was || await store()) edit(id, was); }
+  async function add(p: Page) {
+    pages = [...pages, p];
+    chosen = p.id; adding = false;
+    await tick();
+    row?.lastElementChild?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }
+  function drop(id: string) { pages = pages.filter((x) => x.id !== id); chosen = ''; }
+
+  // ---- Putting them in order with a finger ----
+  let row = $state<HTMLElement>();
+  let held = $state.raw<{ id: string; pointer: number; sx: number; sy: number; x: number; y: number; gx: number; gy: number; w: number; moving: boolean } | null>(null);
+  const flying = $derived(held?.moving ? pages.find((p) => p.id === held!.id) : undefined);
+  let hold: ReturnType<typeof setTimeout> | undefined, sliding = 0, placedAt = 0, before = first, lifted = false;
+  onDestroy(() => { clearTimeout(hold); cancelAnimationFrame(sliding); });
+
+  function lift() {
+    if (!held) return;
+    clearTimeout(hold);
+    held = { ...held, moving: true };
+    before = pages; lifted = true; chosen = ''; adding = false;
+    try { row?.setPointerCapture(held.pointer); } catch { /* already lifted */ }
+    tap();
+    sliding = requestAnimationFrame(slide);
+  }
+  /** At an edge the row goes on by itself. */
+  function slide() {
+    if (!held?.moving || !row) return;
+    const r = row.getBoundingClientRect(), near = 70, x = held.x;
+    const push = x < r.left + near ? (x - r.left - near) / near : x > r.right - near ? (x - r.right + near) / near : 0;
+    if (push) row.scrollLeft += Math.max(-1, Math.min(1, push)) * 11;
+    settle();
+    sliding = requestAnimationFrame(slide);
+  }
+  function settle() {
+    if (!held || !row || row.children.length < 2 || Date.now() - placedAt < 160) return;
+    const a = row.children[0] as HTMLElement, step = (row.children[1] as HTMLElement).offsetLeft - a.offsetLeft;
+    const middle = held.x - held.gx + held.w / 2 - row.getBoundingClientRect().left + row.scrollLeft - (a.offsetLeft - row.offsetLeft);
+    const from = pages.findIndex((p) => p.id === held!.id), to = Math.max(0, Math.min(pages.length - 1, Math.floor(middle / step)));
+    if (to === from) return;
+    placedAt = Date.now();
+    const next = [...pages];
+    next.splice(to, 0, ...next.splice(from, 1));
+    pages = next;
+    tap();
+  }
+  function down(e: PointerEvent) {
+    lifted = false;
+    const card = (e.target as HTMLElement).closest<HTMLElement>('[data-page]');
+    if (!card || e.button > 0 || held) return;
+    ownTouch(e, () => !!held?.moving);
+    const r = card.getBoundingClientRect();
+    held = { id: card.dataset.page!, pointer: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, gx: e.clientX - r.left, gy: e.clientY - r.top, w: r.width, moving: false };
+    if (e.pointerType !== 'mouse') hold = setTimeout(lift, 260);
+  }
+  function move(e: PointerEvent) {
+    if (held?.pointer !== e.pointerId) return;
+    if (!held.moving) {
+      if (Math.hypot(e.clientX - held.sx, e.clientY - held.sy) < 9) return;
+      // A finger that moves at once slides the row.
+      if (e.pointerType !== 'mouse') { clearTimeout(hold); held = null; return; }
+      lift();
+    }
+    held = { ...held!, x: e.clientX, y: e.clientY };
+  }
+  function up(e: PointerEvent) {
+    if (held?.pointer !== e.pointerId) return;
+    clearTimeout(hold); cancelAnimationFrame(sliding);
+    if (held.moving) { if (e.type === 'pointerup') { placedAt = 0; settle(); } else pages = before; }
+    held = null;
+  }
+  function choose(id: string) { if (lifted) return; adding = false; chosen = chosen === id ? '' : id; }
+  function key(e: KeyboardEvent, i: number) {
+    const j = i + (e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0);
+    if (j === i || j < 0 || j >= pages.length) return;
+    e.preventDefault();
+    const next = [...pages]; [next[i], next[j]] = [next[j], next[i]]; pages = next;
   }
 </script>
 
+<svelte:window onpointermove={move} onpointerup={up} onpointercancel={up} />
 <Sheet title={t('pagesTitle')} {t} {onclose}>
-  {#snippet tools()}<button class="go" disabled={!dirty || busy} onclick={store}>{t('save')}</button>{/snippet}
-  <div class="tools"><button class="soft" onclick={() => configure('designs')}><Wand size="1.2em" />{t('designChoose')}</button><button class="soft" onclick={() => configure('before')}><History size="1.2em" />{t('designBefore')}</button></div>
-  <div class="pages">
+  {#snippet tools()}<button class="soft" onclick={() => configure('designs')}><Wand size="1.2em" />{t('designChoose')}</button><button class="soft" onclick={() => configure('before')}><History size="1.2em" />{t('designBefore')}</button>
+    <button class="go" disabled={!dirty || busy} onclick={async () => { if (await store()) onclose(); }}>{t('save')}</button>{/snippet}
+  <div class="row" class:upright={isUpright(shape)} class:busy={held?.moving} bind:this={row} use:dragArea={() => !!held?.moving} onpointerdown={down} role="list">
     {#each pages as p, i (p.id)}
-      {@const Icon = pageIcon(p, shape.form)}
-      <div class="page"><Icon size="1.4em" /><input maxlength="30" aria-label={t('name')} value={p.name} placeholder={pageName({ ...p, name: '' }, t)} oninput={(e) => rename(p.id, e.currentTarget.value)} />
-        <button aria-label={t('pageLeft')} disabled={i === 0} onclick={() => swap(i, i - 1)}><Up size="1.2em" /></button><button aria-label={t('pageRight')} disabled={i === pages.length - 1} onclick={() => swap(i, i + 1)}><Down size="1.2em" /></button>
-        <button class="out" aria-label="{t('removePage')}: {pageName(p, t)}" disabled={pages.length === 1} onclick={() => (pages = pages.filter((x) => x.id !== p.id))}><Trash size="1.15em" /></button></div>
+      <div class="slot" role="listitem" animate:flip={{ duration: 180 }}>
+        <button class="page" class:hole={flying === p} data-page={p.id} aria-pressed={chosen === p.id} onclick={() => choose(p.id)} onkeydown={(e) => key(e, i)}>{@render look(p)}</button>
+      </div>
     {/each}
   </div>
-  <h3>{t('pagesAdd')}</h3>
-  <div class="more">
-    {#each more as p (p.id)}{@const Icon = pageIcon(p, shape.form)}<button onclick={() => (pages = [...pages, p])}><Icon size="1.3em" />{pageName(p, t)}<Plus size="1em" /></button>{/each}
-    <button onclick={() => (pages = [...pages, { id: crypto.randomUUID(), name: t('newPage'), phone: [], tablet: [] }])}>{t('pagesBlank')}<Plus size="1em" /></button>
+  <div class="foot">
+    {#if page}
+      {@const Icon = pageIcon(page, shape.form)}
+      <span class="name"><Icon size="1.3em" /><input maxlength="30" aria-label={t('name')} value={page.name} placeholder={pageName({ ...page, name: '' }, t)} oninput={(e) => rename(page.id, e.currentTarget.value)} /></span>
+      <button class="soft" disabled={busy} onclick={() => open(page.id)}><Pencil size="1.2em" />{t('pageEdit')}</button>
+      <button class="soft out" disabled={pages.length === 1} onclick={() => drop(page.id)}><Trash size="1.2em" />{t('pageDrop')}</button>
+    {:else if adding}
+      <button class="soft x" aria-label={t('close')} onclick={() => (adding = false)}><X size="1.2em" /></button>
+      <div class="more">
+        <button class="soft" onclick={() => add({ id: crypto.randomUUID(), name: t('newPage'), phone: [], tablet: [] })}><Plus size="1.1em" />{t('pagesBlank')}</button>
+        {#each more as p (p.id)}{@const Icon = pageIcon(p, shape.form)}<button class="soft" onclick={() => add(p)}><Icon size="1.2em" />{pageName(p, t)}</button>{/each}
+      </div>
+    {:else}
+      <button class="soft" onclick={() => (adding = true)}><Plus size="1.2em" />{t('pagesAdd')}</button><span class="hint">{t('pagesHold')}</span>
+    {/if}
   </div>
 </Sheet>
 
+{#snippet look(p: Page)}
+  {@const Icon = pageIcon(p, shape.form)}
+  <Mini page={p} {shape} {t} {cover} />
+  <span class="who"><Icon size="1.2em" /><span>{pageName(p, t)}</span></span>
+{/snippet}
+
+{#if held?.moving && flying}<div class="page flying" class:upright={isUpright(shape)} style="width:{held.w}px;transform:translate({held.x - held.gx}px,{held.y - held.gy}px) rotate(-3deg)">{@render look(flying)}</div>{/if}
+
 <style>
-  h3 { margin: 4px 0 -4px; font-size: .9rem; font-weight: 600; color: var(--muted); }
-  .tools, .more { display: flex; flex-wrap: wrap; gap: 10px; }
-  /* Down one column and then the next, as the arrows say. */
-  .pages { flex: none; columns: 20rem; column-gap: 14px; margin-bottom: -8px; }
-  .page { break-inside: avoid; margin-bottom: 8px; display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass, var(--card)); }
-  .page > :global(svg) { color: var(--accent); flex: none; margin-right: 6px; }
-  input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); font: inherit; min-height: 44px; padding: 0 4px; }
+  .row { flex: 1; min-height: 0; display: flex; align-items: center; gap: 14px; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; margin: 0 -18px; padding: 6px 18px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .row::-webkit-scrollbar, .more::-webkit-scrollbar { display: none; }
+  .slot { flex: none; width: clamp(12rem, 36vw, 21rem); }
+  .row.upright .slot { width: clamp(9.5rem, 44vw, 17rem); }
+  .page { width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 6px; border: 2px solid transparent; border-radius: 18px; background: none; color: var(--text); font: inherit; }
+  .page > :global(.mini) { width: 100%; box-sizing: border-box; aspect-ratio: 16 / 9.5; border: 1px solid var(--line); border-radius: 13px; }
+  .upright .page > :global(.mini), .page.upright > :global(.mini) { aspect-ratio: 10 / 15; }
+  .page[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .page.hole { border: 2px dashed var(--accent); }
+  .page.hole > :global(*) { visibility: hidden; }
+  .flying { position: fixed; left: 0; top: 0; z-index: 36; box-sizing: border-box; pointer-events: none; border-color: var(--accent); background: var(--card); box-shadow: 0 18px 40px rgb(0 0 0 / .5); }
+  .who { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; font-size: .95rem; }
+  .who > :global(svg) { color: var(--accent); flex: none; }
+  .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 46px; }
+  .name { flex: 1; min-width: 12rem; display: flex; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; }
+  .name > :global(svg) { color: var(--accent); flex: none; }
+  input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; min-height: 44px; }
   input::placeholder { color: var(--text); opacity: 1; }
-  .page button { width: 42px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); flex: none; }
-  .page .out { color: var(--danger); }
-  .more button { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 6px 16px; border: 1px dashed var(--line); border-radius: 999px; background: none; color: var(--text); font: inherit; }
+  .foot .out { color: var(--danger); }
+  .foot .x { padding: 8px 12px; }
+  .hint { color: var(--muted); font-size: .9rem; flex: 1; min-width: 12rem; }
+  .more { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+  .more > * { flex: none; }
 </style>

@@ -2136,7 +2136,7 @@ final class Link {
     private JSONObject watchNeeds(Session s) throws Exception {
         JSONObject a = settings().optJSONObject("alerts");
         // A Mac listens to its own sound only for a visualizer: while it does, macOS says so on its menu bar.
-        JSONObject n = new JSONObject().put("levels", pagesNow(s).matches("(?s).*\"type\":\"(visualizer|player)\".*"));
+        JSONObject n = new JSONObject().put("levels", pagesNow(s).matches("(?s).*\"type\":\"(visualizer|player|lyrics)\".*"));
         if (a == null) return n.put("net", false).put("downloads", false);
         return n.put("net", alertOn(a.optJSONObject("net"))).put("downloads", alertOn(a.optJSONObject("download")));
     }

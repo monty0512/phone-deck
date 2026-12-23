@@ -198,10 +198,13 @@
     addEventListener('phonedeck-say', told);
     const moreOfThem = () => { pcs.sync(); addingPc = choosing = true; };
     addEventListener('phonedeck-pcs', moreOfThem);
+    // The app asks for it with its Back button.
+    const menu = (e: Event) => { if (!pcs.options()) return; e.preventDefault(); wake(); pcs.sync(); addingPc = false; choosing = true; };
+    addEventListener('phonedeck-menu', menu);
     const again = () => { guide = true; };
     addEventListener('phonedeck-guide', again);
     const opened = onOpening(() => live.ai, (v) => { claude = v; });
-    return () => { removeEventListener('pointerdown', touch, true); removeEventListener('music-open', full); clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); removeEventListener('phonedeck-say', told); removeEventListener('phonedeck-pcs', moreOfThem); removeEventListener('phonedeck-guide', again); opened(); };
+    return () => { removeEventListener('pointerdown', touch, true); removeEventListener('phonedeck-menu', menu); removeEventListener('music-open', full); clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); removeEventListener('phonedeck-say', told); removeEventListener('phonedeck-pcs', moreOfThem); removeEventListener('phonedeck-guide', again); opened(); };
   });
 
   $effect(() => { feel.on = live.settings?.vibrate !== false; });

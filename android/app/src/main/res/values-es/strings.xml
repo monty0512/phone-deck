@@ -40,7 +40,7 @@
     <string name="rot_land">Horizontal</string>
     <string name="rot_port">Vertical</string>
     <string name="close">Cerrar</string>
-    <string name="menu_hint">Desliza desde el borde superior para abrir las opciones de la app.</string>
+    <string name="menu_hint">Toca el nombre de tu PC, arriba, para ver las opciones.</string>
     <string name="forget">Olvidar esta PC</string>
     <string name="link_new">Conectar una PC sin instalar nada</string>
     <string name="link_title">En la PC, abre PowerShell</string>

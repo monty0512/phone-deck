@@ -113,7 +113,7 @@ export class App {
   constructor(o: AppOptions) {
     this.o = o;
     this.autostart = o.autostart ?? null;
-    this.sampler = new Sampler(() => o.store.config.settings, () => o.store.config.control.obs, (s) => this.broadcast('snapshot', s), () => this.streams.size > 0 && this.everyPage.some((p) => inside([...p.phone, ...p.tablet]).some((w) => w.type === 'visualizer' || w.type === 'player')));
+    this.sampler = new Sampler(() => o.store.config.settings, () => o.store.config.control.obs, (s) => this.broadcast('snapshot', s), () => this.streams.size > 0 && this.everyPage.some((p) => inside([...p.phone, ...p.tablet]).some((w) => w.type === 'visualizer' || w.type === 'player' || w.type === 'lyrics')));
     this.calendars = new Calendars(() => o.store.config.calendar, () => this.streams.size > 0, () => this.broadcast('calendar', this.calendars.view()));
     this.crew = new Crew(() => this.ai.tell());
     this.ai = new Ai(() => o.store.config.ai, o.store.dir, () => [...this.streams.keys()].some((r) => !this.editors.has(r)) && canAnswer(this.everyPage), () => this.broadcast('ai', this.ai.state()), this.crew);

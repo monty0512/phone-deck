@@ -81,7 +81,6 @@ public class MainActivity extends Activity {
     private Runnable tick;
     private Runnable back;
     private int searchRun;
-    private float edgeY = -1;
     /** The PC whose panel is on screen: it shows its own alerts, and no notification is needed. */
     static volatile String watching;
     /** Which PC's panel is open, on screen or not; null on the other screens. */
@@ -701,6 +700,21 @@ public class MainActivity extends Activity {
             public void addEnd() { link.dropCode(); }
             @android.webkit.JavascriptInterface
             public void forgetPc(String id) { if (!id.startsWith("pc:")) link.forgetLinked(id); }
+            // The options under the name of the PC.
+            @android.webkit.JavascriptInterface
+            public String options() { return MainActivity.this.options(); }
+            @android.webkit.JavascriptInterface
+            public void setOption(String key, String value) {
+                boolean on = "true".equals(value);
+                if (java.util.Arrays.asList("keepOn", "dim", "autoLock", "notices").contains(key)) { prefs.edit().putBoolean(key, on).apply(); main.post(() -> optionChanged(key, on)); }
+                else if (key.equals("rotation") && java.util.Arrays.asList("auto", "landscape", "portrait").contains(value)) { prefs.edit().putString(key, value).apply(); main.post(() -> applyRotation()); }
+            }
+            @android.webkit.JavascriptInterface
+            public void openSettings() { if (linked) main.post(() -> settingsOnPc()); }
+            @android.webkit.JavascriptInterface
+            public void leavePc() { if (linked) main.post(() -> link.disconnect(link.viewing())); }
+            @android.webkit.JavascriptInterface
+            public void finder() { main.post(() -> showFinder()); }
         }, "PhoneDeckApp");
         web.setWebChromeClient(new android.webkit.WebChromeClient() {
             @Override
@@ -891,6 +905,7 @@ public class MainActivity extends Activity {
 
     // ---- 4. The app's own options ----
 
+    /** The options as the app draws them: for a page that has none of its own (an older PC) or did not load. The panel's are under the name of the PC. */
     private void openMenu() {
         if (menu != null || panelUrl == null) return;
         FrameLayout shade = new FrameLayout(this);
@@ -924,7 +939,7 @@ public class MainActivity extends Activity {
         if (linked) {
             sheet.addView(button(R.string.link_settings, false, v -> {
                 closeMenu();
-                work.execute(() -> { boolean ok = link.openSettings(); main.post(() -> Toast.makeText(this, ok ? R.string.link_settings_opened : R.string.link_settings_failed, Toast.LENGTH_LONG).show()); });
+                settingsOnPc();
             }), gap(16));
             sheet.addView(button(R.string.link_disconnect, false, v -> { closeMenu(); link.disconnect(link.viewing()); }), gap(8));
         }
@@ -949,6 +964,22 @@ public class MainActivity extends Activity {
         back = this::backOnPanel;
     }
 
+    private void optionChanged(String key, boolean on) {
+        applyScreenOptions();
+        if (on && key.equals("notices")) { askNotices(); if (showing != null) LinkService.watchPc(this); }
+    }
+
+    private String options() {
+        try {
+            return new org.json.JSONObject().put("keepOn", prefs.getBoolean("keepOn", true)).put("dim", prefs.getBoolean("dim", true)).put("autoLock", prefs.getBoolean("autoLock", false))
+                .put("notices", prefs.getBoolean("notices", true)).put("rotation", prefs.getString("rotation", "auto")).put("linked", linked).toString();
+        } catch (org.json.JSONException e) { return ""; }
+    }
+
+    private void settingsOnPc() {
+        work.execute(() -> { boolean ok = link.openSettings(); main.post(() -> Toast.makeText(this, ok ? R.string.link_settings_opened : R.string.link_settings_failed, Toast.LENGTH_LONG).show()); });
+    }
+
     private View option(int label, int help, String key) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -961,7 +992,7 @@ public class MainActivity extends Activity {
         row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Switch toggle = new Switch(this);
         toggle.setChecked(prefs.getBoolean(key, !"autoLock".equals(key)));
-        toggle.setOnCheckedChangeListener((v, on) -> { prefs.edit().putBoolean(key, on).apply(); applyScreenOptions(); if (on && key.equals("notices")) { askNotices(); if (showing != null) LinkService.watchPc(this); } });
+        toggle.setOnCheckedChangeListener((v, on) -> { prefs.edit().putBoolean(key, on).apply(); optionChanged(key, on); });
         row.addView(toggle);
         row.setOnClickListener(v -> toggle.toggle());
         return row;
@@ -990,7 +1021,7 @@ public class MainActivity extends Activity {
     /** Back closes what is open over the panel; with nothing open, the app's options. */
     private void backOnPanel() {
         if (web == null) { openMenu(); return; }
-        web.evaluateJavascript("(()=>{if(!document.querySelector('[aria-modal=true]'))return 0;dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));return 1})()", done -> { if (!"1".equals(done) && web != null && panelUrl != null) openMenu(); });
+        web.evaluateJavascript("(()=>{if(!document.querySelector('[aria-modal=true]'))return dispatchEvent(new Event('phonedeck-menu',{cancelable:true}))?0:1;dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));return 1})()", done -> { if (!"1".equals(done) && web != null && panelUrl != null) openMenu(); });
     }
 
     private void touched() {
@@ -1009,22 +1040,7 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
-        if (panelUrl != null) {
-            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) touched();
-            // A swipe down from the top edge opens the app's options.
-            if (menu == null) {
-                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) edgeY = e.getY() < dp(28) ? e.getY() : -1;
-                else if (e.getActionMasked() == MotionEvent.ACTION_MOVE && edgeY >= 0 && e.getY() - edgeY > dp(70)) {
-                    edgeY = -1;
-                    openMenu();
-                    MotionEvent cancel = MotionEvent.obtain(e);
-                    cancel.setAction(MotionEvent.ACTION_CANCEL);
-                    super.dispatchTouchEvent(cancel);
-                    cancel.recycle();
-                    return true;
-                }
-            }
-        }
+        if (panelUrl != null && e.getActionMasked() == MotionEvent.ACTION_DOWN) touched();
         return super.dispatchTouchEvent(e);
     }
 

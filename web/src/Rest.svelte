@@ -6,6 +6,7 @@
   import { native } from './dictation.ts';
   import { sky, type T } from './i18n.ts';
   import { nextEvents } from './meeting.ts';
+  import Visualizer from './Visualizer.svelte';
 
   /** After a while without a touch: a large clock on black. It moves a little every minute, so nothing burns into the screen. */
   interface Props { s: Snapshot; view: CalendarView | null; lang: Lang; t: T; now: number; onclose: () => void }
@@ -14,6 +15,7 @@
   const time = (ms: number) => new Date(ms).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
   const date = $derived(new Date(now).toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' }));
   const next = $derived(nextEvents(view?.events ?? [], now).find((e) => e.start > now && e.start - now < 12 * 3600_000));
+  const bars = $derived(!!s.media?.playing && !!s.levels && !s.levels.problem);
   // A slow walk through 35 places: each minute a step away from the last one.
   const minute = $derived(Math.floor(now / 60_000));
   const x = $derived(((minute * 3) % 7 - 3) * 1.1), y = $derived(((minute * 2) % 5 - 2) * 1.8);
@@ -26,7 +28,7 @@
     <span class="date">{date}{#if s.weather}{' · '}{Math.round(s.weather.temp)}° {sky(s.weather.code, lang).text}{/if}</span>
     <div class="more">
       {#if next}<span><CalendarIcon size="1.2em" /><em>{next.title || t('noTitle')}</em> {time(next.start)}</span>{/if}
-      {#if s.media?.playing}<span><Music size="1.2em" /><em>{s.media.title}{s.media.artist ? ` · ${s.media.artist}` : ''}</em></span>{/if}
+      {#if s.media?.playing}<span class="plays">{#if bars}<span class="bars"><Visualizer title="" {s} {t} bare soft /></span>{:else}<Music size="1.2em" />{/if}<em>{s.media.title}{s.media.artist ? ` · ${s.media.artist}` : ''}</em></span>{/if}
     </div>
   </div>
 </div>
@@ -39,6 +41,9 @@
   .date::first-letter { text-transform: uppercase; }
   .more { display: flex; flex-wrap: wrap; gap: 6px 26px; margin-top: 10px; color: #a0a0ab; font-size: 1.05rem; }
   .more span { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; white-space: nowrap; }
+  .more { align-items: flex-end; }
+  .more .plays { align-items: flex-end; }
+  .more .bars { flex: none; align-items: stretch; width: 8.5rem; height: 2.6rem; margin-right: 6px; }
   .more :global(svg) { flex: none; }
   em { font-style: normal; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   @keyframes in { from { opacity: 0; } }

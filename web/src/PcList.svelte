@@ -7,13 +7,17 @@
   import Left from '@tabler/icons-svelte/icons/arrow-left';
   import Plus from '@tabler/icons-svelte/icons/plus';
   import Shield from '@tabler/icons-svelte/icons/shield-question';
+  import Book from '@tabler/icons-svelte/icons/book-2';
+  import Lens from '@tabler/icons-svelte/icons/search';
+  import Gear from '@tabler/icons-svelte/icons/settings';
+  import Unplug from '@tabler/icons-svelte/icons/plug-connected-x';
   import X from '@tabler/icons-svelte/icons/x';
   import { onDestroy, onMount } from 'svelte';
   import { native } from './dictation.ts';
   import type { Key, T } from './i18n.ts';
   import { pcs, type PcEntry } from './pcs.svelte.ts';
 
-  /** Every PC, under the name of the one on screen: a tap changes to it, and one more is added from here too. */
+  /** Under the name of the PC on screen: every PC (a tap changes to it, one more is added), and what this phone does with its screen. */
   interface Props { t: T; now: number; say: (text: string) => void; /** Starts with the command for one more. */ adding?: boolean; onclose: () => void }
   let { t, now, say, adding: start = false, onclose }: Props = $props();
 
@@ -51,12 +55,16 @@
     onclose();
     pcs.open(p.id);
   }
+  let phone = $state.raw(pcs.options());
+  const switches = [['keepOn', 'optKeepOn'], ['dim', 'optDim'], ['autoLock', 'optLock'], ['notices', 'optNotices']] as const;
+  const turns = [['auto', 'rotAuto'], ['landscape', 'rotLand'], ['portrait', 'rotPort']] as const;
+  const then = (what: () => void) => { onclose(); what(); };
   const about = (p: PcEntry): Key => (p.id === pcs.now?.viewing ? (p.state === 'off' ? 'pcOff' : 'pcHere') : p.state === 'on' ? 'pcOn' : p.state === 'saved' ? 'pcSaved' : 'pcOff');
 </script>
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') onclose(); }} />
 <div class="back" role="presentation" onpointerdown={(e) => { if (e.target === e.currentTarget) onclose(); }}>
-  <div class="list" role="dialog" aria-modal="true" aria-label={t('pcs')}>
+  <div class="list" class:two={phone && !adding} role="dialog" aria-modal="true" aria-label={t('pcs')}>
     {#if adding}
       <div class="head"><button class="plain" aria-label={t('pcs')} onclick={cancel}><Left size="1.2em" /></button><b>{back || t('pcAdd')}</b></div>
       {#if wrong}<p class="warn">{t(wrong === 'wifi' ? 'pcWifi' : 'pcBusy')}</p>
@@ -69,6 +77,7 @@
           <button class="go" onclick={() => { native?.copy?.(command); say(t('pcCopied')); }}><Copy size="1.1em" />{t('pcCopy')}</button></div>
       {:else}<p>{t('pcExpired')}</p><button class="go" onclick={() => (wrong = pcs.add())}>{t('pcNewCode')}</button>{/if}
     {:else}
+      <div class="col">
       {#each list as p (p.id)}
         {@const here = p.id === pcs.now?.viewing}
         <div class="row" class:here>
@@ -82,6 +91,19 @@
         </div>
       {/each}
       <button class="add" onclick={() => add()}><Plus size="1.2em" />{t('pcAdd')}</button>
+      {#if phone?.linked}
+        <button class="add calm" onclick={() => then(() => pcs.settings())}><Gear size="1.2em" />{t('pcSettings')}</button>
+        <button class="add calm" onclick={() => then(() => pcs.leave())}><Unplug size="1.2em" />{t('pcLeave')}</button>
+      {/if}
+      </div>
+      {#if phone}
+        <div class="col phone">
+          <h3>{t('thisPhone')}</h3>
+          {#each switches as [key, name] (key)}<label><span>{t(name)}</span><input type="checkbox" role="switch" checked={phone[key]} onchange={(e) => (phone = pcs.setOption(key, e.currentTarget.checked))} /></label>{/each}
+          <div class="systems turns" role="group" aria-label={t('optRotation')}>{#each turns as [id, name] (id)}<button aria-pressed={phone.rotation === id} onclick={() => (phone = pcs.setOption('rotation', id))}>{t(name)}</button>{/each}</div>
+          <div class="pair"><button class="add calm" onclick={() => then(() => dispatchEvent(new Event('phonedeck-guide')))}><Book size="1.2em" />{t('optGuide')}</button><button class="add calm" onclick={() => then(() => pcs.finder())}><Lens size="1.2em" />{t('optFinder')}</button></div>
+        </div>
+      {/if}
     {/if}
   </div>
 </div>
@@ -90,6 +112,17 @@
   .back { position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / .35); animation: fade .15s ease; }
   .list { position: absolute; top: calc(env(safe-area-inset-top) + 40px); right: calc(env(safe-area-inset-right) + 10px); width: min(21rem, calc(100vw - 20px)); max-height: calc(100dvh - 54px); overflow-y: auto; overscroll-behavior: contain;
     display: flex; flex-direction: column; gap: 4px; padding: 8px; background: linear-gradient(var(--card), var(--card)), var(--bg); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 14px 40px rgb(0 0 0 / .5); animation: drop .18s ease; }
+  .col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .list.two { width: min(44rem, calc(100vw - 20px)); }
+  @media (orientation: landscape) { .list.two { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 0; } .phone { border-left: 1px solid var(--line); margin-left: 8px; padding-left: 8px; } }
+  @media (orientation: portrait) { .phone { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; } }
+  h3 { margin: 4px 10px 0; font-size: .85rem; font-weight: 600; color: var(--muted); }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 0 10px; }
+  input { appearance: none; flex: none; position: relative; width: 46px; height: 28px; margin: 0; border-radius: 14px; background: color-mix(in srgb, var(--text) 28%, transparent); transition: background .15s; }
+  input::after { content: ''; position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .15s; }
+  input:checked { background: var(--accent); }
+  input:checked::after { left: 22px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
   .row { display: flex; align-items: center; border-radius: 12px; }
   .row.here { background: color-mix(in srgb, var(--accent) 14%, transparent); }
   button { font: inherit; color: inherit; background: none; border: 0; }
@@ -103,6 +136,9 @@
   .asks { display: flex; align-items: center; gap: 5px; flex: none; color: var(--warn); font-size: .8rem; }
   .plain { min-width: 44px; min-height: 44px; display: grid; place-items: center; color: var(--muted); }
   .add { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 10px; color: var(--accent); }
+  .add.calm { color: var(--text); text-align: left; }
+  .add.calm > :global(svg) { color: var(--muted); flex: none; }
+  .systems.turns { padding: 6px 4px 4px; }
   .head { display: flex; align-items: center; gap: 4px; }
   p { margin: 0; padding: 0 8px; font-size: .9rem; color: var(--muted); }
   .warn { color: var(--warn); padding-bottom: 8px; }

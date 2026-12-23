@@ -11,15 +11,19 @@
   let { id, lyrics, s, now, t, act, enable }: Props = $props();
   const views = [['lyrics', 'playerLyrics'], ['visualizer', 'playerVisualizer'], ['volume', 'volume']] as [string, Key][];
   let view = $state(untrack(() => { try { return (localStorage[`player:${id}`] as string) || 'lyrics'; } catch { return 'lyrics'; } }));
-  function show(v: string) { view = v; try { localStorage[`player:${id}`] = v; } catch { /* private browsing */ } }
+  /** A song without words goes to the visualizer by itself; the next one with words comes back. Tapping Lyrics stays there. */
+  const song = $derived(`${s.media?.title}\n${s.media?.artist}`);
+  let wordless = $state(''), stay = $state('');
+  const shown = $derived(view === 'lyrics' && wordless === song && stay !== song && s.levels && !s.levels.problem ? 'visualizer' : view);
+  function show(v: string) { stay = song; view = v; try { localStorage[`player:${id}`] = v; } catch { /* private browsing */ } }
 </script>
 
 <div class="player">
-  <div class="pills" role="tablist">{#each views as [v, key] (v)}<button role="tab" aria-selected={view === v} onclick={() => show(v)}>{t(key)}</button>{/each}</div>
+  <div class="pills" role="tablist">{#each views as [v, key] (v)}<button role="tab" aria-selected={shown === v} onclick={() => show(v)}>{t(key)}</button>{/each}</div>
   <div class="view">
-    {#if view === 'visualizer'}<Visualizer title="" {s} {t} />
-    {:else if view === 'volume'}<Mixer title="" audio={s.audio} problem={s.helperProblem ?? null} {t} {now} {act} />
-    {:else}<Lyrics title="" on={lyrics} {s} {now} {t} {act} {enable} bare />{/if}
+    {#if shown === 'visualizer'}<Visualizer title="" {s} {t} />
+    {:else if shown === 'volume'}<Mixer title="" audio={s.audio} problem={s.helperProblem ?? null} {t} {now} {act} />
+    {:else}<Lyrics title="" on={lyrics} {s} {now} {t} {act} {enable} bare onnone={(none) => { if (none) wordless = song; else if (wordless === song) wordless = ''; }} />{/if}
   </div>
 </div>
 
