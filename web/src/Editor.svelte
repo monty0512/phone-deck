@@ -257,6 +257,7 @@
     {:else}
     <button class="soft" onclick={leave}>{t(leaving ? 'editorDrop' : 'cancel')}</button>
     <button class="which" aria-expanded={drawer === 'pages'} onclick={() => { chosen = ''; drawer = drawer === 'pages' ? '' : 'pages'; }}><span>{t('editorOf', { name: pageName(page, t) })}</span><Down size="1.1em" /></button>
+    {#if live.sample}<span class="made">{t('aloneData')}</span>{/if}
     <button class="go" disabled={busy} onclick={store}>{t('save')}</button>
     {/if}
   </header>
@@ -350,6 +351,8 @@
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   header, footer { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 14px; }
   header { justify-content: space-between; }
+  .made { min-width: 0; padding: 5px 13px; border-radius: 999px; background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); font-size: .85rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 34rem) { .made { display: none; } }
   footer { overflow-x: auto; scrollbar-width: none; padding: 6px 14px 8px; }
   button { font: inherit; }
   .which { min-width: 0; flex: 0 1 auto; overflow: hidden; display: flex; align-items: center; gap: 6px; min-height: 42px; border: 0; background: none; color: var(--text); font-weight: 650; white-space: nowrap; }

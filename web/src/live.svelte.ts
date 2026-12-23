@@ -1,7 +1,7 @@
 import type { Page } from '../../shared/layout.ts';
 import { repeats, type AiState, type CalendarView, type PanelGroup, type Settings, type Snapshot } from '../../shared/types.ts';
 import { viewOf, type IcsSource } from '../../shared/ics.ts';
-import { api, ApiError } from './api.ts';
+import { answerWith, api, ApiError } from './api.ts';
 import type { Notice } from '../../shared/notices.ts';
 import type { Note, Timer } from '../../shared/desk.ts';
 import type { Profiles } from '../../shared/profiles.ts';
@@ -11,6 +11,8 @@ export const joinLinks = new Map<string, string>();
 import type { History } from './layout.ts';
 
 const push = (list: number[], v: number) => [...list, v].slice(-60);
+
+export interface SampleState { design: string; designs: { id: string; name: string; system: string; own: boolean }[]; pc: string; /** `at`: when it last told its apps, 0 if never. */ pcs: { id: string; name: string; system: string; at: number }[] }
 
 /** Everything the PC sends while a page is open. */
 /** Two things with one id would stop the whole panel; the first one stays. */
@@ -30,6 +32,9 @@ export class Live {
   timer = $state.raw<Timer | null>(null);
   notes = $state.raw<Note[]>([]);
   profiles = $state.raw<Profiles>({ list: [], active: null, before: null });
+  /** Set while the panel is changed on the phone without any PC: everything it shows is made up. */
+  sample = $state.raw<SampleState | null>(null);
+  private beat: ReturnType<typeof setInterval> | undefined;
   private source: EventSource | null = null;
   private readonly url: string;
   private readonly refused: () => void;
@@ -42,7 +47,10 @@ export class Live {
   connect(): void {
     this.source?.close();
     const es = (this.source = new EventSource(this.url));
-    const on = (name: string, f: (data: any) => void) => es.addEventListener(name, (e) => f(JSON.parse(e.data)));
+    // Without a PC only the design is real; what else may arrive belongs to a PC that is not on screen.
+    const real = ['settings', 'pages', 'buttons', 'sample'];
+    const on = (name: string, f: (data: any) => void) => es.addEventListener(name, (e) => { if (!this.sample || real.includes(name)) f(JSON.parse(e.data)); });
+    on('sample', (v: SampleState) => { const first = !this.sample; this.sample = v; if (first) void this.pretend(); });
     on('settings', (v) => { this.settings = v; });
     on('pages', (v: Page[]) => { this.pages = once(v); });
     on('buttons', (v: PanelGroup[]) => { this.groups = once(v).map((g) => ({ ...g, buttons: once(g.buttons) })); });
@@ -59,20 +67,7 @@ export class Live {
     on('notes', (v) => { this.notes = v; });
     on('profiles', (v) => { this.profiles = v; });
     on('notice', (n: Notice) => { this.notices = [n, ...this.notices.filter((x) => x.id !== n.id)].slice(0, 5); });
-    on('snapshot', (s: Snapshot) => {
-      const h = this.history;
-      // PowerShell may write "nothing" as {}.
-      if (s.media) {
-        if (typeof s.media.shuffle !== 'boolean') s.media.shuffle = null;
-        if (!repeats.includes(s.media.repeat!)) s.media.repeat = null;
-      }
-      this.snap = s;
-      this.received = Date.now();
-      this.history = {
-        cpu: push(h.cpu, s.cpu.pct), mem: push(h.mem, s.mem.total ? (s.mem.used / s.mem.total) * 100 : 0), gpu: s.gpu ? push(h.gpu, s.gpu.pct ?? 0) : h.gpu,
-        down: s.net ? push(h.down, s.net.down) : h.down, up: s.net ? push(h.up, s.net.up) : h.up,
-      };
-    });
+    on('snapshot', (s: Snapshot) => this.take(s));
     es.onerror = async () => {
       if (this.source !== es) return;
       es.close();
@@ -82,6 +77,40 @@ export class Live {
       if (status === 401) this.refused();
       else setTimeout(() => { if (this.source === es) this.connect(); }, 2000);
     };
+  }
+
+  /** One reading from the PC. */
+  private take(s: Snapshot): void {
+    const h = this.history;
+    // PowerShell may write "nothing" as {}.
+    if (s.media) {
+      if (typeof s.media.shuffle !== 'boolean') s.media.shuffle = null;
+      if (!repeats.includes(s.media.repeat!)) s.media.repeat = null;
+    }
+    this.snap = s;
+    this.received = Date.now();
+    this.history = {
+      cpu: push(h.cpu, s.cpu.pct), mem: push(h.mem, s.mem.total ? (s.mem.used / s.mem.total) * 100 : 0), gpu: s.gpu ? push(h.gpu, s.gpu.pct ?? 0) : h.gpu,
+      down: s.net ? push(h.down, s.net.down) : h.down, up: s.net ? push(h.up, s.net.up) : h.up,
+    };
+  }
+
+  /** Fills the panel with an invented PC, in the language of the settings. */
+  private async pretend(): Promise<void> {
+    const { invent } = await import('./sample.ts');
+    let lang = '', made: ReturnType<typeof invent>;
+    const step = () => {
+      const now = this.settings?.lang ?? 'en';
+      if (now !== lang) {
+        lang = now; made = invent(now);
+        answerWith(made.answer);
+        this.ai = made.ai; this.calendar = made.calendar; this.profiles = made.profiles; this.notes = made.notes;
+      }
+      this.take(made.snapshot());
+    };
+    clearInterval(this.beat);
+    for (let i = 0; i < 40; i++) step();
+    this.beat = setInterval(step, 1000);
   }
 
   /** Starts again with another PC: nothing of the one before may stay on screen. */
@@ -100,5 +129,8 @@ export class Live {
   close(): void {
     this.source?.close();
     this.source = null;
+    clearInterval(this.beat);
+    if (this.sample) answerWith(null);
+    this.sample = null;
   }
 }

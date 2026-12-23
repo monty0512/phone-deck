@@ -200,35 +200,25 @@ public class MainActivity extends Activity {
     private void showFinder() {
         LinearLayout col = screen(this::finish);
         col.addView(header());
-        col.addView(button(R.string.link_new, true, v -> showCommand()), gap(18));
+        LinearLayout doors = new LinearLayout(this);
+        doors.setBaselineAligned(false);
+        doors.addView(door(R.drawable.ic_plug, R.string.home_connect, R.string.home_connect_help, true, v -> showCommand()), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+        second.leftMargin = dp(10);
+        doors.addView(door(R.drawable.ic_pencil, R.string.home_edit, R.string.home_edit_help, false, v -> showAlone()), second);
+        col.addView(doors, gap(18));
+        List<View> rows = new java.util.ArrayList<>();
         List<String> here = new java.util.ArrayList<>();
         for (Link.Seen s : link.seen()) if (s.on) {
             here.add(s.id);
-            LinearLayout c = card();
-            c.addView(text(s.name, 17, TEXT, true));
-            c.addView(text(getString(R.string.link_connected, s.name) + " · " + getString(R.string.link_by_command), 13, MUTED, false));
-            c.addView(button(R.string.open, true, v -> { if (link.view(s.id)) showLinkedPanel(); else showFinder(); }), gap(10));
-            col.addView(c, gap(8));
+            rows.add(row(s.name, getString(R.string.link_connected, s.name), R.string.open, true, () -> { if (link.view(s.id)) showLinkedPanel(); else showFinder(); }));
         }
-        for (String[] l : link.linked()) {
-            if (here.contains(l[2])) continue;
-            LinearLayout c = card();
-            LinearLayout top = new LinearLayout(this);
-            top.addView(text(l[0], 17, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            TextView tag = text(getString(R.string.link_by_command), 11, MUTED, false);
-            tag.setPadding(dp(6), dp(2), dp(6), dp(2));
-            tag.setBackground(box(LINE, 0, 6));
-            top.addView(tag);
-            c.addView(top);
-            c.addView(text(getString(R.string.link_last, android.text.format.DateUtils.getRelativeTimeSpanString(Long.parseLong(l[1]))), 13, MUTED, false));
-            c.addView(button(R.string.link_other, false, v -> showCommand()), gap(10));
-            col.addView(c, gap(8));
-        }
+        for (String[] l : link.linked()) if (!here.contains(l[2]))
+            rows.add(row(l[0], ago(Long.parseLong(l[1])), R.string.link_other, false, this::showCommand));
         List<Pc> known = Pc.all(prefs);
-        if (!known.isEmpty()) {
-            col.addView(text(getString(R.string.known), 13, MUTED, false), gap(22));
-            for (Pc pc : known) col.addView(pcCard(pc, R.string.open, () -> showPanel(pc, null)), gap(8));
-        }
+        for (Pc pc : known) rows.add(pcCard(pc, R.string.open, () -> showPanel(pc, null)));
+        if (!rows.isEmpty()) col.addView(text(getString(R.string.known), 13, MUTED, false), gap(22));
+        for (View r : rows) col.addView(r, gap(8));
         TextView status = text(getString(R.string.searching), 14, MUTED, false);
         col.addView(status, gap(22));
         LinearLayout found = new LinearLayout(this);
@@ -260,11 +250,41 @@ public class MainActivity extends Activity {
         });
     }
 
-    private View pcCard(Pc pc, int action, Runnable go) {
+    private View pcCard(Pc pc, int action, Runnable go) { return row(pc.name, pc.address(), action, true, go); }
+
+    private CharSequence ago(long at) { return System.currentTimeMillis() - at < 60_000 ? getString(R.string.just_now) : android.text.format.DateUtils.getRelativeTimeSpanString(at); }
+
+    /** A computer, with its button at the right. */
+    private View row(CharSequence name, CharSequence what, int action, boolean primary, Runnable go) {
         LinearLayout c = card();
-        c.addView(text(pc.name, 17, TEXT, true));
-        c.addView(text(pc.address(), 13, MUTED, false));
-        c.addView(button(action, true, v -> go.run()), gap(10));
+        c.setOrientation(LinearLayout.HORIZONTAL);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(text(name, 17, TEXT, true));
+        words.addView(text(what, 13, MUTED, false));
+        c.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView b = button(action, primary, v -> go.run());
+        if (!primary) b.setBackground(box(BG, LINE, 10));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.leftMargin = dp(12);
+        c.addView(b, p);
+        return c;
+    }
+
+    /** One of the two large cards the app starts with. */
+    private View door(int icon, int title, int help, boolean primary, View.OnClickListener go) {
+        LinearLayout c = card();
+        c.setPadding(dp(18), dp(18), dp(18), dp(18));
+        c.setBackground(box(primary ? ACCENT : CARD, primary ? 0 : LINE, 18));
+        ImageView i = new ImageView(this);
+        i.setImageResource(icon);
+        c.addView(i, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        c.addView(text(getString(title), 18, primary ? Color.WHITE : TEXT, true), gap(14));
+        c.addView(text(getString(help), 13, primary ? 0xDDFFFFFF : MUTED, false), gap(2));
+        c.setOnClickListener(go);
+        c.setClickable(true);
+        c.setFocusable(true);
         return c;
     }
 
@@ -566,6 +586,7 @@ public class MainActivity extends Activity {
         root.removeAllViews();
         showing = null;
         linked = true;
+        link.closeAlone();
         prefs.edit().putString("lastMode", "command").apply();
         panelUrl = "http://127.0.0.1:" + Link.PANEL_PORT + "/";
         WebView w = webView();
@@ -575,6 +596,24 @@ public class MainActivity extends Activity {
         applyScreenOptions();
         lockOnOpen();
         look(link.viewing());
+    }
+
+    /** The panel set up on this phone, without any PC: the same page, with invented readings. */
+    private void showAlone() {
+        leavePanel();
+        searchRun++;
+        main.removeCallbacks(tick);
+        try { link.openAlone(); } catch (Exception e) { Toast.makeText(this, R.string.link_busy, Toast.LENGTH_LONG).show(); return; }
+        back = this::backOnPanel;
+        root.removeAllViews();
+        shownId = Link.SAMPLE;
+        panelUrl = "http://127.0.0.1:" + Link.PANEL_PORT + "/";
+        WebView w = webView();
+        root.addView(w, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        w.loadUrl(panelUrl + "?pc=" + Link.SAMPLE);
+        fullScreen(true);
+        applyScreenOptions();
+        // No lock here, not even the one that comes by itself: there is no panel to protect.
     }
 
     private void showLinkEnded() {
@@ -794,6 +833,7 @@ public class MainActivity extends Activity {
         showing = pc;
         panelUrl = pc.url();
         linked = false;
+        link.closeAlone();
         Pc.keep(prefs, pc);
         prefs.edit().putString("lastMode", "pc").apply();
         WebView w = webView();
@@ -863,6 +903,7 @@ public class MainActivity extends Activity {
         panelUrl = null;
         if (pinned()) pin(false);           // only the panel has the lock that undoes it
         linked = false;
+        link.closeAlone();
         menu = null;
         if (web != null) web.loadUrl("about:blank");
         fullScreen(false);
@@ -918,6 +959,8 @@ public class MainActivity extends Activity {
     /** The options as the app draws them: for a page that has none of its own (an older PC) or did not load. The panel's are under the name of the PC. */
     private void openMenu() {
         if (menu != null || panelUrl == null) return;
+        // Without a PC there is nothing to choose here: Back leaves.
+        if (!linked && showing == null) { showFinder(); return; }
         FrameLayout shade = new FrameLayout(this);
         shade.setBackgroundColor(0x99000000);
         shade.setOnClickListener(v -> closeMenu());
@@ -1287,6 +1330,7 @@ public class MainActivity extends Activity {
         main.removeCallbacks(tick);
         work.shutdownNow();
         if (web != null) web.destroy();
+        link.closeAlone();
         super.onDestroy();
     }
 }

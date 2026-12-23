@@ -3,6 +3,8 @@
   import Pencil from '@tabler/icons-svelte/icons/layout-dashboard';
   import Grid from '@tabler/icons-svelte/icons/layout-grid-add';
   import Palette from '@tabler/icons-svelte/icons/palette';
+  import Wand from '@tabler/icons-svelte/icons/wand';
+  import Back from '@tabler/icons-svelte/icons/history';
   import Gear from '@tabler/icons-svelte/icons/settings';
   import Pages from '@tabler/icons-svelte/icons/stack-2';
   import type { Settings } from '../../shared/types.ts';
@@ -11,25 +13,26 @@
   import { themeName } from './themes.ts';
 
   /** Everything that can be changed from the phone itself. */
-  interface Props { settings: Settings; pages: number; t: T }
-  let { settings, pages, t }: Props = $props();
+  interface Props { settings: Settings; pages: number; /** Without a PC. */ alone?: boolean; t: T }
+  let { settings, pages, alone = false, t }: Props = $props();
   const cards = $derived([
     ['themes', 'themes', Palette, themeName(settings, t)], ['pages', 'pagesTitle', Pages, t('pagesCount', { n: String(pages) })],
-    ['buttons', 'buttons', Grid, t('configButtons')], ['settings', 'settings', Gear, t('configSettings')],
+    ['buttons', 'buttons', Grid, t('configButtons')], ...(alone ? [['designs', 'aloneDesigns', Wand, t('aloneDesignsHelp')]] : []), ['settings', 'settings', Gear, t('configSettings')], ...(alone ? [['before', 'aloneBack', Back, t('aloneBackHelp')]] : []),
   ] as [Tool, Key, typeof Gear, string][]);
 </script>
 
 <div class="box">
-  <div class="config">
+  <div class="config" class:alone>
     <button class="big" onclick={() => configure('editor')}><Pencil size="2.4em" /><b>{t('editorTitle')}</b><span>{t('editorHelp')}</span></button>
     {#each cards as [tool, key, Icon, what] (tool)}<button onclick={() => configure(tool)}><Icon size="1.7em" /><b>{t(key)}</b><span>{what}</span></button>{/each}
-    <button class="slim" onclick={() => configure('report')}><Bug size="1.25em" /><b>{t('reportTitle')}</b></button>
+    {#if !alone}<button class="slim" onclick={() => configure('report')}><Bug size="1.25em" /><b>{t('reportTitle')}</b></button>{/if}
   </div>
 </div>
 
 <style>
   .box { flex: 1; min-height: 0; container: config / size; display: flex; }
   .config { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.35fr 1fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)) 44px; gap: 10px; }
+  .alone { grid-template-columns: 1.35fr 1fr 1fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); }
   button { min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 3px; padding: 12px 14px; border: 1px solid var(--line); border-radius: calc(var(--radius) * .9);
     background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); font: inherit; text-align: left; }
   button > :global(svg) { color: var(--accent); margin-bottom: auto; flex: none; }
@@ -56,5 +59,6 @@
     button > :global(svg) { margin: 0; } button span { display: none; } .big b { font-size: 1.15rem; }
   }
   @container config (max-width: 13rem) and (min-height: 9.01rem) { .config.config { display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; gap: 8px; } .config button { flex: 0 0 auto; min-height: 48px; } .config b, .big b { font-size: .92rem; } }
-  @container config (max-width: 30rem) { .config { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)) 44px; } .big { grid-row: auto; grid-column: span 2; } }
+  @container config (max-width: 30rem) { .config { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)) 44px; } .big { grid-row: auto; grid-column: span 2; }
+    .alone { grid-template-rows: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)); } }
 </style>

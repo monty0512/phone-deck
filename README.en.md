@@ -19,11 +19,13 @@ Turn your phone or tablet into a control panel for your Windows, Mac or Linux PC
 
 ## New in 0.4
 
+- **Edit my panel without a PC:** when the app opens, change widgets, pages, themes and buttons with sample data. Choose whether it is for all your computers, one system or a single one, and it applies the next time you connect it. Buttons come from the apps each PC had the last time.
 - **A big X to close,** always at the top right of anything that opens. If something was not saved, it asks first.
 - **Files between computers:** with two or more connected, choose which one to send to and pass files from one to another on the phone.
 - **Android's Share:** in any app, Share › Phone Deck sends photos and files to the PC, or copies a text on it.
 - **Mac permission:** when one is missing to see or control the windows, the widget says so and opens the setting on the Mac.
 - **Report a problem** from Setup: you see everything that is included and choose who gets it.
+- **More ways out of the locked screen:** the padlock or Back three times, and it never locks without showing how to leave.
 - **Small widgets reviewed:** nothing you can tap is cut or covered at any size.
 
 From 0.3:
@@ -85,7 +87,7 @@ The app:
 
 For a PC where you can't or don't want to install anything, like the one at work. The phone is the server and the PC only runs a command:
 
-1. In the app, tap **Connect a PC without installing anything**. Choose Windows, Mac or Linux and you get a command like `irm 192.168.1.42:8800/k7q2|iex` (Windows) or `curl 192.168.1.42:8800/k7q2|sh` (Mac and Linux), valid for 10 minutes.
+1. In the app, tap **Connect a PC**. Choose Windows, Mac or Linux and you get a command like `irm 192.168.1.42:8800/k7q2|iex` (Windows) or `curl 192.168.1.42:8800/k7q2|sh` (Mac and Linux), valid for 10 minutes.
 2. On the PC, open PowerShell (Windows key → `powershell` → Enter), or the Terminal on Mac and Linux, and type it.
 3. On Windows the window minimizes itself; on Mac and Linux leave it open. The phone shows that PC's panel: readings, music with its cover, volume, buttons, closing apps and processes, weather, calendar and AI.
 

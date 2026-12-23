@@ -7,7 +7,7 @@
     <string name="search_again">Search again</string>
     <string name="connect">Connect</string>
     <string name="open">Open</string>
-    <string name="known">Your PCs</string>
+    <string name="known">Your computers</string>
     <string name="found">On this network</string>
     <string name="type_address">Not there? Type the address</string>
     <string name="address_hint">192.168.1.20 or 192.168.1.20:8766</string>
@@ -43,7 +43,11 @@
     <string name="close">Close</string>
     <string name="menu_hint">Tap the name of your PC, at the top, to see the options.</string>
     <string name="forget">Forget this PC</string>
-    <string name="link_new">Connect a PC without installing anything</string>
+    <string name="home_connect">Connect a PC</string>
+    <string name="home_connect_help">Nothing to install</string>
+    <string name="just_now">Just now</string>
+    <string name="home_edit">Edit my panel</string>
+    <string name="home_edit_help">Without connecting a PC</string>
     <string name="link_title">On the PC, open PowerShell</string>
     <string name="link_how">Press the Windows key, type powershell and press Enter. Then type:</string>
     <string name="link_title_mac">On the Mac, open Terminal</string>
@@ -58,7 +62,6 @@
     <string name="link_no_wifi">Connect the phone to the same Wi-Fi as the PC.</string>
     <string name="link_busy">Another app on the phone is using the ports Phone Deck needs.</string>
     <string name="link_by_command">by command</string>
-    <string name="link_last">Last time: %1$s</string>
     <string name="link_ended">The PC disconnected</string>
     <string name="link_ended_help">Its window was closed or lost the connection. To come back, paste the command again.</string>
     <string name="link_disconnect">Disconnect</string>

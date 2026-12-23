@@ -7,7 +7,7 @@
     <string name="search_again">Buscar de nuevo</string>
     <string name="connect">Conectar</string>
     <string name="open">Abrir</string>
-    <string name="known">Tus PC</string>
+    <string name="known">Tus computadoras</string>
     <string name="found">En esta red</string>
     <string name="type_address">¿No aparece? Escribir la dirección</string>
     <string name="address_hint">192.168.1.20 o 192.168.1.20:8766</string>
@@ -43,7 +43,11 @@
     <string name="close">Cerrar</string>
     <string name="menu_hint">Toca el nombre de tu PC, arriba, para ver las opciones.</string>
     <string name="forget">Olvidar esta PC</string>
-    <string name="link_new">Conectar una PC sin instalar nada</string>
+    <string name="home_connect">Conectar una PC</string>
+    <string name="home_connect_help">Sin instalar nada</string>
+    <string name="just_now">Hace un momento</string>
+    <string name="home_edit">Editar mi panel</string>
+    <string name="home_edit_help">Sin conectar una PC</string>
     <string name="link_title">En la PC, abre PowerShell</string>
     <string name="link_how">Pulsa la tecla Windows, escribe powershell y pulsa Enter. Luego escribe:</string>
     <string name="link_title_mac">En el Mac, abre Terminal</string>
@@ -58,13 +62,12 @@
     <string name="link_no_wifi">Conecta el teléfono a la misma red Wi-Fi que la PC.</string>
     <string name="link_busy">Otra app del teléfono está usando los puertos que Phone Deck necesita.</string>
     <string name="link_by_command">por comando</string>
-    <string name="link_last">Última vez: %1$s</string>
     <string name="link_ended">La PC se desconectó</string>
     <string name="link_ended_help">Se cerró su ventana o perdió la conexión. Para volver, pega el comando otra vez.</string>
     <string name="link_disconnect">Desconectar</string>
     <string name="link_connected">Conectado a %1$s</string>
     <string name="link_channel">PC conectada</string>
-    <string name="link_other">Conectar otra vez</string>
+    <string name="link_other">Conectar de nuevo</string>
     <string name="link_copy">Copiar</string>
     <string name="link_copied">Comando copiado</string>
     <string name="link_settings">Abrir ajustes en la PC</string>

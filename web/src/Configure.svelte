@@ -4,12 +4,14 @@
   import ButtonsSheet from './ButtonsSheet.svelte';
   import ConfigHome from './ConfigHome.svelte';
   import DesignChooser from './DesignChooser.svelte';
+  import DesignRow from './DesignRow.svelte';
   import Editor from './Editor.svelte';
   import { lyricsOn, setLyrics, type Tool } from './edits.ts';
   import type { T } from './i18n.ts';
   import type { Shape } from './layout.ts';
   import type { Live } from './live.svelte.ts';
   import PagesSheet from './PagesSheet.svelte';
+  import { pcs } from './pcs.svelte.ts';
   import Report from './Report.svelte';
   import SettingsSheet from './SettingsSheet.svelte';
   import Sheet from './Sheet.svelte';
@@ -20,6 +22,9 @@
   interface Props { live: Live; shape: Shape; current: string; fresh: boolean; now: number; t: T; armed: string; sure: (key: string) => boolean; say: (text: string) => void; open: boolean }
   let { live, shape, current, fresh, now, t, armed, sure, say, open = $bindable() }: Props = $props();
   let tool = $state<Tool | ''>('');
+  /** Without a PC there is no panel to go back to: everything returns to the first screen, and that one leaves. */
+  const alone = $derived(!!live.sample);
+  $effect(() => { if (alone && !tool) tool = 'home'; });
   /** The page being edited from the list of pages, which comes back afterwards. */
   let from = $state('');
   async function edit(id: string, was: unknown) {
@@ -27,7 +32,7 @@
     for (let i = 0; i < 30 && was && live.pages === was; i++) await new Promise((r) => setTimeout(r, 100));
     from = id; tool = 'editor';
   }
-  const close = () => { tool = from ? 'pages' : ''; from = ''; trial.theme = ''; };
+  const close = () => { tool = from ? 'pages' : alone ? 'home' : ''; from = ''; trial.theme = ''; };
   $effect(() => { open = !!tool; });
   onMount(() => {
     const go = (e: Event) => { from = ''; tool = (e as CustomEvent<Tool>).detail; };
@@ -39,14 +44,22 @@
   const behind = $derived([...new Set((live.pages.find((p) => p.id === current)?.[shape.form] ?? []).flatMap((w) => [w.type, ...(w.stack ?? []).map((x) => x.type)]))]);
 </script>
 
-{#if tool === 'home'}<Sheet title={t('config')} {t} onclose={close}><div class="tall"><ConfigHome {settings} pages={live.pages.length} {t} /></div></Sheet>
+{#if tool === 'home' && live.sample}
+  <Sheet title={t('aloneTitle')} {t} onclose={() => pcs.finder()}>
+    {#snippet tools()}<span class="alone">{t('alone')}</span>{/snippet}
+    <DesignRow at={live.sample} {t} {say} {sure} {armed} />
+    <div class="tall low"><ConfigHome {settings} pages={live.pages.length} alone {t} /></div>
+  </Sheet>
+{:else if tool === 'home'}<Sheet title={t('config')} {t} onclose={close}><div class="tall"><ConfigHome {settings} pages={live.pages.length} {t} /></div></Sheet>
 {:else if tool === 'editor'}<Editor {live} {shape} start={from || current} {now} {t} {say} onclose={close} />
 {:else if tool === 'themes'}<ThemeGallery {settings} {page} {shape} {t} {say} onclose={close} />
 {:else if tool === 'pages'}<PagesSheet saved={live.pages} {shape} {t} {say} {edit} cover={live.snap?.media?.cover ? `/api/cover?v=${live.snap.media.cover}` : ''} onclose={close} />
 {:else if tool === 'designs'}<DesignChooser {fresh} {t} {say} onclose={close} />
 {:else if tool === 'before'}<BeforeSheet {shape} lang={settings.lang} {t} {say} onclose={close} />
-{:else if tool === 'buttons'}<ButtonsSheet groups={live.groups} {t} {say} {sure} {armed} onclose={close} />
+{:else if tool === 'buttons'}<ButtonsSheet groups={live.groups} sample={live.sample} lang={settings.lang} {t} {say} {sure} {armed} onclose={close} />
 {:else if tool === 'report'}<Report snap={live.snap} {settings} {shape} widgets={behind} {t} {say} onclose={close} />
 {:else if tool === 'settings'}<SettingsSheet {settings} lyrics={lyricsOn(live.pages)} {t} {say} setLyrics={(on) => setLyrics(live.pages, on)} onclose={close} />{/if}
 
-<style>.tall { flex: 1; min-height: 15rem; display: flex; }</style>
+<style>.alone { order: -1; flex: none; padding: 6px 14px; border-radius: 999px; background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); font-size: .88rem; font-weight: 600; white-space: nowrap; }
+  .tall { flex: 1; min-height: 15rem; display: flex; }
+  .low { min-height: 11.5rem; }</style>

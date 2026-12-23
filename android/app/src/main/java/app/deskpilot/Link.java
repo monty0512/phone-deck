@@ -10,6 +10,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -35,6 +36,8 @@ import java.util.concurrent.Executors;
  */
 final class Link {
     static final int SCRIPT_PORT = 8800, PC_PORT = 8801, PANEL_PORT = 8802;
+    /** What the panel calls itself while it is set up without a PC. */
+    static final String SAMPLE = "edit";
     private static final long CODE_LIFE = 10 * 60_000, SILENT = 20_000;
     private static final String ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 
@@ -68,6 +71,15 @@ final class Link {
     private int arrivals;
     /** Stands for no PC at all: the page still loads, and every order finds nobody. */
     private final Session none;
+    /** Stands for a PC while the panel is set up without one: the page shows invented readings, and what is saved is the real thing. */
+    private final Session sample;
+    /** The setup without a PC is open: the panel's port stays open even with nobody connected. */
+    private boolean alone;
+    private ServerSocket panelServer;
+    /** Which design it changes, and whose apps its buttons come from. */
+    private volatile String sampleDesign = "", samplePc = "";
+    /** Grows with every start, so the watch of the one before ends. */
+    private volatile int run;
     /** What the settings page is trying out: shown on the panel until it saves or gives up. */
     /** Pages being tried out in an editor, by the design they are for ('' is everyone's). */
     private final java.util.Map<String, String> drafts = new java.util.HashMap<>();
@@ -91,6 +103,7 @@ final class Link {
         this.context = context;
         this.prefs = context.getSharedPreferences("deskpilot", Context.MODE_PRIVATE);
         this.none = new Session("", "");
+        this.sample = new Session(SAMPLE, "");
         String v = "";
         try { v = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName; } catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
         this.version = v;
@@ -158,18 +171,56 @@ final class Link {
 
     /** Opens the three ports. Throws if another app holds one. */
     synchronized void start() throws Exception {
-        if (pool != null) return;
+        if (!servers.isEmpty()) return;
         if (tls == null) tls = Tls.load(context);
-        pool = Executors.newCachedThreadPool();
         try {
+            openPanel();
             servers.add(open(new ServerSocket(), new InetSocketAddress(SCRIPT_PORT), this::script));
             servers.add(open(tls.factory.createServerSocket(), new InetSocketAddress(PC_PORT), this::pc));
-            servers.add(open(new ServerSocket(), new InetSocketAddress(InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }), PANEL_PORT), this::panel));
         } catch (Exception e) {
             stop();
             throw e;
         }
-        pool.execute(this::watch);
+        int mine = ++run;
+        pool.execute(() -> watch(mine));
+    }
+
+    /** The port only this phone reaches. */
+    private void openPanel() throws IOException {
+        if (panelServer != null) return;
+        if (pool == null) pool = Executors.newCachedThreadPool();
+        panelServer = open(new ServerSocket(), new InetSocketAddress(InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }), PANEL_PORT), this::panel);
+    }
+
+    private void closePanel() {
+        if (panelServer != null) { try { panelServer.close(); } catch (IOException ignored) { } }
+        panelServer = null;
+        sample.hangUp();
+        if (pool != null) pool.shutdownNow();
+        pool = null;
+    }
+
+    /** Opens the setup without a PC, on the design the last one shows. */
+    synchronized void openAlone() throws IOException {
+        String design = "", pc = "", system = "windows";
+        for (String[] l : linked()) {
+            if (design.isEmpty() && pc.isEmpty()) {
+                if (!l[3].isEmpty()) system = l[3];
+                design = prefs.contains(DESIGN + "pc-" + l[2]) ? "pc-" + l[2] : prefs.contains(DESIGN + system) ? system : "";
+                pc = l[2];
+            }
+        }
+        sampleDesign = design;
+        samplePc = pc;
+        sample.system = system;
+        try { openPanel(); } catch (IOException e) { if (servers.isEmpty()) closePanel(); throw e; }
+        alone = true;
+    }
+
+    synchronized void closeAlone() {
+        if (!alone) return;
+        alone = false;
+        if (servers.isEmpty()) closePanel(); else sample.hangUp();
     }
 
     private ServerSocket open(ServerSocket s, InetSocketAddress where, Http.Handler h) throws IOException {
@@ -181,8 +232,9 @@ final class Link {
 
     synchronized void stop() {
         for (ServerSocket s : servers) { try { s.close(); } catch (IOException ignored) { } }
+        boolean was = !servers.isEmpty();
         servers.clear();
-        boolean was = pool != null;
+        run++;
         // `ended` stays, so the app can still say the PC disconnected.
         synchronized (lock) {
             for (Session s : sessions.values()) { s.on = false; s.key = ""; s.reset(); }
@@ -190,13 +242,12 @@ final class Link {
             given.clear();
             lock.notifyAll();
         }
-        for (Session s : everyone()) s.hangUp();
-        if (pool != null) pool.shutdownNow();
-        pool = null;
+        for (Session s : everyone()) if (s != sample) s.hangUp();
+        if (!alone) closePanel();
         if (was) changed();
     }
 
-    private List<Session> everyone() { synchronized (lock) { List<Session> all = new ArrayList<>(sessions.values()); all.add(none); return all; } }
+    private List<Session> everyone() { synchronized (lock) { List<Session> all = new ArrayList<>(sessions.values()); all.add(none); all.add(sample); return all; } }
 
     /** A fresh code for the command. The PCs already connected stay connected. */
     void newCode() {
@@ -256,8 +307,8 @@ final class Link {
     }
 
     /** Notices when a PowerShell window was closed: it simply stops calling. */
-    private void watch() {
-        while (!Thread.currentThread().isInterrupted()) {
+    private void watch(int mine) {
+        while (mine == run && !Thread.currentThread().isInterrupted()) {
             try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
             synchronized (lock) {
                 for (Session s : new ArrayList<>(sessions.values())) if (s.on && System.currentTimeMillis() - s.lastSync > SILENT) end(s);
@@ -404,6 +455,51 @@ final class Link {
             for (int i = 0; i < old.length(); i++) if (!idOf(old.getJSONObject(i).optString("name")).equals(id)) next.put(old.getJSONObject(i));
             prefs.edit().putString("linked", next.toString()).apply();
         } catch (Exception ignored) { }
+        File kept = appsOf(id);
+        File[] files = kept.listFiles();
+        if (files != null) for (File f : files) f.delete();
+        kept.delete();
+    }
+
+    // ---- The apps of each PC, kept so buttons can be chosen without it ----
+
+    private File appsOf(String id) { return new File(context.getFilesDir(), "apps/" + id); }
+
+    private static String nameOf(String target) {
+        try { return hex(MessageDigest.getInstance("SHA-256").digest(target.getBytes(StandardCharsets.UTF_8))).substring(0, 24) + ".png"; }
+        catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
+
+    private static byte[] read(File f) throws IOException { return java.nio.file.Files.readAllBytes(f.toPath()); }
+
+    /** Written beside it first, so one cut short never takes the place of a good one. */
+    private static void keep(File f, byte[] data) {
+        File dir = f.getParentFile(), part = new File(dir, f.getName() + ".part");
+        try {
+            if (!dir.isDirectory() && !dir.mkdirs()) return;
+            java.nio.file.Files.write(part.toPath(), data);
+            if (!part.renameTo(f)) part.delete();
+        } catch (IOException e) { part.delete(); }
+    }
+
+    /** {at, list}: what the PC had installed and when it said so; null if it never did. */
+    private JSONObject keptApps(String id) {
+        if (!id.matches("[0-9a-f]{12}")) return null;
+        try { return new JSONObject(new String(read(new File(appsOf(id), "list.json")), StandardCharsets.UTF_8)); } catch (Exception e) { return null; }
+    }
+
+    /** An empty file says that app has no picture. Smaller than the PC sends them: there may be hundreds. */
+    private void keepIcon(String id, String target, byte[] png) {
+        byte[] small = png;
+        try {
+            android.graphics.Bitmap b = png.length == 0 ? null : android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length);
+            if (b != null && b.getWidth() > 128) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                android.graphics.Bitmap.createScaledBitmap(b, 128, Math.max(1, b.getHeight() * 128 / b.getWidth()), true).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+                small = out.toByteArray();
+            }
+        } catch (RuntimeException e) { return; }
+        keep(new File(appsOf(id), nameOf(target)), small);
     }
 
     // ---- Port 8802: the panel inside the app ----
@@ -417,7 +513,8 @@ final class Link {
         String id = req.param("pc");
         if (id.isEmpty()) for (String c : req.header("cookie").split(";")) if (c.trim().startsWith("pc=")) id = c.trim().substring(3);
         Session s;
-        if (id.isEmpty()) s = viewed();
+        if (id.equals(SAMPLE)) s = sample;
+        else if (id.isEmpty()) s = viewed();
         else synchronized (lock) { s = sessions.get(id); }
         (s == null ? none : s).serve(req, reply, false);
     }
@@ -484,7 +581,23 @@ final class Link {
             synchronized (lock) { mine = epoch; }
             if (p != null) p.execute(() -> background(mine));
             if (p != null) p.execute(() -> { try { addApps(); tell("buttons", panelButtons(system).toString()); } catch (Exception ignored) { } });
+            if (p != null) p.execute(() -> keepApps(mine));
         }
+
+        /** Learns the apps of the PC and their pictures, little by little and once the panel is up, for when it is not connected. */
+        private void keepApps(int mine) {
+            try {
+                Thread.sleep(12_000);
+                JSONArray apps = here(mine) ? installed() : new JSONArray();
+                for (int i = 0; i < apps.length() && i < 400 && here(mine); i++) {
+                    String target = apps.getJSONObject(i).optString("target");
+                    if (target.isEmpty() || target.length() > 2000 || new File(appsOf(id), nameOf(target)).exists()) continue;
+                    fetchIcon(target);
+                    Thread.sleep(400);
+                }
+            } catch (Exception ignored) { }
+        }
+        private boolean here(int mine) { synchronized (lock) { return on && epoch == mine; } }
 
         /** The first time a system connects, its buttons start with the usual apps that computer has. shared/systems.ts does the same on a PC. */
         private void addApps() throws Exception {
@@ -579,6 +692,7 @@ final class Link {
             if (p.equals("/api/ping")) { reply.json(200, "{\"ok\":true}"); return; }
             if (p.equals("/api/stream")) { stream(reply); return; }
             if (p.equals("/api/cover")) {
+                if (this == sample) { reply.send(200, "image/svg+xml", bytes("web/sample.svg")); return; }
                 byte[] c; String name;
                 synchronized (lock) { c = cover; name = coverName; }
                 if (c == null || !req.param("v").equals(name)) { reply.json(404, "{\"error\":\"no-cover\"}"); return; }
@@ -610,8 +724,11 @@ final class Link {
         private void stream(Http.Reply reply) throws Exception {
             OutputStream out = reply.events();
             write(out, "settings", settingsNow().toString());
+            // Without a PC the page makes up everything else.
+            if (this == sample) write(out, "sample", sampleState().toString());
             write(out, "pages", pagesNow(this));
             write(out, "buttons", panelButtons(system).toString());
+            if (this == sample) { hold(out); return; }
             write(out, "ai", ai.state().toString());
             write(out, "ics", icsSource().toString());
             String snap;
@@ -620,6 +737,10 @@ final class Link {
             write(out, "timer", timerNow());
             write(out, "notes", prefs.getString("notes", "[]"));
             write(out, "profiles", profilesNow().toString());
+            hold(out);
+        }
+
+        private void hold(OutputStream out) {
             streams.add(out);
             try {
                 // Keeps the connection, with a comment now and then so a dropped one is noticed.
@@ -822,13 +943,23 @@ final class Link {
 
         private byte[] iconFor(String target) throws Exception {
             if (target.isEmpty() || target.length() > 2000) return null;
+            if (this == sample) {
+                if (!samplePc.matches("[0-9a-f]{12}")) return null;
+                try { byte[] kept = read(new File(appsOf(samplePc), nameOf(target))); return kept.length == 0 ? null : kept; } catch (IOException e) { return null; }
+            }
             byte[] cached = icons.get(target);
             if (cached != null) return cached;
-            JSONObject r = ask(new JSONObject().put("do", "icon").put("target", target), 15_000);
-            if (r == null || r.isNull("data") || r.optString("data").isEmpty()) return null;
-            byte[] png = android.util.Base64.decode(r.getString("data"), android.util.Base64.DEFAULT);
-            icons.put(target, png);
+            byte[] png = fetchIcon(target);
+            if (png != null) icons.put(target, png);
             return png;
+        }
+
+        private byte[] fetchIcon(String target) throws Exception {
+            JSONObject r = ask(new JSONObject().put("do", "icon").put("target", target), 15_000);
+            if (r == null) return null;
+            byte[] png = r.isNull("data") ? new byte[0] : android.util.Base64.decode(r.optString("data"), android.util.Base64.DEFAULT);
+            keepIcon(id, target, png);
+            return png.length == 0 ? null : png;
         }
 
         private void icon(String buttonId, Http.Reply reply) throws Exception {
@@ -836,8 +967,11 @@ final class Link {
             String target = b == null ? null : iconTarget(b);
             byte[] png = target == null ? null : iconFor(target);
             if (png == null) { reply.json(404, "{\"error\":\"no-icon\"}"); return; }
-            reply.send(200, "image/png", png, "Cache-Control: private, max-age=86400");
+            reply.send(200, "image/png", png, iconLife());
         }
+
+        /** The small ones kept for when there is no PC must not take the place of the PC's own. */
+        private String iconLife() { return this == sample ? "Cache-Control: no-store" : "Cache-Control: private, max-age=86400"; }
 
         /** While a PC is connected: the weather, the calendars and the AI widgets, each at its own pace. */
         private void background(int mine) {
@@ -946,10 +1080,12 @@ final class Link {
         private String timerNow() { synchronized (lock) { return timer == null ? "null" : timer.toString(); } }
 
         private JSONArray installed() throws Exception {
+            if (this == sample) { JSONObject kept = keptApps(samplePc); return kept == null ? new JSONArray() : kept.getJSONArray("list"); }
             synchronized (lock) { if (appsKept.length() > 0 && System.currentTimeMillis() - appsAt < 5 * 60_000) return appsKept; }
             JSONObject r = ask(new JSONObject().put("do", "apps"), 30_000);
             JSONArray list = r == null || r.optJSONArray("list") == null ? new JSONArray() : r.getJSONArray("list");
             synchronized (lock) { appsKept = list; appsAt = System.currentTimeMillis(); }
+            if (list.length() > 0) keep(new File(appsOf(id), "list.json"), new JSONObject().put("at", System.currentTimeMillis()).put("list", list).toString().getBytes(StandardCharsets.UTF_8));
             return list;
         }
 
@@ -1100,7 +1236,7 @@ final class Link {
                     String target = req.param("target");
                     byte[] png = isInstalled(target) ? iconFor(target) : null;
                     if (png == null) { reply.json(404, "{\"error\":\"no-icon\"}"); return true; }
-                    reply.send(200, "image/png", png, "Cache-Control: private, max-age=86400");
+                    reply.send(200, "image/png", png, iconLife());
                     return true;
                 }
                 case "GET /api/search/files": {
@@ -1663,7 +1799,7 @@ final class Link {
                 if (!(pages instanceof JSONArray) || ((JSONArray) pages).length() == 0) { reply.json(400, "{\"error\":\"bad-pages\"}"); return; }
                 String whose = designOf(s);
                 remember(whose, (JSONArray) pages);
-                if (!whose.isEmpty()) keepDesign(whose, pages.toString(), s.name);
+                if (!whose.isEmpty()) { if (!keepDesign(whose, pages.toString(), s.name)) { reply.json(400, "{\"error\":\"too-many\"}"); return; } }
                 else savePages(pages.toString());
                 synchronized (lock) { drafts.remove(whose); }
                 broadcastPages();
@@ -1680,6 +1816,31 @@ final class Link {
                 JSONObject patch = new JSONObject(req.text());
                 for (java.util.Iterator<String> k = patch.keys(); k.hasNext(); ) if (!OWN.contains(k.next())) { reply.json(400, "{\"error\":\"bad-value\"}"); return; }
                 if (change(patch, reply)) reply.json(200, "{\"ok\":true}");
+                return;
+            }
+            // Without a PC: which design is changed, and from which PC the apps for the buttons are chosen.
+            case "POST design": {
+                JSONObject in = body(req);
+                String whose = in.optString("id");
+                if (s != sample || (!whose.isEmpty() && !isDesign(whose))) { reply.json(404, "{\"error\":\"no-design\"}"); return; }
+                if (in.optBoolean("drop") && !whose.isEmpty()) { remember(whose, new JSONArray()); keepDesign(whose, null, ""); }
+                sampleDesign = whose;
+                // Its buttons are those of the PC it is for, or of the last one with that system.
+                for (String[] l : linked()) if (whose.equals("pc-" + l[2]) || whose.equals(l[3])) { samplePc = l[2]; break; }
+                sample.system = systemOf(whose);
+                broadcastPages();
+                sample.tell("buttons", panelButtons(sample.system).toString());
+                reply.json(200, "{\"ok\":true}");
+                return;
+            }
+            case "POST pc": {
+                String id = body(req).optString("id");
+                boolean known = false;
+                for (String[] l : linked()) if (l[2].equals(id)) { known = true; samplePc = id; sample.system = systemOf("pc-" + id); }
+                if (s != sample || !known) { reply.json(404, "{\"error\":\"no-pc\"}"); return; }
+                sample.tell("sample", sampleState().toString());
+                sample.tell("buttons", panelButtons(sample.system).toString());
+                reply.json(200, "{\"ok\":true}");
                 return;
             }
             case "GET cities": s.admin("cities", req, reply); return;
@@ -1752,13 +1913,37 @@ final class Link {
 
     /** Which design a PC shows: its own, or its system's, or everyone's (''). */
     private String designOf(Session s) {
+        if (s == sample) return sampleDesign;
         if (s.id.isEmpty()) return "";
         return prefs.contains(DESIGN + "pc-" + s.id) ? "pc-" + s.id : prefs.contains(DESIGN + s.system) ? s.system : "";
     }
 
     private String pagesOf(String whose) throws Exception {
         String own = whose.isEmpty() ? null : prefs.getString(DESIGN + whose, null);
+        // A PC without its own shows its system's.
+        if (own == null && whose.startsWith("pc-")) own = prefs.getString(DESIGN + systemOf(whose), null);
         return own == null ? pages() : own;
+    }
+
+    /** The system a design is for; everyone's follows the last PC. */
+    private String systemOf(String whose) {
+        if (whose.matches("windows|mac|linux")) return whose;
+        for (String[] l : linked()) if (whose.isEmpty() || whose.equals("pc-" + l[2])) return l[3].isEmpty() ? "windows" : l[3];
+        return "windows";
+    }
+
+    /** What the setup without a PC chooses from. */
+    private JSONObject sampleState() throws Exception {
+        JSONArray designs = designs(sample), brief = new JSONArray(), pcs = new JSONArray();
+        for (int i = 0; i < designs.length(); i++) {
+            JSONObject d = designs.getJSONObject(i);
+            brief.put(new JSONObject().put("id", d.getString("id")).put("name", d.getString("name")).put("system", d.getString("system")).put("own", !d.isNull("pages")));
+        }
+        for (String[] l : linked()) {
+            JSONObject kept = keptApps(l[2]);
+            pcs.put(new JSONObject().put("id", l[2]).put("name", l[0]).put("system", systemOf("pc-" + l[2])).put("at", kept == null ? 0 : kept.optLong("at")));
+        }
+        return new JSONObject().put("design", sampleDesign).put("designs", brief).put("pc", samplePc).put("pcs", pcs);
     }
 
     private String pagesNow(Session s) throws Exception {
@@ -1767,7 +1952,7 @@ final class Link {
         return pagesOf(whose);
     }
 
-    private void broadcastPages() throws Exception { for (Session s : everyone()) s.tell("pages", pagesNow(s)); }
+    private void broadcastPages() throws Exception { for (Session s : everyone()) s.tell("pages", pagesNow(s)); if (!sample.streams.isEmpty()) sample.tell("sample", sampleState().toString()); }
 
     /** Keeps the design of a system or a PC; without pages, it goes back to the next one that applies. False if there are too many. */
     private boolean keepDesign(String whose, String pages, String name) {

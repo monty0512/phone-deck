@@ -208,7 +208,7 @@
   });
 
   $effect(() => { feel.on = live.settings?.vibrate !== false; });
-  $effect(() => leaveEvents(live.calendar));
+  $effect(() => { if (!live.sample) leaveEvents(live.calendar); });
   const minute = $derived(Math.floor(now / 60_000));
   $effect(() => { void minute; if (live.settings) applyTheme(trial.theme ? { ...live.settings, theme: trial.theme, autoTheme: false, accent: '' } : live.settings); });
   // Readings arrive between two ticks of the clock.
@@ -325,8 +325,8 @@
         {#if document.fullscreenEnabled}<button aria-label={t('fullscreen')} onclick={fullscreen}><Maximize size="1.2em" /></button>{/if}
       </span>
     </header>
-    {#if live.settings.updates !== false}<UpdateStrip {t} />{/if}
-    <div class="over"><AlertStrip snap={live.snap} ai={live.ai} calendar={live.calendar} settings={live.settings} {now} {t} {act} {say} /></div>
+    {#if live.settings.updates !== false && !live.sample}<UpdateStrip {t} />{/if}
+    <div class="over">{#if !live.sample}<AlertStrip snap={live.snap} ai={live.ai} calendar={live.calendar} settings={live.settings} {now} {t} {act} {say} />{/if}</div>
     <!-- Holding anything that does nothing by itself opens the editor. -->
     <div class="pager" bind:this={pager} onscroll={scrolled} role="presentation" use:longPress={holdToEdit}>
       {#each slides as s (s.page.id + s.at)}
@@ -365,7 +365,7 @@
   {#if music}<MusicFull s={live.snap} lyrics={lyricsOn(live.pages)} {now} {t} {act} enable={() => void setLyrics(live.pages, true)} onclose={() => (music = false)} />{/if}
   {#if resting}<Rest s={live.snap} view={live.calendar} lang={live.settings.lang} {t} {now} onclose={wake} />{/if}
 {/if}
-{#if guide && live.settings && live.snap}<Guide {t} lock={canLock} onclose={endGuide} />{/if}
+{#if guide && !live.sample && live.settings && live.snap}<Guide {t} lock={canLock} onclose={endGuide} />{/if}
 {#if searching && live.settings}<Search lang={live.settings.lang} {t} {say} onclose={() => (searching = false)} />{/if}
 {#if claude && live.settings}<AiDesk view={claude} ai={live.ai} settings={live.settings} {now} {t} {act} {say} go={(v) => (claude = v)} />{/if}
 {#if asking}

@@ -19,11 +19,13 @@ Convierte tu teléfono o tablet en un panel de control para tu PC con Windows, M
 
 ## Nuevo en la 0.4
 
+- **Editar mi panel sin una PC:** al abrir la app, cambia widgets, páginas, temas y botones con datos de ejemplo. Eliges si es para todas tus computadoras, un sistema o una sola, y se aplica la próxima vez que la conectes. Los botones salen de las apps que cada PC tenía la última vez.
 - **Una X grande para cerrar,** siempre arriba a la derecha en todo lo que se abre. Si había algo sin guardar, pregunta antes.
 - **Archivos entre computadoras:** con dos o más conectadas, eliges a cuál enviar y pasas archivos de una a otra desde el teléfono.
 - **Compartir de Android:** en cualquier app, Compartir › Phone Deck envía fotos y archivos a la PC, o copia un texto en ella.
 - **Permiso del Mac:** si falta para ver o manejar las ventanas, el widget lo dice y abre el ajuste en el Mac.
 - **Reportar un problema** desde Configuración: ves todo lo que se incluye y eliges a quién enviarlo.
+- **Pantalla bloqueada con más salidas:** el candado o tres veces Atrás, y nunca se bloquea sin mostrar cómo salir.
 - **Widgets pequeños revisados:** nada que se toque queda cortado ni tapado en ningún tamaño.
 
 De la 0.3:
@@ -85,7 +87,7 @@ La app:
 
 Para PC donde no puedes o no quieres instalar nada, como la del trabajo. El teléfono hace de servidor y la PC solo ejecuta un comando:
 
-1. En la app, toca **Conectar una PC sin instalar nada**. Elige Windows, Mac o Linux y aparece un comando como `irm 192.168.1.42:8800/k7q2|iex` (Windows) o `curl 192.168.1.42:8800/k7q2|sh` (Mac y Linux), válido 10 minutos.
+1. En la app, toca **Conectar una PC**. Elige Windows, Mac o Linux y aparece un comando como `irm 192.168.1.42:8800/k7q2|iex` (Windows) o `curl 192.168.1.42:8800/k7q2|sh` (Mac y Linux), válido 10 minutos.
 2. En la PC, abre PowerShell (tecla Windows → `powershell` → Enter), o la Terminal en Mac y Linux, y escríbelo.
 3. En Windows la ventana se minimiza; en Mac y Linux déjala abierta. El teléfono muestra el panel de esa PC: métricas, música con carátula, volumen, botones, cerrar apps y procesos, clima, calendario e IA.
 
