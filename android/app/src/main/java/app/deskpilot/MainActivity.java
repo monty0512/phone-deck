@@ -861,6 +861,7 @@ public class MainActivity extends Activity {
         look(null);
         showing = null;
         panelUrl = null;
+        if (pinned()) pin(false);           // only the panel has the lock that undoes it
         linked = false;
         menu = null;
         if (web != null) web.loadUrl("about:blank");
@@ -1010,7 +1011,23 @@ public class MainActivity extends Activity {
     /** Locks the screen as the panel opens, if chosen; not again on coming back, so an unlock lasts. */
     private void lockOnOpen() {
         if (!prefs.getBoolean("autoLock", false)) return;
-        main.postDelayed(() -> { if (panelUrl != null && !isDestroyed() && hasWindowFocus() && !pinned()) pin(true); }, 1500);
+        lockWhenDrawn(web, 60);
+    }
+
+    /** Never before the panel shows its own lock: without it there would be no way out. */
+    private void lockWhenDrawn(WebView page, int tries) {
+        main.postDelayed(() -> {
+            if (page == null || page != web || panelUrl == null || isDestroyed() || pinned() || tries == 0) return;
+            hasLock(page, there -> { if (there && hasWindowFocus()) { if (page == web && panelUrl != null && !pinned()) pin(true); } else lockWhenDrawn(page, tries - 1); });
+        }, 1500);
+    }
+
+    /** Whether the page shows the lock that undoes the pinning. A page that doesn't answer has none. */
+    private void hasLock(WebView page, java.util.function.Consumer<Boolean> then) {
+        final boolean[] told = { false };
+        java.util.function.Consumer<Boolean> once = there -> { if (!told[0]) { told[0] = true; then.accept(there); } };
+        main.postDelayed(() -> once.accept(false), 1500);
+        page.evaluateJavascript("!!document.querySelector('header button.lock')", r -> once.accept("true".equals(r)));
     }
 
     private void applyRotation() {
@@ -1225,7 +1242,11 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (pinned()) return;               // locked: Back does nothing either
+        if (pinned()) {                     // locked: Back only tells how to leave, unless the panel isn't there to unlock it
+            if (web == null || panelUrl == null) { pin(false); return; }
+            hasLock(web, there -> { if (!there) pin(false); else Toast.makeText(this, R.string.lock_hold, Toast.LENGTH_SHORT).show(); });
+            return;
+        }
         if (back != null) back.run();
         else super.onBackPressed();
     }

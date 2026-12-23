@@ -31,6 +31,7 @@
     <string name="menu_title">Opciones de la app</string>
     <string name="keep_on">Pantalla siempre encendida</string>
     <string name="keep_on_help">Mientras la app esté abierta</string>
+    <string name="lock_hold">Mantén pulsado el candado para desbloquear</string>
     <string name="auto_lock">Bloquear al abrir</string>
     <string name="auto_lock_help">Fija el panel cada vez que se abre; Android puede pedir confirmación</string>
     <string name="dim">Bajar el brillo</string>
