@@ -1,6 +1,6 @@
 <script lang="ts">
   import Music from '@tabler/icons-svelte/icons/music';
-  import X from '@tabler/icons-svelte/icons/x';
+  import Close from './Close.svelte';
   import type { Snapshot } from '../../shared/types.ts';
   import { coverColors, type Colors } from './cover.ts';
   import { coverSwipe } from './coverswipe.ts';
@@ -21,7 +21,7 @@
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') onclose(); }} />
 <div class="music" role="dialog" aria-modal="true" aria-label={t('musicFull')} style:--accent={colors?.accent} style:--text={colors?.text} style:--muted={colors?.muted} style:--line={colors?.line} style:background={colors?.bg}>
-  <button class="x" aria-label={t('close')} onclick={onclose}><X size="1.5em" /></button>
+  <div class="out"><Close label={t('close')} onclick={onclose} /></div>
   {#if m}
     <div class="left">
       <div class="cover" role="button" tabindex="0" aria-label={t('close')} use:coverSwipe={{ next: () => send('next'), previous: () => send('previous'), tap: onclose }}>
@@ -39,7 +39,7 @@
 <style>
   .music { position: fixed; inset: 0; z-index: 30; background: var(--backdrop, var(--bg)); color: var(--text); --play: #15121a; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 4vw; animation: up .28s ease; overflow: hidden;
     padding: calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 24px) calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 24px); }
-  .x { position: absolute; z-index: 1; top: calc(env(safe-area-inset-top) + 8px); right: calc(env(safe-area-inset-right) + 10px); width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(255 255 255 / .1); color: var(--text); }
+  .out { position: absolute; z-index: 1; top: calc(env(safe-area-inset-top) + 8px); right: calc(env(safe-area-inset-right) + 10px); }
   .left { min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
   .left :global(.transport) { justify-content: center; }
   .left :global(.volume) { flex: none; }

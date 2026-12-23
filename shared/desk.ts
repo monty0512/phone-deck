@@ -33,6 +33,8 @@ export function linkOf(text: string): string {
 }
 
 export interface SharedFile { name: string; size: number; time: number }
+/** What macOS asks its user before a program may do it. */
+export type MacPermission = 'access' | 'screen';
 export interface Files { outbox: SharedFile[]; folder: string }
 
 /** `from`: the meeting it was written in. */

@@ -129,3 +129,15 @@ input.range::-webkit-slider-thumb { appearance: none; width: 15px; height: 15px;
 input.range::-moz-range-thumb { width: 15px; height: 15px; border-radius: 50%; background: var(--text); border: 0; }
 input.range:disabled::-webkit-slider-thumb { visibility: hidden; }
 input.range:disabled::-moz-range-thumb { visibility: hidden; }
+/* What does not fit in a small widget slides inside it, and one column keeps only what is needed to use it. */
+html.phone :where(.grid.split .cell) .procs { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior-y: contain; }
+@container cell (max-width: 21rem) { .proc.proc { gap: 8px; } .proc .num:not(:first-child) { width: auto; } }
+@container cell (max-width: 13rem) {
+  .proc .num + .num { display: none; }
+  .cell .actions { gap: 6px; }
+  .cell .actions button { flex: 1 1 0; min-width: 0; padding: 6px 4px; display: grid; place-items: center; }
+  .actions .long { display: none; }
+  .desk .item { gap: 4px; }
+}
+@container cell (min-width: 13.01rem) { .actions .short { display: none; } }
+@container cell (max-height: 8.5rem) { .cell > .bar:has(+ .actions), .cell > .label:has(~ .actions) { display: none; } .cell .actions button { padding-block: 4px; } }

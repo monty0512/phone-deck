@@ -17,7 +17,16 @@ Convierte tu teléfono o tablet en un panel de control para tu PC con Windows, M
 
 *Imágenes con datos de ejemplo.*
 
-## Nuevo en la 0.3
+## Nuevo en la 0.4
+
+- **Una X grande para cerrar,** siempre arriba a la derecha en todo lo que se abre. Si había algo sin guardar, pregunta antes.
+- **Archivos entre computadoras:** con dos o más conectadas, eliges a cuál enviar y pasas archivos de una a otra desde el teléfono.
+- **Compartir de Android:** en cualquier app, Compartir › Phone Deck envía fotos y archivos a la PC, o copia un texto en ella.
+- **Permiso del Mac:** si falta para ver o manejar las ventanas, el widget lo dice y abre el ajuste en el Mac.
+- **Reportar un problema** desde Configuración: ves todo lo que se incluye y eliges a quién enviarlo.
+- **Widgets pequeños revisados:** nada que se toque queda cortado ni tapado en ningún tamaño.
+
+De la 0.3:
 
 - **Editor como la pantalla de inicio del teléfono:** estira un widget desde sus bordes, mantenlo pulsado para moverlo y llévalo al borde para pasarlo a otra página.
 - **Páginas en carrusel:** ves una muestra de cada una y las ordenas arrastrando.

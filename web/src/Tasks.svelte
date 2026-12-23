@@ -1,5 +1,5 @@
 <script lang="ts">
-  import X from '@tabler/icons-svelte/icons/x';
+  import Popup from './Popup.svelte';
   import { onMount } from 'svelte';
   import type { Lang, OpenApp, Proc, Tasks } from '../../shared/types.ts';
   import { api } from './api.ts';
@@ -117,14 +117,13 @@
 </div>
 
 {#if chosen}
-  <div class="sheet" role="dialog" aria-label={chosen.name}>
-    <div class="head">
-      {#if chosen.icon}<img src="/api/task-icon?v={chosen.icon}" alt="" />{:else}<span class="letter big">{chosen.name.slice(0, 1).toUpperCase()}</span>{/if}
+  <Popup wide title={chosen.name} closeLabel={t('close')} onclose={() => (open = null)}>
+    {#snippet lead()}{#if chosen}
+      {#if chosen.icon}<img class="face" src="/api/task-icon?v={chosen.icon}" alt="" />{:else}<span class="letter big">{chosen.name.slice(0, 1).toUpperCase()}</span>{/if}
       <span class="info"><b>{chosen.name}</b>
         <small>{[chosen.procs.length === 1 ? t('procOne') : t('procsN', { n: String(chosen.procs.length) }), `${pct(chosen.cpu)} CPU`, bytes(chosen.mem, lang),
           chosen.app?.hung ? t('notResponding') : chosen.app ? t('windowOpen') : ''].filter(Boolean).join(' · ')}</small></span>
-      <button class="x" aria-label={t('close')} onclick={() => (open = null)}><X size="1.1em" /></button>
-    </div>
+    {/if}{/snippet}
     {#if data?.canClose}
       {#if chosen.app}
         <div class="actions">
@@ -141,7 +140,7 @@
         </div>
       {/if}
     {/if}
-  </div>
+  </Popup>
 {/if}
 
 <style>
@@ -160,7 +159,7 @@
   .row.hung .text { color: var(--warn); }
   .row img, .letter { width: 1.6rem; height: 1.6rem; border-radius: 6px; object-fit: contain; }
   .letter { display: grid; place-items: center; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--muted); font-size: .8rem; font-weight: 600; }
-  .letter.big, .head img { width: 2.4rem; height: 2.4rem; border-radius: 10px; font-size: 1rem; }
+  .letter.big, .face { width: 2.4rem; height: 2.4rem; border-radius: 10px; font-size: 1rem; }
   .name { min-width: 0; display: flex; align-items: center; gap: 5px; }
   .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .name small { color: var(--muted); font-size: .72rem; flex: none; }
@@ -170,16 +169,9 @@
   /* How much it uses next to the biggest one in the list. */
   .bar { position: absolute; left: calc(1.6rem + 14px); bottom: -1px; height: 2px; border-radius: 1px; background: var(--accent); transition: width .6s ease; }
   .more { align-self: center; background: none; border: 1px solid var(--line); border-radius: 9px; padding: 6px 12px; color: var(--text); }
-  .sheet { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(34rem, calc(100vw - 20px)); z-index: 20;
-    background: linear-gradient(var(--card), var(--card)), var(--bg); border: 1px solid var(--line); border-radius: calc(var(--radius) * 1.1); padding: 14px; box-shadow: 0 14px 40px rgb(0 0 0 / .5);
-    display: flex; flex-direction: column; gap: 12px; animation: rise .22s ease; max-height: 70vh; overflow-y: auto; }
-  @keyframes rise { from { transform: translate(-50%, 24px); opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
-  .head { display: flex; align-items: center; gap: 12px; }
   .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .info b { font-size: 1.05rem; }
   .info small { color: var(--muted); font-size: .8rem; }
-  .x { background: none; border: 0; color: var(--muted); padding: 6px; display: grid; }
   .actions { display: flex; gap: 10px; justify-content: flex-end; }
   .actions button { border-radius: 10px; padding: 8px 16px; font-size: .9rem; }
   .soft { background: none; border: 1px solid var(--line); color: var(--text); }

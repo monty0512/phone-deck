@@ -5,6 +5,7 @@
   import type { Profile, Profiles } from '../../shared/profiles.ts';
   import type { Page } from '../../shared/layout.ts';
   import { builtInThemes, type Settings } from '../../shared/types.ts';
+  import Popup from './Popup.svelte';
   import { api } from './api.ts';
   import type { Key, T } from './i18n.ts';
   import { icons, iconOf } from './icons.ts';
@@ -24,9 +25,6 @@
 
   onMount(() => { void api<Options>('GET', '/api/profiles/options').then((o) => (options = o), () => (options = { apps: [], procs: [], outputs: [] })); });
 
-  /** Moves the sheet to the page's end, so no widget's frame can clip it. */
-  function portal(node: HTMLElement) { document.body.append(node); return { destroy: () => node.remove() }; }
-
   const themes = $derived([...builtInThemes.map((id) => ({ id, name: t(id as Key) })), ...settings.themes.map((c) => ({ id: c.id, name: c.name }))]);
   const found = $derived(find.trim().length < 2 ? [] : (options?.apps ?? []).filter((a) => a.name.toLowerCase().includes(find.trim().toLowerCase()) && !p.open.some((o) => o.target === a.target)).slice(0, 6));
 
@@ -45,29 +43,13 @@
     if (!p.name.trim()) { problem = t('profileNameNeeded'); return; }
     void save(isNew ? [...list, $state.snapshot(p)] : list.map((x) => (x.id === p.id ? $state.snapshot(p) : x)));
   }
-  // Like an iOS sheet: pulled down far or fast enough, it closes.
-  let drag = $state(0);
-  let dragFrom = $state<number | null>(null);
-  let dragAt = 0;
-  function grab(e: PointerEvent) { if ((e.target as HTMLElement).closest('button')) return; dragFrom = e.clientY; dragAt = performance.now(); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }
-  function pull(e: PointerEvent) { if (dragFrom !== null) drag = Math.max(0, e.clientY - dragFrom); }
-  function letGo() {
-    if (dragFrom === null) return;
-    const fast = drag / Math.max(1, performance.now() - dragAt) > 0.6;
-    dragFrom = null;
-    if (drag > 120 || (fast && drag > 40)) onclose(); else drag = 0;
-  }
+  /** Something was changed and not saved. */
+  const start = untrack(() => JSON.stringify($state.snapshot(p)));
+  const dirty = $derived(JSON.stringify(p) !== start);
   function remove() { if (confirm(t('profileRemoveSure', { name: profile.name }))) void save(list.filter((x) => x.id !== profile.id)); }
 </script>
 
-<div class="shade" use:portal role="presentation" onclick={(e) => { if (e.target === e.currentTarget) onclose(); }}>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label={t(isNew ? 'newProfile' : 'editProfile')} style:transform={drag > 0 ? `translateY(${drag}px)` : undefined} class:dragging={dragFrom !== null}>
-    <!-- svelte-ignore a11y_no_static_element_interactions (dragging is a shortcut; the X button closes too) -->
-    <header onpointerdown={grab} onpointermove={pull} onpointerup={letGo} onpointercancel={letGo}>
-      <i class="grabber" aria-hidden="true"></i>
-      <b>{t(isNew ? 'newProfile' : 'editProfile')}</b>
-      <button class="ghost" aria-label={t('cancel')} onclick={onclose}><X size="1.2em" /></button>
-    </header>
+<Popup wide title={t(isNew ? 'newProfile' : 'editProfile')} closeLabel={t('close')} {t} {dirty} {onclose}>
     <div class="body">
       <div class="who">
         {#snippet glyph()}{@const Icon = iconOf(p.icon)}<span class="glyph" style:background={gradient(p.color)} style:color={glyphOn(p.color)}><Icon size="1.5em" /></span>{/snippet}
@@ -113,30 +95,16 @@
       <p class="small">{t('profileRestoreHelp')}</p>
       {#if problem}<p class="problem">{problem}</p>{/if}
     </div>
-    <footer>
+  {#snippet foot()}
       {#if !isNew}<button class="chip danger" onclick={remove}>{t('profileDelete')}</button>{/if}
-      <span></span>
+      <span class="gap"></span>
       <button class="primary" disabled={saving} onclick={done}>{t('save')}</button>
-    </footer>
-  </div>
-</div>
+  {/snippet}
+</Popup>
 
 <style>
-  .shade { position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / .5); display: flex; align-items: flex-end; justify-content: center; animation: fade .2s ease; }
-  @keyframes fade { from { opacity: 0; } }
-  .sheet { width: min(40rem, 100vw); max-height: min(94vh, 52rem); background: linear-gradient(var(--card), var(--card)), var(--bg); color: var(--text);
-    border: 1px solid var(--line); border-radius: 22px 22px 0 0; display: flex; flex-direction: column; animation: rise .25s ease; padding-bottom: env(safe-area-inset-bottom); }
-  @keyframes rise { from { transform: translateY(100%); } }
-  @media (prefers-reduced-motion: reduce) { .shade, .sheet { animation: none; } }
-  header, footer { display: flex; align-items: center; gap: 10px; padding: 14px 16px; }
-  header { position: relative; padding-top: 22px; touch-action: none; cursor: grab; }
-  .grabber { position: absolute; top: 8px; left: 50%; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: color-mix(in srgb, var(--text) 30%, transparent); }
-  .sheet { transition: transform .3s cubic-bezier(.2, .9, .3, 1); }
-  .sheet.dragging { transition: none; }
-  header b { flex: 1; font-size: 1.05rem; }
-  footer { border-top: 1px solid var(--line); }
-  footer span { flex: 1; }
-  .body { overflow-y: auto; padding: 0 16px 12px; display: flex; flex-direction: column; gap: 10px; overscroll-behavior-y: contain; }
+  .gap { flex: 1; }
+  .body { display: flex; flex-direction: column; gap: 10px; }
   .body > * { flex: none; }
   h4 { margin: 8px 0 0; font-size: .8rem; color: var(--muted); font-weight: 600; text-transform: none; }
   .who { display: flex; gap: 10px; align-items: center; }
@@ -169,5 +137,4 @@
   .small { color: var(--muted); font-size: .78rem; margin: 4px 0 0; }
   .problem { color: var(--danger); font-size: .85rem; margin: 0; }
   .primary { border: 0; border-radius: 12px; padding: 10px 18px; background: var(--accent); color: #fff; font-weight: 600; }
-  .ghost { border: 0; background: none; color: var(--muted); padding: 6px; display: grid; place-items: center; }
 </style>

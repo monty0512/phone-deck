@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { BrowserTab, ScreenInfo, WindowAction, WindowInfo } from '../shared/desk.ts';
+import type { BrowserTab, MacPermission, ScreenInfo, WindowAction, WindowInfo } from '../shared/desk.ts';
 import type { FoundFile } from '../shared/search.ts';
 import type { Audio, Capture, Game, Levels, Media, RunningGame, Photo, PhotoList, SpeedState, SystemAction, Watched } from '../shared/types.ts';
 import type { Desktop, InstalledApp, VolumeChange, WindowedApp } from './desktop.ts';
@@ -27,6 +27,7 @@ export class UnixDesktop implements Desktop {
   async setVolume(target: string, { volume, muted }: VolumeChange) { return (await this.ask({ do: 'audio', target, volume, muted }))?.ok === true; }
   async setOutput(id: string) { return (await this.ask({ do: 'audio', output: id }))?.ok === true; }
   why: string | null = null;
+  noPictures = false;
   private async told(request: object) { const r = await this.ask(request); this.why = r?.why ?? null; return r?.ok === true; }
   async press(keys: Shortcut) { return this.told({ do: 'press', keys: [...keys.modifiers, keys.key].join('+') }); }
   async open(target: string) { return this.told({ do: 'launch', target }); }
@@ -53,7 +54,8 @@ export class UnixDesktop implements Desktop {
   async screens(): Promise<ScreenInfo[]> { return (await this.ask({ do: 'screens' }))?.list ?? []; }
   async setBrightness(id: string, value: number) { return (await this.ask({ do: 'brightness', id, value }))?.ok === true; }
   async screensOff() { return (await this.ask({ do: 'screens-off' }))?.ok === true; }
-  async windows(): Promise<(Omit<WindowInfo, 'icon'> & { file: string })[]> { const r = await this.ask({ do: 'windows-all' }); this.why = r?.problem ?? null; return r?.list ?? []; }
+  async windows(): Promise<(Omit<WindowInfo, 'icon'> & { file: string })[]> { const r = await this.ask({ do: 'windows-all' }); this.why = r?.problem ?? null; this.noPictures = r?.noPictures === true; return r?.list ?? []; }
+  async allow(what: MacPermission) { return (await this.ask({ do: 'allow', what }))?.ok === true; }
   async windowAct(id: string, action: WindowAction) { return (await this.ask({ do: 'window', id, action }))?.ok === true; }
   async thumb(id: string, width: number): Promise<Buffer | null> { const r = await this.later({ do: 'thumb', id, width }); return r?.data ? Buffer.from(r.data, 'base64') : null; }
   async tabs(id: string): Promise<BrowserTab[] | null> { return (await this.browser.ask(JSON.stringify({ do: 'tabs', id })))?.list ?? null; }

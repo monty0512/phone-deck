@@ -137,5 +137,9 @@
   form input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); padding: 9px 0; font: inherit; outline: none; }
   .rec { color: var(--danger); }
   .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .idle { overflow: hidden; }
+  /* One row tall: what it is, how long is left and the button. */
+  @container meeting (max-height: 9rem) { .idle .label, .idle .small:not(.last) { display: none; } .name { font-size: 1rem; -webkit-line-clamp: 1; line-clamp: 1; } .left { font-size: 1.3rem; } .go { min-height: 40px !important; } }
+  @container meeting (max-width: 10rem) { .go { font-size: .85rem; gap: 5px; line-height: 1.1; padding: 4px 8px; } }
   .item { padding: 4px 2px; }
 </style>

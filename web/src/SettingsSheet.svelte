@@ -46,7 +46,7 @@
 </Sheet>
 
 <style>
-  .rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(21rem, 1fr)); gap: 10px; }
+  .rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr)); gap: 10px; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 16px; min-height: 60px; border: 1px solid var(--line); border-radius: 16px; background: var(--glass, var(--card)); }
   .row > span:first-child { min-width: 0; }
   .city { flex-wrap: wrap; }

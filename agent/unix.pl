@@ -804,16 +804,25 @@ sub front {
     $pid =~ s/\D//g;
     text(line_of("/proc/$pid/comm") || '');
 }
-my (%macWindows, $windowsProblem);
+my (%macWindows, $windowsProblem, $noPictures);
 sub mac_windows {
     my $r = mac_ask({ do => 'windows' }, 6);
     return undef unless $r && ref $r->{list} eq 'ARRAY';
     $windowsProblem = $r->{access} ? undef : 'access';
+    $noPictures = !$r->{screen};
     need('access') unless $r->{access};
     need('screen') unless $r->{screen};
     %macWindows = map { ($_->{id} => $_) } @{ $r->{list} };
     # This Terminal window holds the connection.
     [grep { !($byCommand && $_->{app} =~ /^(Terminal|iTerm2)$/ && $_->{title} =~ /perl|osascript|curl/) } @{ $r->{list} }];
+}
+# Asked from the phone: the page of System Settings where that permission is given. Only the person at the Mac can give it.
+sub open_privacy {
+    my %page = (access => 'Privacy_Accessibility', screen => 'Privacy_ScreenCapture');
+    my $p = $mac && $page{ $_[0] || '' } or return 0;
+    # Asking puts this program in the list, so there is something to turn on.
+    mac_ask({ do => 'allow', what => $_[0] }, 5);
+    works(5, 'open', "x-apple.systempreferences:com.apple.preference.security?$p");
 }
 sub windows {
     return mac_windows() if $mac;
@@ -1459,7 +1468,8 @@ my %orders = (
     screens => sub { { list => screens(), mode => undef } },
     brightness => sub { { ok => yes(set_brightness($_[0]{id}, $_[0]{value})) } },
     'screens-off' => sub { { ok => yes(screens_off()) } },
-    windows => sub { my $l = windows(); { problem => $windowsProblem, list => $l ? [map { my %w = %$_; $w{icon} = task_icon(delete $w{file}) if $mac; delete @w{qw(file x y w h)}; \%w } @$l] : undef } },
+    windows => sub { my $l = windows(); { problem => $windowsProblem, noPictures => yes($noPictures), list => $l ? [map { my %w = %$_; $w{icon} = task_icon(delete $w{file}) if $mac; delete @w{qw(file x y w h)}; \%w } @$l] : undef } },
+    allow => sub { { ok => yes(open_privacy($_[0]{what})) } },
     window => sub { { ok => yes(window_act($_[0]{id}, $_[0]{action})) } },
     thumb => sub { my $d = thumb($_[0]{id}, $_[0]{width}); { data => $d ? encode_base64($d, '') : undef } },
     tabs => sub { my $r = tabs($_[0]{id}); { list => $r ? $r->{list} : undef } },
@@ -1503,7 +1513,7 @@ sub serve {
         'open-apps' => sub { { list => [open_apps()] } },
         'close-app' => sub { yes(quit_app($_[0]{pid})) },
         'close-named' => sub { yes(quit_named($_[0]{name}) > 0) },
-        'windows-all' => sub { my $l = windows(); { list => $l, problem => $windowsProblem } },
+        'windows-all' => sub { my $l = windows(); { list => $l, problem => $windowsProblem, noPictures => yes($noPictures) } },
         watch => sub { watch($_[0]{net}, $_[0]{downloads}) },
         play => sub { { watch => watch($_[0]{net}, $_[0]{downloads}), game => $round++ % 5 ? $lastGame : ($lastGame = running_game()), levels => levels($_[0]{levels}) } },
         'media-read' => sub { media() },

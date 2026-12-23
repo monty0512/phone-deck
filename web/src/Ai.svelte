@@ -99,7 +99,7 @@
   {/if}
 {:else}
   {@const working = ai?.sessions.filter((s) => s.state !== 'done').length ?? 0}
-  <span class="label split"><span class="label"><Terminal size="1.1em" />{title || t('agents')}</span><span class="label">{#if working}<span>{working} {t('ongoing')}</span>{/if}{#if ai?.chat !== undefined}<button class="add" onclick={() => openAi({ view: 'task' })}><Plus size="1.1em" />{t('task')}</button>{/if}</span></span>
+  <span class="label split"><span class="label"><Terminal size="1.1em" />{title || t('agents')}</span><span class="label">{#if working}<span class="going">{working} {t('ongoing')}</span>{/if}{#if ai?.chat !== undefined}<button class="add" onclick={() => openAi({ view: 'task' })}><Plus size="1.1em" /><span class="word">{t('task')}</span></button>{/if}</span></span>
   {#each ai?.permissions ?? [] as p (p.id)}
     <PermissionCard {p} {t} {act} {say} />
   {/each}
@@ -114,6 +114,8 @@
 {/if}
 
 <style>
+  /* One column: the state goes under the project, and the button is its sign alone. */
+  @container cell (max-width: 13rem) { .going, .word { display: none; } .add.add { flex: none; padding: 0; width: 44px; justify-content: center; } .list.list > div, .session.session { flex-wrap: wrap; row-gap: 0; } .list.list em { order: 3; border: 0 !important; padding: 0 !important; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .session > :global(svg:last-child) { display: none; } }
   .plan { text-transform: capitalize; }
   b { font-weight: 500; color: var(--text); }
   .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

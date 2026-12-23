@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Broom from '@tabler/icons-svelte/icons/trash';
   import Checklist from '@tabler/icons-svelte/icons/checklist';
   import Mic from '@tabler/icons-svelte/icons/microphone';
   import Plus from '@tabler/icons-svelte/icons/plus';
@@ -34,7 +35,7 @@
 </script>
 
 <div class="desk">
-  <span class="label split"><span class="label"><Checklist size="1.1em" />{title || t('notes')}</span>{#if done}<button class="chip" onclick={() => change({ op: 'clear' })}>{t('clearDone', { n: String(done) })}</button>{/if}</span>
+  <span class="label split"><span class="label"><Checklist size="1.1em" />{title || t('notes')}</span>{#if done}<button class="chip" aria-label={t('clearDone', { n: String(done) })} onclick={() => change({ op: 'clear' })}><span class="word">{t('clearDone', { n: String(done) })}</span><span class="sign"><Broom size="1.2em" /></span></button>{/if}</span>
   <form class="add" onsubmit={(e) => { e.preventDefault(); void add(); }}>
     <input bind:value={text} maxlength="500" placeholder={t('addNote')} aria-label={t('addNote')} />
     {#if canListen}<button type="button" class="ghost" class:on={listening} aria-label={t('dictate')} onclick={dictate}><Mic size="1.2em" /></button>{/if}
@@ -52,6 +53,8 @@
 </div>
 
 <style>
+  .sign { display: none; }
+  @container cell (max-width: 13rem) { .word { display: none; } .sign { display: grid; } .chip.chip { padding: 0; min-width: 40px; justify-content: center; } .add { padding-left: 6px; } .item .ghost.ghost { min-width: 34px; padding: 2px; } .item .ghost:last-child { display: none; } .grow.grow { font-size: .82rem; } }
   .from { display: block; color: var(--muted); font-size: .76rem; overflow: hidden; text-overflow: ellipsis; }
   .add { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 12px; padding: 0 4px 0 10px; background: color-mix(in srgb, var(--text) 4%, transparent); }
   .add input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); padding: 9px 0; font: inherit; outline: none; }

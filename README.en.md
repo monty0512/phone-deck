@@ -17,7 +17,16 @@ Turn your phone or tablet into a control panel for your Windows, Mac or Linux PC
 
 *Pictures with sample data.*
 
-## New in 0.3
+## New in 0.4
+
+- **A big X to close,** always at the top right of anything that opens. If something was not saved, it asks first.
+- **Files between computers:** with two or more connected, choose which one to send to and pass files from one to another on the phone.
+- **Android's Share:** in any app, Share › Phone Deck sends photos and files to the PC, or copies a text on it.
+- **Mac permission:** when one is missing to see or control the windows, the widget says so and opens the setting on the Mac.
+- **Report a problem** from Setup: you see everything that is included and choose who gets it.
+- **Small widgets reviewed:** nothing you can tap is cut or covered at any size.
+
+From 0.3:
 
 - **An editor like the phone's home screen:** pull a widget by its edges, hold it to move it, and take it to the side to pass it to another page.
 - **Pages in a carousel:** you see a sample of each one and drag them into order.

@@ -122,15 +122,15 @@ final class Link {
 
     /** A PC as the rest of the app sees it. */
     static final class Seen {
-        final String id, name; final boolean on, asks;
-        Seen(String id, String name, boolean on, boolean asks) { this.id = id; this.name = name; this.on = on; this.asks = asks; }
+        final String id, name, system; final boolean on, asks;
+        Seen(String id, String name, String system, boolean on, boolean asks) { this.id = id; this.name = name; this.system = system; this.on = on; this.asks = asks; }
     }
 
     List<Seen> seen() {
         List<Session> all;
         synchronized (lock) { all = new ArrayList<>(sessions.values()); }
         List<Seen> out = new ArrayList<>();
-        for (Session s : all) out.add(new Seen(s.id, s.name, s.on, s.on && s.ai.asks()));
+        for (Session s : all) out.add(new Seen(s.id, s.name, s.system, s.on, s.on && s.ai.asks()));
         return out;
     }
 
@@ -594,6 +594,7 @@ final class Link {
             // The other computers are the panel's business: the settings page a PC opens never reaches them.
             if (p.equals("/api/pcs")) { if (admin) reply.json(200, "{\"list\":[]}"); else computers(this, req, reply); return; }
             if (!admin && req.method.equals("GET") && p.equals("/api/clipboard")) { clipboards(this, reply); return; }
+            if (!admin && req.method.equals("POST") && p.equals("/api/files/pass")) { pass(this, req, reply); return; }
             if (!admin && p.startsWith("/api/edit/")) { edit(this, req.method + " " + p.substring(10), req, reply); return; }
             if (desk(req.method + " " + p, req, reply)) return;
             if (req.method.equals("POST") && p.startsWith("/api/")) { order(p.substring(5), req, reply); return; }
@@ -1019,6 +1020,12 @@ final class Link {
                     return true;
                 }
                 case "GET /api/windows": answer(reply, ask(new JSONObject().put("do", "windows"), 15_000)); return true;
+                case "POST /api/allow": {
+                    String what = body(req).optString("what");
+                    if (!what.matches("access|screen")) { reply.json(400, "{\"error\":\"bad-permission\"}"); return true; }
+                    answer(reply, ask(new JSONObject().put("do", "allow").put("what", what), 15_000));
+                    return true;
+                }
                 case "POST /api/windows": {
                     JSONObject in = body(req);
                     if (!in.optString("id").matches("\\d{1,20}") || !in.optString("action").matches("focus|min|max|restore|next|close")) { reply.json(400, "{\"error\":\"bad-window\"}"); return true; }
@@ -1442,6 +1449,24 @@ final class Link {
             }
             default: reply.json(400, "{\"error\":\"bad-action\"}");
         }
+    }
+
+    /** One piece of a file, from the "send" folder of a computer to another one. The panel asks for the next, so it can say how far it is. */
+    private void pass(Session from, Http.Request req, Http.Reply reply) throws Exception {
+        JSONObject in = new JSONObject(req.text().isEmpty() ? "{}" : req.text());
+        Session to = null;
+        for (Session s : connected()) if (s != from && s.id.equals(in.optString("to"))) to = s;
+        long at = in.optLong("at", -1);
+        if (to == null) { reply.json(404, "{\"error\":\"no-pc\"}"); return; }
+        if (at < 0 || in.optString("name").isEmpty() || !in.optString("id").matches("[\\w-]{8,64}")) { reply.json(400, "{\"error\":\"bad-part\"}"); return; }
+        JSONObject got = from.ask(new JSONObject().put("do", "file-get").put("name", in.getString("name")).put("at", at).put("len", 1_000_000), 60_000);
+        if (got == null || !got.optBoolean("ok")) { reply.json(404, "{\"error\":\"no-file\"}"); return; }
+        long size = got.optLong("size"), next = at + android.util.Base64.decode(got.optString("data"), android.util.Base64.DEFAULT).length;
+        // It was cut while it travelled.
+        if (next == at && next < size) { reply.json(404, "{\"error\":\"no-file\"}"); return; }
+        JSONObject put = to.ask(new JSONObject().put("do", "file-put").put("id", in.getString("id")).put("name", in.getString("name")).put("at", at).put("last", next >= size).put("data", got.optString("data")), 60_000);
+        if (put == null || !put.optBoolean("ok")) { reply.json(504, "{\"error\":\"bad-part\"}"); return; }
+        reply.json(200, new JSONObject().put("at", next).put("size", size).put("done", next >= size).toString());
     }
 
     /** What was copied on every computer connected, newest first, each with where it was. */

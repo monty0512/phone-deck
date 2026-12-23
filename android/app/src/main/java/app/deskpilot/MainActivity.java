@@ -660,6 +660,15 @@ public class MainActivity extends Activity {
             public String shareStart(String name) { return shareOpen(name); }
             @android.webkit.JavascriptInterface
             public boolean shareEnd(String id) { return shareClose(id); }
+            // For a report of a problem: which phone this is, nothing about whose.
+            @android.webkit.JavascriptInterface
+            public String device() { return android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + " · Android " + android.os.Build.VERSION.RELEASE; }
+            @android.webkit.JavascriptInterface
+            public void shareText(String text) {
+                if (text.length() > 20_000) return;
+                Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+                main.post(() -> { try { startActivity(choose(send)); } catch (Exception ignored) { } });
+            }
             @android.webkit.JavascriptInterface
             public void buzz() { Phone.buzz(MainActivity.this); }
             @android.webkit.JavascriptInterface
@@ -1101,6 +1110,11 @@ public class MainActivity extends Activity {
         } catch (Exception e) { return ""; }
     }
 
+    /** Every app that takes it, except this one: it comes from here. */
+    private Intent choose(Intent send) {
+        return Intent.createChooser(send, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new android.content.ComponentName[] { new android.content.ComponentName(this, SendActivity.class) });
+    }
+
     private boolean shareClose(String id) {
         Object[] s = saving.remove(id);
         if (s == null) return false;
@@ -1108,7 +1122,7 @@ public class MainActivity extends Activity {
         Uri uri = ShareFiles.uri((String) s[2]);
         Intent send = new Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         send.setClipData(android.content.ClipData.newRawUri("", uri));
-        main.post(() -> { try { startActivity(Intent.createChooser(send, null)); } catch (Exception ignored) { } });
+        main.post(() -> { try { startActivity(choose(send)); } catch (Exception ignored) { } });
         return true;
     }
 

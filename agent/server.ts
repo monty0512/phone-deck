@@ -615,7 +615,12 @@ export class App {
       const list: WindowInfo[] = (await desktop.windows())
         .filter((w) => w.pid !== process.pid && w.pid !== process.ppid && !protectedNames.test(path.basename(w.file || w.app)))
         .map(({ file, ...w }) => ({ ...w, icon: this.taskIcon(file) }));
-      return send(res, 200, { list, problem: desktop.why ?? null });
+      return send(res, 200, { list, problem: desktop.why ?? null, noPictures: desktop.noPictures === true });
+    }
+    if (route === 'POST /api/allow') {
+      const { what } = await readJson(req);
+      if (what !== 'access' && what !== 'screen') throw new HttpError(400, 'bad-permission');
+      return send(res, 200, { ok: (await desktop.allow?.(what)) ?? false });
     }
     if (route === 'POST /api/windows') {
       const { id, action } = await readJson(req);

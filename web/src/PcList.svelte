@@ -12,6 +12,7 @@
   import Gear from '@tabler/icons-svelte/icons/settings';
   import Unplug from '@tabler/icons-svelte/icons/plug-connected-x';
   import X from '@tabler/icons-svelte/icons/x';
+  import Close from './Close.svelte';
   import { onDestroy, onMount } from 'svelte';
   import { native } from './dictation.ts';
   import type { Key, T } from './i18n.ts';
@@ -65,8 +66,12 @@
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') onclose(); }} />
 <div class="back" role="presentation" onpointerdown={(e) => { if (e.target === e.currentTarget) onclose(); }}>
   <div class="list" class:two={phone && !adding} role="dialog" aria-modal="true" aria-label={t('pcs')}>
+    <div class="head">
+      {#if adding}<button class="plain" aria-label={t('pcs')} onclick={cancel}><Left size="1.2em" /></button>{/if}
+      <b>{adding ? back || t('pcAdd') : t('pcs')}</b>{#if phone && !adding}<b class="here">{t('thisPhone')}</b>{/if}
+      <Close label={t('close')} onclick={onclose} />
+    </div>
     {#if adding}
-      <div class="head"><button class="plain" aria-label={t('pcs')} onclick={cancel}><Left size="1.2em" /></button><b>{back || t('pcAdd')}</b></div>
       {#if wrong}<p class="warn">{t(wrong === 'wifi' ? 'pcWifi' : 'pcBusy')}</p>
       {:else if left > 0 && command}
         <div class="systems">{#each systems as [id, name, Icon]}<button aria-pressed={system === id} onclick={() => pick(id)}><Icon size="1.2em" />{name}</button>{/each}</div>
@@ -114,7 +119,7 @@
     display: flex; flex-direction: column; gap: 4px; padding: 8px; background: linear-gradient(var(--card), var(--card)), var(--bg); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 14px 40px rgb(0 0 0 / .5); animation: drop .18s ease; }
   .col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .list.two { width: min(44rem, calc(100vw - 20px)); }
-  @media (orientation: landscape) { .list.two { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 0; } .phone { border-left: 1px solid var(--line); margin-left: 8px; padding-left: 8px; } }
+  @media (orientation: landscape) { .list.two { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 0; top: calc(env(safe-area-inset-top) + 8px); max-height: calc(100dvh - 16px); } .two .head { grid-column: 1 / -1; } .head b.here { display: block; flex: 1.2; padding-left: 14px; } .phone h3 { display: none; } .phone { border-left: 1px solid var(--line); margin-left: 8px; padding-left: 8px; } }
   @media (orientation: portrait) { .phone { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; } }
   h3 { margin: 4px 10px 0; font-size: .85rem; font-weight: 600; color: var(--muted); }
   label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 0 10px; }
@@ -139,7 +144,11 @@
   .add.calm { color: var(--text); text-align: left; }
   .add.calm > :global(svg) { color: var(--muted); flex: none; }
   .systems.turns { padding: 6px 4px 4px; }
-  .head { display: flex; align-items: center; gap: 4px; }
+  /* Always in sight, over what slides. */
+  .head { position: sticky; top: -8px; z-index: 1; margin: -8px -8px 0; padding: 6px 6px 4px 8px; display: flex; align-items: center; gap: 4px; background: linear-gradient(var(--card), var(--card)), var(--bg); }
+  .head b { flex: 1; min-width: 0; padding-left: 10px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .head .plain + b { padding-left: 0; }
+  .head b.here { display: none; }
   p { margin: 0; padding: 0 8px; font-size: .9rem; color: var(--muted); }
   .warn { color: var(--warn); padding-bottom: 8px; }
   code { margin: 6px 4px; padding: 14px 8px; border-radius: 10px; background: #000; color: #7bd88f; text-align: center; font-size: .95rem; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }

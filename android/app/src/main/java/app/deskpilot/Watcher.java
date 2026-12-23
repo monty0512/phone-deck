@@ -348,7 +348,7 @@ final class Watcher {
         return false;
     }
 
-    private static String text(InputStream in) throws IOException {
+    static String text(InputStream in) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[4096];
         int n;
@@ -356,8 +356,11 @@ final class Watcher {
         return out.toString("UTF-8");
     }
 
-    private HttpURLConnection connect(String path) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(base + path + (fingerprint == null ? "?pc=" + id : "")).openConnection();
+    private HttpURLConnection connect(String path) throws Exception { return connect(base, id, fingerprint, path); }
+
+    /** To a computer's own Phone Deck, or to this phone's when it has no certificate to compare: that one is told which computer. */
+    static HttpURLConnection connect(String base, String id, String fingerprint, String path) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(base + path + (fingerprint == null ? (path.contains("?") ? "&pc=" : "?pc=") + id : "")).openConnection();
         c.setConnectTimeout(8000);
         c.setInstanceFollowRedirects(false);
         if (fingerprint == null) return c;

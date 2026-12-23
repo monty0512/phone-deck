@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Close from './Close.svelte';
   import Hand from '@tabler/icons-svelte/icons/hand-finger';
   import LockIcon from '@tabler/icons-svelte/icons/lock';
   import Sideways from '@tabler/icons-svelte/icons/arrows-horizontal';
@@ -13,7 +14,7 @@
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') onclose(); }} />
 <div class="guide" role="dialog" aria-modal="true" aria-label={t('guideTitle')}>
-  <div class="head"><h2>{t('guideTitle')}</h2><button class="skip" onclick={onclose}>{t('guideSkip')}</button></div>
+  <div class="head"><h2>{t('guideTitle')}</h2><Close label={t('guideSkip')} onclick={onclose} /></div>
   <div class="cards">{#each cards as [Icon, text]}<div class="card"><span><Icon size="1.9em" /></span><p>{text}</p></div>{/each}</div>
   <button class="start" onclick={onclose}>{t('guideStart')}</button>
 </div>
@@ -24,7 +25,6 @@
   .head { display: flex; align-items: center; justify-content: space-between; }
   h2 { margin: 0; font-size: 1.4rem; font-weight: 650; }
   button { border: 0; font: inherit; border-radius: 999px; min-height: 48px; }
-  .skip { background: none; color: var(--muted); padding: 0 14px; }
   .start { align-self: center; padding: 0 44px; background: var(--accent); color: var(--on-accent); font-weight: 650; flex: none; }
   .cards { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; max-width: 70rem; width: 100%; margin: 0 auto; max-height: 22rem; align-self: center; }
   .card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 14px; text-align: center; background: var(--card); border: 1px solid var(--line); border-radius: max(var(--radius), 18px); overflow: hidden; }

@@ -111,4 +111,19 @@
     <string name="n_failed_help">Open Phone Deck to try again.</string>
     <string name="n_run">Run</string>
     <string name="n_edit">Change</string>
+    <plurals name="send_photos"><item quantity="one">Send 1 photo</item><item quantity="other">Send %d photos</item></plurals>
+    <plurals name="send_videos"><item quantity="one">Send 1 video</item><item quantity="other">Send %d videos</item></plurals>
+    <plurals name="send_files"><item quantity="one">Send 1 file</item><item quantity="other">Send %d files</item></plurals>
+    <string name="send_text">Copy text on the PC</string>
+    <string name="send_with">With Phone Deck</string>
+    <string name="send_close">Close</string>
+    <string name="send_looking">Looking for computers…</string>
+    <string name="send_none">No computer is connected. Open Phone Deck, connect one and share again.</string>
+    <string name="send_open">Open Phone Deck</string>
+    <string name="send_going">Sending to %1$s…</string>
+    <string name="send_going_n">Sending to %1$s… %2$d of %3$d</string>
+    <string name="send_done">Sent to %1$s, in Downloads › Phone Deck</string>
+    <string name="send_copied">Copied on %1$s: paste it there</string>
+    <string name="send_failed">Couldn\'t send to %1$s</string>
+    <string name="send_some">%1$d of %2$d arrived at %3$s</string>
 </resources>

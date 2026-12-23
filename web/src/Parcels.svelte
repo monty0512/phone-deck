@@ -32,6 +32,8 @@
     editing = p; problem = ''; chose = p !== 'new';
     name = p === 'new' ? '' : p.name; carrier = p === 'new' ? '' : p.carrier; number = p === 'new' ? '' : p.number;
   }
+  /** Something was written and not saved. */
+  const dirty = $derived(!!editing && (editing === 'new' ? !!(name.trim() || number.trim()) : name !== editing.name || carrier !== editing.carrier || number !== editing.number));
   async function save(next: Parcel[]) {
     try { list = await api<Parcel[]>('PUT', '/api/parcels', next); return true; }
     catch { problem = t('parcelBad'); return false; }
@@ -81,7 +83,7 @@
 </div>
 
 {#if editing}
-  <Popup title={editing === 'new' ? t('parcelAdd') : t('parcelEdit')} closeLabel={t('close')} onclose={() => (editing = null)}>
+  <Popup title={editing === 'new' ? t('parcelAdd') : t('parcelEdit')} closeLabel={t('close')} {t} {dirty} onclose={() => (editing = null)}>
     <form class="form" onsubmit={(e) => { e.preventDefault(); void submit(); }}>
       <label><span>{t('parcelNumber')}</span>
         <input maxlength="44" autocapitalize="characters" autocomplete="off" spellcheck="false" bind:value={number} oninput={() => (problem = '')} placeholder="1Z999AA10123456784" />

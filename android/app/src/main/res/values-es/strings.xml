@@ -111,4 +111,19 @@
     <string name="n_failed_help">Abre Phone Deck para intentarlo otra vez.</string>
     <string name="n_run">Ejecutar</string>
     <string name="n_edit">Cambiar</string>
+    <plurals name="send_photos"><item quantity="one">Enviar 1 foto</item><item quantity="other">Enviar %d fotos</item></plurals>
+    <plurals name="send_videos"><item quantity="one">Enviar 1 video</item><item quantity="other">Enviar %d videos</item></plurals>
+    <plurals name="send_files"><item quantity="one">Enviar 1 archivo</item><item quantity="other">Enviar %d archivos</item></plurals>
+    <string name="send_text">Copiar texto en la PC</string>
+    <string name="send_with">Con Phone Deck</string>
+    <string name="send_close">Cerrar</string>
+    <string name="send_looking">Buscando computadoras…</string>
+    <string name="send_none">No hay ninguna computadora conectada. Abre Phone Deck, conecta una y vuelve a compartir.</string>
+    <string name="send_open">Abrir Phone Deck</string>
+    <string name="send_going">Enviando a %1$s…</string>
+    <string name="send_going_n">Enviando a %1$s… %2$d de %3$d</string>
+    <string name="send_done">Enviado a %1$s, en Descargas › Phone Deck</string>
+    <string name="send_copied">Copiado en %1$s: pégalo allí</string>
+    <string name="send_failed">No se pudo enviar a %1$s</string>
+    <string name="send_some">Llegaron %1$d de %2$d a %3$s</string>
 </resources>

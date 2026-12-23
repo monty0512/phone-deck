@@ -16,6 +16,9 @@
 </script>
 
 <script lang="ts">
+  import Pause from '@tabler/icons-svelte/icons/player-pause';
+  import Play from '@tabler/icons-svelte/icons/player-play';
+  import Again from '@tabler/icons-svelte/icons/rotate';
   import Clock from '@tabler/icons-svelte/icons/clock-play';
   import { onMount } from 'svelte';
   import type { T } from './i18n.ts';
@@ -41,6 +44,6 @@
 <span class="value">{clock}</span>
 <div class="bar"><i style:width="{100 - (left / (minutes[shared.timer.mode] * 60_000)) * 100}%" style:background="var(--ok)"></i></div>
 <div class="actions">
-  <button onclick={toggle}>{shared.timer.endsAt === null ? t('start') : t('pause')}</button>
-  <button onclick={() => (shared.timer = fresh('focus'))}>{t('reset')}</button>
+  <button onclick={toggle} aria-label={t(shared.timer.endsAt === null ? 'start' : 'pause')}><span class="long">{t(shared.timer.endsAt === null ? 'start' : 'pause')}</span><span class="short">{#if shared.timer.endsAt === null}<Play size="1.3em" />{:else}<Pause size="1.3em" />{/if}</span></button>
+  <button onclick={() => (shared.timer = fresh('focus'))} aria-label={t('reset')}><span class="long">{t('reset')}</span><span class="short"><Again size="1.3em" /></span></button>
 </div>

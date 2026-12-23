@@ -1,4 +1,4 @@
-import type { BrowserTab, DisplayMode, ScreenInfo, WindowAction, WindowInfo } from '../shared/desk.ts';
+import type { BrowserTab, DisplayMode, MacPermission, ScreenInfo, WindowAction, WindowInfo } from '../shared/desk.ts';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import type { Audio, Call, CallAction, Capture, Game, FrameRate, Levels, Photo, PhotoList, RunningGame, SpeedState, SystemAction, Watched } from '../shared/types.ts';
@@ -69,6 +69,10 @@ export interface Desktop {
   tabAct?(id: string, i: number, name: string, action: 'select' | 'close'): Promise<boolean>;
   /** Why the last of its windows, keys or programs did not work, when the system says it: see RunResult. */
   readonly why?: string | null;
+  /** A Mac that does not let its windows be pictured yet. */
+  readonly noPictures?: boolean;
+  /** Opens the page of System Settings where that permission is given. */
+  allow?(what: MacPermission): Promise<boolean>;
   windows?(): Promise<(Omit<WindowInfo, 'icon'> & { file: string })[]>;
   windowAct?(id: string, action: WindowAction): Promise<boolean>;
   /** Asks the windows of every program with this name to close. */

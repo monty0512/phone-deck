@@ -1,26 +1,25 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import Back from '@tabler/icons-svelte/icons/arrow-left';
+  import Close from './Close.svelte';
   import type { T } from './i18n.ts';
 
-  /** A whole screen over the panel, with the way back at the top left. */
+  /** A whole screen over the panel, with its X at the top right. */
   interface Props { title: string; t: T; onclose: () => void; children: Snippet; tools?: Snippet }
   let { title, t, onclose, children, tools }: Props = $props();
 </script>
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') onclose(); }} />
 <div class="sheet" role="dialog" aria-modal="true" aria-label={title}>
-  <header><button class="back" aria-label={t('close')} onclick={onclose}><Back size="1.4em" /></button><h2>{title}</h2>{@render tools?.()}</header>
+  <header><h2>{title}</h2>{@render tools?.()}<Close label={t('close')} onclick={onclose} /></header>
   <div class="body">{@render children()}</div>
 </div>
 
 <style>
   .sheet { position: fixed; inset: 0; z-index: 35; background: var(--backdrop, var(--bg)); color: var(--text); display: flex; flex-direction: column; animation: rise .2s ease;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-  header { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 8px; }
-  @media (max-width: 34rem) { header { flex-wrap: wrap; } h2 { flex: 1 0 auto !important; max-width: calc(100% - 4rem); } }
+  header { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px 6px 18px; }
+  @media (max-width: 34rem) { header { flex-wrap: wrap; } h2 { order: -2; flex: 1 0 auto !important; max-width: calc(100% - 4rem); } header > :global(.close) { order: -1; } }
   h2 { flex: 1; min-width: 0; margin: 0; font-size: 1.15rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .back { width: 48px; height: 48px; display: grid; place-items: center; border: 0; background: none; color: inherit; flex: none; }
   .body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 4px 18px 18px; display: flex; flex-direction: column; gap: 12px; }
   .sheet :global(.go), .sheet :global(.soft) { min-height: 44px; border: 0; border-radius: 999px; padding: 8px 20px; font: inherit; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; }
   .sheet :global(.go) { background: var(--accent); color: var(--on-accent); }

@@ -4,6 +4,7 @@
   import X from '@tabler/icons-svelte/icons/x';
   import type { Notice, ReplyResult } from '../../shared/notices.ts';
   import type { Lang } from '../../shared/types.ts';
+  import Popup from './Popup.svelte';
   import { colorFor, gradient } from './tiles.ts';
   import { canListen, listen as dictate } from './dictation.ts';
   import type { Key, T } from './i18n.ts';
@@ -73,12 +74,11 @@
 {/if}
 
 {#if answering}
-  <div class="sheet" role="dialog" aria-label={t('replyTo', { who: answering.who })}>
-    <div class="head">
+  <Popup wide title={t('replyTo', { who: answering.who })} closeLabel={t('close')} {t} dirty={!!text.trim()} onclose={() => (answering = null)}>
+    {#snippet lead()}{#if answering}
       <span class="app" style:background={gradient(colorFor(answering.app))}>{answering.app.slice(0, 1)}</span>
       <span class="body"><small>{answering.app}</small><b>{t('replyTo', { who: answering.who })}</b></span>
-      <button class="x" aria-label={t('close')} onclick={() => (answering = null)}><X size="1.1em" /></button>
-    </div>
+    {/if}{/snippet}
     {#if answering.text}<p class="quote">{answering.text}</p>{/if}
     <textarea bind:this={box} bind:value={text} rows="3" maxlength="2000" placeholder={t(canListen ? 'replyHint' : 'replyHintKeyboard')}></textarea>
     {#if problem}<p class="problem" role="status">{problem}</p>{/if}
@@ -87,7 +87,7 @@
       <button class="send" disabled={!text.trim() || sending} onclick={send}><Send size="1.1em" />{sending ? t('sending') : t('send')}</button>
     </div>
     <small class="note">{t('replyNote', { app: answering.app })}</small>
-  </div>
+  </Popup>
 {/if}
 
 <style>
@@ -95,7 +95,7 @@
   .notice { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 18px; border: 1px solid var(--line);
     background: linear-gradient(var(--card), var(--card)), var(--bg); box-shadow: 0 10px 30px rgb(0 0 0 / .45); animation: drop .28s cubic-bezier(.2, .9, .3, 1.2); }
   @keyframes drop { from { transform: translateY(-18px); opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .notice, .sheet { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .notice { animation: none; } }
   .app { width: 2.3rem; height: 2.3rem; flex: none; border-radius: 23%; display: grid; place-items: center; font-weight: 700; color: #fff; }
   .body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .body small { color: var(--muted); font-size: .72rem; }
@@ -104,11 +104,6 @@
   .actions { display: flex; align-items: center; gap: 4px; }
   .reply { border: 0; border-radius: 999px; padding: 7px 14px; background: var(--accent); color: #fff; font-weight: 600; font-size: .85rem; }
   .x { border: 0; background: none; color: var(--muted); padding: 6px; display: grid; }
-  .sheet { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(34rem, calc(100vw - 20px)); z-index: 30;
-    background: linear-gradient(var(--card), var(--card)), var(--bg); border: 1px solid var(--line); border-radius: 20px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
-    box-shadow: 0 14px 40px rgb(0 0 0 / .5); animation: rise .22s ease; max-height: calc(100dvh - 24px); overflow-y: auto; }
-  @keyframes rise { from { transform: translate(-50%, 24px); opacity: 0; } }
-  .head { display: flex; align-items: center; gap: 12px; }
   .quote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--line); color: var(--muted); font-size: .88rem; white-space: pre-wrap; max-height: 5.5em; overflow-y: auto; }
   textarea { width: 100%; resize: none; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text); padding: 10px 12px; font: inherit; }
   .row { display: flex; gap: 8px; }

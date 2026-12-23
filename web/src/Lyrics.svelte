@@ -106,7 +106,8 @@
   p { margin: 0; }
   .sung { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: .4em; font-size: clamp(.95rem, 6.2cqmin, 1.5rem); }
   button.near.near { min-height: 0; background: none; border: 0; padding: 0; text-align: left; font: inherit; }
-  .ask p { font-size: .88rem; color: var(--muted); overflow-y: auto; }
+  .ask { min-height: 0; }
+  .ask p { flex: 0 1 auto; min-height: 0; font-size: .88rem; color: var(--muted); overflow-y: auto; scrollbar-width: none; }
   .ask.ask button { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; flex: none; }
   .near { color: var(--muted); line-height: 1.3; flex: none; }
   .now { font-size: 1.55em; font-weight: 700; line-height: 1.18; flex: none; overflow-wrap: anywhere; animation: sing .28s ease; }
@@ -116,5 +117,7 @@
   .foot { flex: none; color: var(--muted); font-size: .72rem; opacity: .8; }
   @keyframes sing { from { opacity: .3; transform: translateY(8px); } }
   @media (prefers-reduced-motion: reduce) { .now { animation: none; } }
+  /* No room to read it all: the button is what matters. */
+  @container cell (max-height: 8.5rem) and (max-width: 13rem) { .ask p { display: none; } }
   @container cell (max-height: 11rem) { .sung { justify-content: flex-start; } .sung .near:first-child { display: none; } }
 </style>

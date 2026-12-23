@@ -1,6 +1,7 @@
 <script lang="ts">
   import Setup from './Setup.svelte';
   import X from '@tabler/icons-svelte/icons/x';
+  import Popup from './Popup.svelte';
   import { onMount } from 'svelte';
   import { marketRanges, type Market, type MarketRange, type Quote } from '../../shared/market.ts';
   import type { Lang } from '../../shared/types.ts';
@@ -80,19 +81,18 @@
 </div>
 
 {#if open}
-  <div class="sheet" role="dialog" aria-label={open.name}>
-    <div class="head">
+  <Popup wide title={open.name} closeLabel={t('close')} onclose={() => (open = null)}>
+    {#snippet lead()}{#if open}
       <span class="badge large" style:--h={hue(open.symbol)}>{short(open)}</span>
       <span class="info"><b>{open.name}</b><small>{label(open)} · {open.open ? t('marketOpen') : t('marketClosed')}</small></span>
-      <button class="x" aria-label={t('close')} onclick={() => (open = null)}><X size="1.1em" /></button>
-    </div>
+    {/if}{/snippet}
     <div class="now">
       <b>{money(open, (over ?? open).price)}</b>
       {#if over}<span class={tone(over)}>{pct(over)}</span>{/if}
     </div>
     <div class="chart">{#if over && over.series.length > 1}<Spark series={[{ values: over.series, color: color(over) }]} fill fit />{:else}<span class="note">{t('loading')}</span>{/if}</div>
     <div class="ranges">{#each marketRanges as r}<button aria-pressed={range === r} onclick={() => show(open!, r)}>{t(`range_${r}` as Key)}</button>{/each}</div>
-  </div>
+  </Popup>
 {/if}
 
 <style>
@@ -121,15 +121,9 @@
   .price small { font-size: .78rem; }
   .up { color: var(--ok); } .down { color: var(--danger); } .flat { color: var(--muted); }
   .foot { color: var(--muted); font-size: .72rem; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sheet { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(34rem, calc(100vw - 20px)); z-index: 20;
-    background: linear-gradient(var(--card), var(--card)), var(--bg); border: 1px solid var(--line); border-radius: calc(var(--radius) * 1.1); padding: 14px;
-    box-shadow: 0 14px 40px rgb(0 0 0 / .5); display: flex; flex-direction: column; gap: 10px; animation: rise .22s ease; }
-  @keyframes rise { from { transform: translate(-50%, 24px); opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
   .head { display: flex; align-items: center; gap: 12px; }
   .info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .info b { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .x { background: none; border: 0; color: var(--muted); padding: 6px; display: grid; }
   .now { display: flex; align-items: baseline; gap: 10px; font-variant-numeric: tabular-nums; }
   .now b { font-size: 1.8rem; font-weight: 600; }
   .chart { height: 8rem; display: flex; }

@@ -10,6 +10,7 @@
   import type { Shape } from './layout.ts';
   import type { Live } from './live.svelte.ts';
   import PagesSheet from './PagesSheet.svelte';
+  import Report from './Report.svelte';
   import SettingsSheet from './SettingsSheet.svelte';
   import Sheet from './Sheet.svelte';
   import ThemeGallery from './ThemeGallery.svelte';
@@ -35,6 +36,7 @@
   });
   const settings = $derived(live.settings!);
   const page = $derived(live.pages.find((p) => p.id === 'home' && p[shape.form].length) ?? live.pages.find((p) => p[shape.form].length) ?? live.pages[0]);
+  const behind = $derived([...new Set((live.pages.find((p) => p.id === current)?.[shape.form] ?? []).flatMap((w) => [w.type, ...(w.stack ?? []).map((x) => x.type)]))]);
 </script>
 
 {#if tool === 'home'}<Sheet title={t('config')} {t} onclose={close}><div class="tall"><ConfigHome {settings} pages={live.pages.length} {t} /></div></Sheet>
@@ -44,6 +46,7 @@
 {:else if tool === 'designs'}<DesignChooser {fresh} {t} {say} onclose={close} />
 {:else if tool === 'before'}<BeforeSheet {shape} lang={settings.lang} {t} {say} onclose={close} />
 {:else if tool === 'buttons'}<ButtonsSheet groups={live.groups} {t} {say} {sure} {armed} onclose={close} />
+{:else if tool === 'report'}<Report snap={live.snap} {settings} {shape} widgets={behind} {t} {say} onclose={close} />
 {:else if tool === 'settings'}<SettingsSheet {settings} lyrics={lyricsOn(live.pages)} {t} {say} setLyrics={(on) => setLyrics(live.pages, on)} onclose={close} />{/if}
 
 <style>.tall { flex: 1; min-height: 15rem; display: flex; }</style>

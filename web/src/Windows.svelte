@@ -12,6 +12,7 @@
   import type { T } from './i18n.ts';
   import { whileSeen } from './seen.ts';
   import { colorFor, gradient } from './tiles.ts';
+  import MacPermission from './MacPermission.svelte';
   import './desk.css';
 
   interface Props { title: string; t: T; act: <R>(path: string, body: object) => Promise<R | null>; say: (text: string) => void }
@@ -19,7 +20,10 @@
 
   let list = $state.raw<WindowInfo[] | null | undefined>(undefined);
   /** A Mac that has not let itself be controlled yet. */
-  let denied = false;
+  let denied = $state(false);
+  /** Its windows are seen, but not what is in them. */
+  let blind = $state(false);
+  const missing = $derived(denied ? 'access' : blind && list?.some((w) => !w.min) ? 'screen' : null);
   let center = $state(0);
   let tabs = $state.raw<BrowserTab[] | null>(null);
   let shots = $state<Record<string, string>>({});
@@ -31,7 +35,7 @@
   const screens = $derived([...new Set((list ?? []).map((w) => w.screen))].sort());
 
   async function load() {
-    try { const r = await api<{ list: WindowInfo[] | null; problem?: string | null }>('GET', '/api/windows'); list = r.list; denied = r.problem === 'access'; } catch { return; }
+    try { const r = await api<{ list: WindowInfo[] | null; problem?: string | null; noPictures?: boolean }>('GET', '/api/windows'); list = r.list; denied = r.problem === 'access'; blind = r.noPictures === true; } catch { return; }
     requestAnimationFrame(shape);
     void refreshShots();
     if (win && tabsFor !== win.id) void loadTabs();
@@ -101,12 +105,14 @@
 <div class="desk" bind:this={root}>
   <span class="label">
     <AppWindow size="1.1em" />{title || t('windows')}
+    {#if missing}<span class="mark"><MacPermission what={missing} {t} small /></span>{/if}
     {#if list?.length}<span class="small count">{t('nOfM', { n: String(center + 1), m: String(list.length) })}</span>{/if}
   </span>
   {#if list === undefined}<span class="note">{t('loading')}</span>
   {:else if list === null}<span class="note">{t('windowsOnly')}</span>
   {:else if !list.length}<span class="note">{t('noOpenApps')}</span>
   {:else}
+    {#if missing}<div class="told"><MacPermission what={missing} {t} /></div>{/if}
     <div class="body">
       <div class="main">
         <div class="track" bind:this={track} onscroll={scrolled}>
@@ -153,6 +159,9 @@
 
 <style>
   .count { margin-left: auto; }
+  /* A line of its own where there is room; otherwise a mark beside the title. */
+  .mark { display: none; }
+  @container cell (max-height: 15rem) or (max-width: 24rem) { .told { display: none; } .mark { display: block; } }
   /* The windows and their tabs, and the buttons for the one in the middle: one above the other, or side by side
      when the widget is wide (a phone held sideways). Everything takes the size the widget has. */
   .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
@@ -204,5 +213,14 @@
     .head { display: none; }
     .track { min-height: 0; --head: 0px; }
   }
+  /* One column: the buttons are their signs alone; one row as well, the window's own name and icon give way. */
+  @container cell (max-width: 13rem) {
+    .count { display: none; }
+    .actions { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)) !important; display: flex; gap: 6px; }
+    .actions button { flex: 1; min-height: 44px; font-size: 0; padding: 0; border-radius: 12px; }
+    .actions button :global(svg) { width: 22px; height: 22px; }
+    .card { width: 86cqw; }
+  }
+  @container cell (max-width: 13rem) and (max-height: 11rem) { .track { min-height: 0; } .shot { display: none; } .card { justify-content: center; } .label { display: none; } }
   @media (prefers-reduced-motion: reduce) { .card { transition: none; } .shot > img { animation: none; } }
 </style>

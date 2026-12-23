@@ -2,7 +2,7 @@
  * Speech to text for whatever asks last: the Android app uses the phone's own recognition
  * (a WebView has none); a browser uses its own where it has one.
  */
-type Native = { listen: (lang: string) => void; speak?: (text: string, lang: string) => void; openHome?: () => boolean; albums?: () => string; photosIn?: (album: string) => string; place?: (lat: number, lon: number, lang: string) => string; copy?: (text: string) => void; paste?: () => string; saveStart?: (name: string) => string; saveChunk?: (id: string, b64: string) => boolean; saveEnd?: (id: string) => string; pictureStart?: (name: string) => string; shareStart?: (name: string) => string; shareEnd?: (id: string) => boolean; buzz?: () => void; tick?: () => void; rest?: (on: boolean) => void; browse?: (url: string) => boolean };
+type Native = { listen: (lang: string) => void; speak?: (text: string, lang: string) => void; openHome?: () => boolean; albums?: () => string; photosIn?: (album: string) => string; place?: (lat: number, lon: number, lang: string) => string; copy?: (text: string) => void; paste?: () => string; saveStart?: (name: string) => string; saveChunk?: (id: string, b64: string) => boolean; saveEnd?: (id: string) => string; pictureStart?: (name: string) => string; shareStart?: (name: string) => string; shareEnd?: (id: string) => boolean; shareText?: (text: string) => void; device?: () => string; buzz?: () => void; tick?: () => void; rest?: (on: boolean) => void; browse?: (url: string) => boolean };
 export const native = (globalThis as unknown as { PhoneDeckApp?: Native }).PhoneDeckApp;
 const Speech = (globalThis as any).SpeechRecognition ?? (globalThis as any).webkitSpeechRecognition;
 export const canListen = !!native || !!Speech;

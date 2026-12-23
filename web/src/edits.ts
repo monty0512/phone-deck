@@ -3,7 +3,7 @@ import type { Settings } from '../../shared/types.ts';
 import { api } from './api.ts';
 
 /** The parts of the setup that can be done on the phone itself. */
-export type Tool = 'home' | 'editor' | 'themes' | 'pages' | 'buttons' | 'settings' | 'designs' | 'before';
+export type Tool = 'home' | 'editor' | 'themes' | 'pages' | 'buttons' | 'settings' | 'designs' | 'before' | 'report';
 export const configure = (tool: Tool) => dispatchEvent(new CustomEvent<Tool>('config-open', { detail: tool }));
 
 const did = (r: Promise<{ ok: boolean }>) => r.then((x) => x.ok, () => false);

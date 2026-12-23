@@ -49,6 +49,9 @@ test('answers the installed Phone Deck line by line', { skip }, async () => {
   assert.equal((await ask({ do: 'launch', target: '/no/such/file' })).ok, false);
   assert.equal((await ask({ do: 'press', keys: 'hello+x' })).ok, false);
   assert.equal((await ask({ do: 'open-found', path: '/etc/passwd' })).ok, false, 'only what a search gave');
+  // Only a Mac has these permissions, and only these two.
+  assert.equal((await ask({ do: 'allow', what: 'everything' })).ok, false);
+  if (process.platform !== 'darwin') assert.equal((await ask({ do: 'allow', what: 'screen' })).ok, false);
   assert.equal((await ask({ do: 'kill', pid: 1, started: 0 })).result, 'gone');
   assert.deepEqual((await ask({ do: 'photos', folder: '' })).result, { problem: 'none' });
   // Games: what Steam keeps of them, its cover and nothing that is not in the list.
