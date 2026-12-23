@@ -1239,11 +1239,20 @@ public class MainActivity extends Activity {
         main.postDelayed(check, 400);
     }
 
+    /** Back presses in a row while locked, and when the last one was. */
+    private int backs;
+    private long backAt;
+
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (pinned()) {                     // locked: Back only tells how to leave, unless the panel isn't there to unlock it
             if (web == null || panelUrl == null) { pin(false); return; }
+            // Three in a row are no accident: a way out for phones where Android's own gesture doesn't work.
+            long at = android.os.SystemClock.uptimeMillis();
+            backs = at - backAt < 3000 ? backs + 1 : 1;
+            backAt = at;
+            if (backs >= 3) { backs = 0; pin(false); return; }
             hasLock(web, there -> { if (!there) pin(false); else Toast.makeText(this, R.string.lock_hold, Toast.LENGTH_SHORT).show(); });
             return;
         }
