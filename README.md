@@ -17,7 +17,14 @@ Convierte tu teléfono o tablet en un panel de control para tu PC con Windows, M
 
 *Imágenes con datos de ejemplo.*
 
-## Nuevo en la 1.1
+## Nuevo en la 0.3
+
+- **Editor como la pantalla de inicio del teléfono:** estira un widget desde sus bordes, mantenlo pulsado para moverlo y llévalo al borde para pasarlo a otra página.
+- **Páginas en carrusel:** ves una muestra de cada una y las ordenas arrastrando.
+- **Opciones del teléfono** en el nombre de la PC: computadoras, pantalla, giro y avisos.
+- **Visualizador** cuando una canción no tiene letra, y uno pequeño en la pantalla de reposo.
+
+De la 0.2:
 
 - **Siete secciones listas:** Inicio, Control, Música, Juegos, Calendario, Noticias y Configuración. Otras seis se agregan cuando quieras.
 - **Editor en el teléfono:** mueve, agrega, apila y cambia de tamaño los widgets con el dedo. [Cómo se usa](#desde-el-teléfono).

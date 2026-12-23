@@ -1,4 +1,5 @@
-/** Builds release/PhoneDeck-<version>-<system>-<processor>: a .zip on Windows, a .tar.gz on Mac and Linux. Each is made on its own system: npm run package */
+/** Builds release/PhoneDeck-<version>-<system>-<processor>: a .zip on Windows, a .tar.gz on Mac and Linux. Each is made on its own system: npm run package.
+ * PHONEDECK_NODE and PHONEDECK_ARCH put in the Node.js of another processor: an Intel Mac makes the one for Apple's. */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -7,11 +8,12 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..');
 const at = (...p: string[]) => path.join(root, ...p);
 const { version } = JSON.parse(fs.readFileSync(at('package.json'), 'utf8'));
+const arch = process.env.PHONEDECK_ARCH || process.arch, node = process.env.PHONEDECK_NODE || process.execPath;
 const win = process.platform === 'win32', mac = process.platform === 'darwin';
-if (win && process.arch !== 'x64') throw new Error('The Windows package is made on 64-bit Intel or AMD');
+if (win && arch !== 'x64') throw new Error('The Windows package is made on 64-bit Intel or AMD');
 if (!fs.existsSync(at('web/dist/index.html'))) throw new Error('Run npm run build first');
 
-const name = `PhoneDeck-${version}`, full = `${name}-${win ? 'windows' : mac ? 'mac' : 'linux'}-${process.arch}`, out = at('release', name), files = path.join(out, 'files'), app = path.join(files, 'app');
+const name = `PhoneDeck-${version}`, full = `${name}-${win ? 'windows' : mac ? 'mac' : 'linux'}-${arch}`, out = at('release', name), files = path.join(out, 'files'), app = path.join(files, 'app');
 fs.rmSync(out, { recursive: true, force: true });
 const copy = (from: string, to: string) => fs.cpSync(from, to, { recursive: true });
 
@@ -28,7 +30,7 @@ const modules = execFileSync(`${win ? 'npm.cmd' : 'npm'} ls --omit=dev --all --p
 for (const m of modules) copy(m, path.join(app, path.relative(root, m)));
 
 // The official Node.js, signed by its makers. Windows would block a program of our own without a signature.
-copy(process.execPath, path.join(files, 'node', win ? 'node.exe' : 'node'));
+copy(node, path.join(files, 'node', win ? 'node.exe' : 'node'));
 
 const licence = (dir: string) => {
   const file = fs.readdirSync(dir).find((f) => /^licen[cs]e/i.test(f));

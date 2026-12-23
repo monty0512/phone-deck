@@ -10,7 +10,8 @@
   let { t }: Props = $props();
   const mine = __VERSION__;
   type Kept = { at: number; latest: string; hidden: string };
-  const read = (): Kept => { try { return { at: 0, latest: '', hidden: '', ...JSON.parse(localStorage.update) }; } catch { return { at: 0, latest: '', hidden: '' }; } };
+  // The first versions were called 1.0 to 1.2 before they became 0.1 to 0.3: what was kept about those no longer counts.
+  const read = (): Kept => { try { if (/"1\.[0-2]\./.test(localStorage.update)) delete localStorage.update; return { at: 0, latest: '', hidden: '', ...JSON.parse(localStorage.update) }; } catch { return { at: 0, latest: '', hidden: '' }; } };
   let kept = $state.raw(read());
   const keep = (patch: Partial<Kept>) => { kept = { ...kept, ...patch }; try { localStorage.update = JSON.stringify(kept); } catch { /* private browsing */ } };
   const shown = $derived(newer(kept.latest, mine) && !(kept.hidden && !newer(kept.latest, kept.hidden)));

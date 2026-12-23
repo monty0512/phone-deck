@@ -17,7 +17,14 @@ Turn your phone or tablet into a control panel for your Windows, Mac or Linux PC
 
 *Pictures with sample data.*
 
-## New in 1.1
+## New in 0.3
+
+- **An editor like the phone's home screen:** pull a widget by its edges, hold it to move it, and take it to the side to pass it to another page.
+- **Pages in a carousel:** you see a sample of each one and drag them into order.
+- **The phone's options** under the name of the PC: computers, screen, rotation and alerts.
+- **Visualizer** when a song has no lyrics, and a small one on the rest screen.
+
+From 0.2:
 
 - **Seven sections ready to use:** Home, Control, Music, Games, Calendar, News and Setup. Six more can be added whenever you like.
 - **Editor on the phone:** move, add, stack and resize widgets with your finger. [How to use it](#from-the-phone).

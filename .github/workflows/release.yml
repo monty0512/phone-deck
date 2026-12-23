@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest, macos-15-intel]
+        os: [windows-latest, ubuntu-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -31,4 +31,12 @@ jobs:
           mkdir -p android/app/build/outputs/apk/release
           gh release download "$TAG" --pattern '*.apk' --output android/app/build/outputs/apk/release/app-release.apk
       - run: npm run package
+      # Apple's own processors too, here: GitHub often has no free Mac of that kind. Same files, with the Node.js for them.
+      - if: runner.os == 'macOS'
+        run: |
+          v=$(node -p process.version) f=node-$v-darwin-arm64.tar.gz
+          curl -sfO "https://nodejs.org/dist/$v/$f" && curl -sf "https://nodejs.org/dist/$v/SHASUMS256.txt" | grep " $f\$" | shasum -a 256 -c -
+          tar -xzf "$f" -C "$RUNNER_TEMP" --strip-components 2 "${f%.tar.gz}/bin/node"
+          file "$RUNNER_TEMP/node" | grep arm64
+          PHONEDECK_ARCH=arm64 PHONEDECK_NODE="$RUNNER_TEMP/node" node installer/package.ts
       - run: gh release upload "$TAG" $(ls release/*.zip release/*.tar.gz 2>/dev/null) --clobber
