@@ -294,7 +294,7 @@ const es = {
   backupLeaves: 'No incluye contraseñas, las claves que unen tus teléfonos con el PC, la cuenta de GitHub, tus notas ni las direcciones de tus calendarios: esas tendrás que agregarlas de nuevo. Los comandos y direcciones de tus botones sí van, así que guárdala en un lugar privado.',
   // ---- 1.2: the seven sections, the music, the themes and everything that is changed on the phone ----
   music: 'Música', games: 'Juegos', news: 'Noticias', config: 'Configuración', w_now: 'Lo más importante ahora', w_glance: 'Lo que sigue', w_vitals: 'Estado de la PC', w_player: 'Letra, visualizador y volumen', w_config: 'Configuración',
-  glanceNext: 'Lo que sigue', vitalsMemory: 'Memoria', shuffle: 'Aleatorio', repeat: 'Repetir', repeat_off: 'apagado', repeat_all: 'toda la lista', repeat_one: 'esta canción',
+  widgetBroken: 'Este widget falló. Toca para reintentar', glanceNext: 'Lo que sigue', vitalsMemory: 'Memoria', shuffle: 'Aleatorio', repeat: 'Repetir', repeat_off: 'apagado', repeat_all: 'toda la lista', repeat_one: 'esta canción',
   musicFull: 'Música en pantalla completa', musicEmpty: 'Pon algo en la computadora y aparecerá aquí.', playerLyrics: 'Letra', playerVisualizer: 'Visualizador',
   gamesEmpty: 'Tus juegos aparecerán aquí cuando instales alguno en la computadora.', gamesLook: 'Buscar de nuevo', setupHere: 'Configurar aquí', customize: 'Personalizar',
   oled: 'Negro OLED', graphite: 'Grafito', ocean: 'Océano', neon: 'Neón', arcade: 'Arcade', cream: 'Crema', pastel: 'Pastel', aurora: 'Aurora', cover: 'Carátula',
@@ -613,7 +613,7 @@ const en: Record<Key, string> = {
   backupLeaves: 'Leaves out passwords, the keys that join your phones and PC, the GitHub account, your notes and your calendars’ addresses: you’ll have to add those again. Your buttons’ commands and addresses are included, so keep it somewhere private.',
   // ---- 1.2: the seven sections, the music, the themes and everything that is changed on the phone ----
   music: 'Music', games: 'Games', news: 'News', config: 'Setup', w_now: 'What matters now', w_glance: 'What’s next', w_vitals: 'PC status', w_player: 'Lyrics, visualizer and volume', w_config: 'Setup',
-  glanceNext: 'What’s next', vitalsMemory: 'Memory', shuffle: 'Shuffle', repeat: 'Repeat', repeat_off: 'off', repeat_all: 'the whole list', repeat_one: 'this song',
+  widgetBroken: 'This widget failed. Tap to try again', glanceNext: 'What’s next', vitalsMemory: 'Memory', shuffle: 'Shuffle', repeat: 'Repeat', repeat_off: 'off', repeat_all: 'the whole list', repeat_one: 'this song',
   musicFull: 'Full-screen music', musicEmpty: 'Play something on the computer and it will show here.', playerLyrics: 'Lyrics', playerVisualizer: 'Visualizer',
   gamesEmpty: 'Your games will show here once you install one on the computer.', gamesLook: 'Look again', setupHere: 'Set up here', customize: 'Customize',
   oled: 'OLED black', graphite: 'Graphite', ocean: 'Ocean', neon: 'Neon', arcade: 'Arcade', cream: 'Cream', pastel: 'Pastel', aurora: 'Aurora', cover: 'Album cover',

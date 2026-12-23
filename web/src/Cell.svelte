@@ -59,6 +59,8 @@
   const enable = () => void setLyrics(live.pages, true);
 </script>
 
+<!-- One widget that fails never takes the others with it. -->
+<svelte:boundary onerror={(e) => console.error(e)}>
 {#if live.snap && live.settings}
   {#if w.type === 'stack'}
     <Stack {w} {shape} {live} {t} {now} {armed} {showing} {sure} {act} {say} {onkill} />
@@ -144,3 +146,9 @@
     <Widget {w} {wide} s={live.snap} settings={live.settings} history={live.history} {t} {now} onmedia={(action) => void act('/api/media', { action })} {onkill} />
   {/if}
 {/if}
+{#snippet failed(_, again)}<button class="broken" onclick={again}>{t('widgetBroken')}</button>{/snippet}
+</svelte:boundary>
+
+<style>
+  .broken { flex: 1; min-width: 0; min-height: 0; overflow: hidden; border: 0; background: none; color: var(--muted); font: inherit; font-size: .84rem; }
+</style>

@@ -78,8 +78,8 @@ while ($null -ne ($request = [Console]::In.ReadLine())) {
               $answer = @{
                 title = $m.Title; artist = $m.Artist; album = $m.AlbumTitle; playing = $playing; cover = ($null -ne $m.Thumbnail); source = $session.SourceAppUserModelId
                 length = [int64][Math]::Max(0, $length); at = [int64][Math]::Max(0, [Math]::Min($at, $length)); seek = [bool]$info.Controls.IsPlaybackPositionEnabled
-                shuffle = $(if ($info.Controls.IsShuffleEnabled) { $info.IsShuffleActive -eq $true })
-                repeat = $(if ($info.Controls.IsRepeatEnabled) { switch ("$($info.AutoRepeatMode)") { 'List' { 'all' } 'Track' { 'one' } default { 'off' } } })
+                shuffle = $(if ($info.Controls.IsShuffleEnabled) { $info.IsShuffleActive -eq $true } else { $null })
+                repeat = $(if ($info.Controls.IsRepeatEnabled) { switch ("$($info.AutoRepeatMode)") { 'List' { 'all' } 'Track' { 'one' } default { 'off' } } } else { $null })
               }
             }
           }

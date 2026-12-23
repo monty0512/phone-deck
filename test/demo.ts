@@ -78,13 +78,14 @@ const types: Record<string, string> = { js: 'text/javascript', css: 'text/css', 
 export async function demo(port = 0) {
   let pages: Page[] = [homePage()];
   const open = new Set<ServerResponse>(), missing = new Set<string>();
+  let patch: Record<string, unknown> = {};
   const say = (res: ServerResponse, event: string, data: unknown) => void res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   const server = http.createServer((req, res) => {
     const url = new URL(req.url!, 'http://demo');
     if (url.pathname === '/api/stream') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       for (const [event, data] of Object.entries({ settings, buttons: groups, ai, calendar, profiles, notes, timer: null })) say(res, event, data);
-      for (let i = 0; i < 40; i++) say(res, 'snapshot', snapshot());
+      for (let i = 0; i < 40; i++) say(res, 'snapshot', { ...snapshot(), ...patch });
       say(res, 'pages', pages);
       open.add(res);
       req.on('close', () => open.delete(res));
@@ -101,11 +102,13 @@ export async function demo(port = 0) {
     if (!file.startsWith(web) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
     res.writeHead(200, { 'Content-Type': types[file.split('.').pop()!] ?? 'application/octet-stream' }).end(fs.readFileSync(file));
   });
-  const beat = setInterval(() => { for (const r of open) say(r, 'snapshot', snapshot()); }, 1000);
+  const beat = setInterval(() => { for (const r of open) say(r, 'snapshot', { ...snapshot(), ...patch }); }, 1000);
   await new Promise<void>((r) => server.listen(port, '127.0.0.1', r));
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/panel`, missing,
     show(next: Page[]) { pages = next; for (const r of open) say(r, 'pages', pages); },
+    /** Changes what the PC says. */
+    says(next: Record<string, unknown>) { patch = next; },
     stop() { clearInterval(beat); server.closeAllConnections(); server.close(); },
   };
 }

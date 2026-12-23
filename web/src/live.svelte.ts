@@ -1,5 +1,5 @@
 import type { Page } from '../../shared/layout.ts';
-import type { AiState, CalendarView, PanelGroup, Settings, Snapshot } from '../../shared/types.ts';
+import { repeats, type AiState, type CalendarView, type PanelGroup, type Settings, type Snapshot } from '../../shared/types.ts';
 import { viewOf, type IcsSource } from '../../shared/ics.ts';
 import { api, ApiError } from './api.ts';
 import type { Notice } from '../../shared/notices.ts';
@@ -61,6 +61,11 @@ export class Live {
     on('notice', (n: Notice) => { this.notices = [n, ...this.notices.filter((x) => x.id !== n.id)].slice(0, 5); });
     on('snapshot', (s: Snapshot) => {
       const h = this.history;
+      // PowerShell may write "nothing" as {}.
+      if (s.media) {
+        if (typeof s.media.shuffle !== 'boolean') s.media.shuffle = null;
+        if (!repeats.includes(s.media.repeat!)) s.media.repeat = null;
+      }
       this.snap = s;
       this.received = Date.now();
       this.history = {

@@ -442,8 +442,9 @@ function Read-Media {
     } else { $script:coverKey = '' }
     @{ title = $m.Title; artist = $m.Artist; album = $m.AlbumTitle; playing = $playing; length = [int64]$length
        at = [int64][Math]::Max(0, [Math]::Min($at, $length)); seek = ([bool]$info.Controls.IsPlaybackPositionEnabled -and $length -gt 0); cover = $cover; source = $session.SourceAppUserModelId
-       shuffle = $(if ($info.Controls.IsShuffleEnabled) { $info.IsShuffleActive -eq $true })
-       repeat = $(if ($info.Controls.IsRepeatEnabled) { switch ("$($info.AutoRepeatMode)") { 'List' { 'all' } 'Track' { 'one' } default { 'off' } } }) }
+       # Without its else, an if that gives nothing is written as {} and not as null.
+       shuffle = $(if ($info.Controls.IsShuffleEnabled) { $info.IsShuffleActive -eq $true } else { $null })
+       repeat = $(if ($info.Controls.IsRepeatEnabled) { switch ("$($info.AutoRepeatMode)") { 'List' { 'all' } 'Track' { 'one' } default { 'off' } } } else { $null }) }
 }
 
 function Invoke-Media($action, $at, $mode) {
@@ -669,7 +670,7 @@ function Invoke-Order($o) {
         'settings' { Start-Process ($uiUrl + $(if ("$($o.section)" -match '^[a-zA-Z]{1,20}$') { "#$($o.section)" })); return @{ ok = $true } }
         'options' {
             $apps = @(Get-StartApps | ForEach-Object { @{ name = $_.Name.Trim(); target = 'shell:AppsFolder\' + $_.AppID } })
-            return @{ apps = $apps; audio = $(if ($native) { $DpNative::Read() }) }
+            return @{ apps = $apps; audio = $(if ($native) { $DpNative::Read() } else { $null }) }
         }
         'icon' { $png = if ($native) { $DpNative::Icon($o.target, 256) }; if ($png) { return @{ data = $png } } else { return @{ data = $null } } }
         'kill' { return @{ result = (Stop-Proc ([int]$o.pid) $o.started) } }
