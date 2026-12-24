@@ -227,8 +227,11 @@ function words(id, what) {
   var b = told(id, what, 'glob', 8), at = b && b.byteLength === 8 ? Number(new DataView(b).getBigUint64(0, true)) : 0;
   if (!at) return '';
   var d = $.NSMutableData.dataWithLength(2048), t = '';
-  if ($.CFStringGetCString(at, d.mutableBytes, 2048, 0x08000100)) t = $.NSString.stringWithUTF8String(d.mutableBytes).js;
-  return String(t || '');
+  if (!$.CFStringGetCString(at, d.mutableBytes, 2048, 0x08000100)) return '';
+  // Read byte by byte: given a place in memory, stringWithUTF8String makes a text of the word "[object Ref]".
+  var all = new Uint8Array(unpacked(d, 2048));
+  for (var i = 0; i < all.length && all[i]; i++) t += '%' + (all[i] < 16 ? '0' : '') + all[i].toString(16);
+  return decodeURIComponent(t);
 }
 function devices(kind) {
   var all = told(1, 'dev#', 'glob', 1024), scope = kind === 'input' ? 'inpt' : 'outp', now = first(told(1, kind === 'input' ? 'dIn ' : 'dOut', 'glob', 4)), list = [], seen = {};

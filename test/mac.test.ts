@@ -44,7 +44,7 @@ before(async () => {
 after(async () => { child?.kill(); browser?.kill(); await sleep(500); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); });
 
 test('music: what a browser plays, its cover and its controls', { skip, timeout: 90_000 }, async () => {
-  const m = await until('the song', async () => { const x = await ask({ do: 'media-read' }); return x?.title && x.playing && x; });
+  const m = await until('the song', async () => { const x = await ask({ do: 'media-read' }); return x?.title && x.artist && x.length && x.playing && x; }); // The title comes first, the rest a moment later.
   assert.deepEqual([m.title, m.artist, m.album, m.length, m.seek, m.source], ['Tema de prueba ñ', 'Nadie', 'Disco', 60_000, true, 'Google Chrome']);
   // A browser just opened starts and stops while it loads: measured once it is on its way.
   const read = async () => { const x = await ask({ do: 'media-read' }); return { at: x?.at ?? 0, when: Date.now() }; };
@@ -85,7 +85,8 @@ test('sound: what listens and where it sounds, read and changed', { skip, timeou
   for (const [list, kind] of [[a.outputs, 'output'], [a.mics, 'input']] as const) {
     assert.ok(list.length, `some ${kind}`);
     assert.equal(list.filter((d: any) => d.current).length, 1, kind);
-    for (const d of list) { assert.ok(d.id && d.name); assert.equal(typeof d.current, 'boolean'); }
+    assert.equal(new Set(list.map((d: any) => d.id)).size, list.length, 'each its own');
+    for (const d of list) { assert.ok(d.id && d.name); assert.doesNotMatch(d.id + d.name, /\[object|undefined/); assert.equal(typeof d.current, 'boolean'); }
     const now = list.find((d: any) => d.current), other = list.find((d: any) => !d.current) ?? now;
     assert.deepEqual(await ask({ do: 'audio', [kind]: other.id }), { ok: true });
     assert.equal((await read())[kind === 'input' ? 'mics' : 'outputs'].find((d: any) => d.current).id, other.id);
