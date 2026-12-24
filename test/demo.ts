@@ -78,7 +78,7 @@ export async function demo(port = 0) {
       });
       return;
     }
-    if (url.pathname === '/api/order' || (req.method === 'PUT' && url.pathname === '/api/edit/pages') || (req.method === 'PATCH' && url.pathname === '/api/edit/settings')) {
+    if (url.pathname === '/api/order' || url.pathname === '/api/calendar/join' || (req.method === 'PUT' && url.pathname === '/api/edit/pages') || (req.method === 'PATCH' && url.pathname === '/api/edit/settings')) {
       let text = '';
       req.on('data', (d) => (text += d)).on('end', () => { asked.push(`${req.method} ${url.pathname} ${text}`); res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true}'); });
       return;
