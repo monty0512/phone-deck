@@ -76,6 +76,38 @@ import Hand from '@tabler/icons-svelte/icons/hand-stop';
 import Cut from '@tabler/icons-svelte/icons/cut';
 import Checks from '@tabler/icons-svelte/icons/checks';
 import PageBreak from '@tabler/icons-svelte/icons/page-break';
+import Gmail from '@tabler/icons-svelte/icons/brand-gmail';
+import Google from '@tabler/icons-svelte/icons/brand-google';
+import Drive from '@tabler/icons-svelte/icons/brand-google-drive';
+import Maps from '@tabler/icons-svelte/icons/brand-google-maps';
+import Netflix from '@tabler/icons-svelte/icons/brand-netflix';
+import XSite from '@tabler/icons-svelte/icons/brand-x';
+import Instagram from '@tabler/icons-svelte/icons/brand-instagram';
+import Facebook from '@tabler/icons-svelte/icons/brand-facebook';
+import Reddit from '@tabler/icons-svelte/icons/brand-reddit';
+import Linkedin from '@tabler/icons-svelte/icons/brand-linkedin';
+import Openai from '@tabler/icons-svelte/icons/brand-openai';
+import Figma from '@tabler/icons-svelte/icons/brand-figma';
+import Notion from '@tabler/icons-svelte/icons/brand-notion';
+import Amazon from '@tabler/icons-svelte/icons/brand-amazon';
+import Telegram from '@tabler/icons-svelte/icons/brand-telegram';
+import VolumeOff from '@tabler/icons-svelte/icons/volume-off';
+import SkipForward from '@tabler/icons-svelte/icons/player-skip-forward';
+import SkipBack from '@tabler/icons-svelte/icons/player-skip-back';
+import Maximize from '@tabler/icons-svelte/icons/arrows-maximize';
+import Minimize from '@tabler/icons-svelte/icons/window-minimize';
+import Smile from '@tabler/icons-svelte/icons/mood-smile';
+import Sun from '@tabler/icons-svelte/icons/sun';
+import Settings from '@tabler/icons-svelte/icons/settings';
+import Activity from '@tabler/icons-svelte/icons/activity';
+import SelectAll from '@tabler/icons-svelte/icons/select-all';
+import ScreenShare from '@tabler/icons-svelte/icons/screen-share';
+import Language from '@tabler/icons-svelte/icons/language';
+import SidebarRight from '@tabler/icons-svelte/icons/layout-sidebar-right';
+import History from '@tabler/icons-svelte/icons/history';
+import RecordDot from '@tabler/icons-svelte/icons/player-record';
+import Hourglass from '@tabler/icons-svelte/icons/hourglass';
+import Switch from '@tabler/icons-svelte/icons/switch-horizontal';
 
 export const icons: Record<string, typeof Bolt> = {
   bolt: Bolt, star: Star, rocket: Rocket, 'target-arrow': Target, sunrise: Sunrise, moon: Moon, coffee: Coffee, bulb: Bulb, home: Home, power: Power, lock: Lock,
@@ -86,5 +118,6 @@ export const icons: Record<string, typeof Bolt> = {
   briefcase: Briefcase, plane: Plane, book: Book, 'brand-steam': Steam, 'brand-youtube': Youtube, 'brand-twitch': Twitch, 'brand-whatsapp': Whatsapp,
   'arrow-left': ArrowLeft, 'arrow-right': ArrowRight, refresh: Refresh, plus: Plus, x: Cross, 'arrow-back-up': UndoArrow, 'arrow-forward-up': RedoArrow, 'chevron-right': ChevronRight, 'chevron-left': ChevronLeft, search: Search, 'zoom-in': ZoomIn, 'zoom-out': ZoomOut, file: File,
   'device-floppy': Floppy, 'layout-sidebar': Sidebar, 'cursor-text': CursorText, 'player-play': PlayerPlay, brush: Brush, eraser: Eraser, 'arrows-move': Move, crop: Crop, 'hand-stop': Hand, cut: Cut, checks: Checks, 'page-break': PageBreak,
+  'brand-gmail': Gmail, 'brand-google': Google, 'brand-google-drive': Drive, 'brand-google-maps': Maps, 'brand-netflix': Netflix, 'brand-x': XSite, 'brand-instagram': Instagram, 'brand-facebook': Facebook, 'brand-reddit': Reddit, 'brand-linkedin': Linkedin, 'brand-openai': Openai, 'brand-figma': Figma, 'brand-notion': Notion, 'brand-amazon': Amazon, 'brand-telegram': Telegram, 'volume-off': VolumeOff, 'player-skip-forward': SkipForward, 'player-skip-back': SkipBack, 'arrows-maximize': Maximize, 'window-minimize': Minimize, 'mood-smile': Smile, sun: Sun, settings: Settings, activity: Activity, 'select-all': SelectAll, 'screen-share': ScreenShare, language: Language, 'layout-sidebar-right': SidebarRight, history: History, 'player-record': RecordDot, hourglass: Hourglass, 'switch-horizontal': Switch,
 };
 export const iconOf = (name: string) => icons[name] ?? Bolt;

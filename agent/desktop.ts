@@ -48,10 +48,10 @@ export interface Desktop {
   /** Photos in a folder of the PC, newest first, and one of them made small. */
   photos?(folder: string): Promise<PhotoList | null>;
   photo?(file: string, max: number): Promise<Photo | null>;
-  /** Installed Steam and Epic games, most recently played first. */
+  /** The installed games of every store, most recently played first. */
   games?(): Promise<Game[] | null>;
-  /** Steam's own copy of a game's cover (JPEG). */
-  gameCover?(app: string): Promise<Buffer | null>;
+  /** The picture of a game from that list: its cover, or its icon. */
+  gameCover?(id: string): Promise<Buffer | null>;
   /** Opens a game from that list through its store. */
   launchGame?(id: string): Promise<boolean>;
   /** The screens and their brightness (-1 when it cannot be read). Windows only, like the rest below. */

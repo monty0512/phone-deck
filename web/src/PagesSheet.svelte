@@ -8,7 +8,8 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { flip } from 'svelte/animate';
   import { allPages, type Page } from '../../shared/layout.ts';
-  import { configure, savePages } from './edits.ts';
+  import { bin, clearUndo, hideBin, offerUndo, overBin, showBin } from './bin.svelte.ts';
+  import { bare, configure, savePages, tidy } from './edits.ts';
   import type { T } from './i18n.ts';
   import { isUpright, pageName, type Shape } from './layout.ts';
   import Mini from './Mini.svelte';
@@ -20,36 +21,50 @@
   /** Every page side by side with what it has: held and dragged to put them in order, tapped to change one. Nothing changes until it is saved. */
   interface Props { saved: Page[]; shape: Shape; cover: string; t: T; say: (text: string) => void; edit: (id: string, was: Page[] | null) => void; onclose: () => void }
   let { saved, shape, cover, t, say, edit, onclose }: Props = $props();
-  const first = untrack(() => saved);
+  // One with widgets only for another kind of device is not shown here, and keeps its place.
+  const first = untrack(() => { const l = saved.filter((p) => p[shape.form].length || bare(p)); return l.length ? l : saved; });
+  const whole = (shown: Page[]) => {
+    const all = [...shown];
+    saved.forEach((p, i) => { if (first.includes(p)) return; const j = all.findIndex((x) => x.id === p.id); if (j < 0) all.splice(Math.min(i, all.length), 0, p); else all[j] = { ...all[j], tablet: p.tablet, phone: all[j].phone.length ? all[j].phone : p.phone }; });
+    return all;
+  };
   let pages = $state.raw(first);
   let busy = $state(false), chosen = $state(''), adding = $state(false);
   const dirty = $derived(pages !== first && JSON.stringify(pages) !== JSON.stringify(first));
   const more = $derived(allPages().filter((p) => !pages.some((x) => x.id === p.id)));
   const page = $derived(pages.find((p) => p.id === chosen));
-  const rename = (id: string, name: string) => { pages = pages.map((p) => (p.id === id ? { ...p, name } : p)); };
-  async function store() {
+  const rename = (id: string, name: string) => { clearUndo(); pages = pages.map((p) => (p.id === id ? { ...p, name } : p)); };
+  /** An empty page is only kept while it is being filled. */
+  async function store(fill = '') {
     busy = true;
+    const next = whole(pages), kept = tidy(next.filter((p) => p.id !== fill));
     // A page someone left without a name keeps a usable one.
-    const ok = await savePages(pages.map((p) => ({ ...p, name: p.name.trim() || (pageName({ ...p, name: '' }, t) ? '' : t('newPage')) })));
+    const ok = await savePages(next.filter((p) => p.id === fill || kept.includes(p)).map((p) => ({ ...p, name: p.name.trim() || (pageName({ ...p, name: '' }, t) ? '' : t('newPage')) })));
     busy = false;
     say(ok ? `✓ ${t('editorSaved')}` : t('actionFailed'));
     return ok;
   }
-  async function open(id: string) { const was = dirty ? first : null; if (!was || await store()) edit(id, was); }
+  async function open(id: string) { const was = dirty ? saved : null; if (!was || await store(id)) edit(id, was); }
   async function add(p: Page) {
+    clearUndo();
     pages = [...pages, p];
     chosen = p.id; adding = false;
     await tick();
     row?.lastElementChild?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   }
-  function drop(id: string) { pages = pages.filter((x) => x.id !== id); chosen = ''; }
+  function drop(id: string) {
+    const was = pages, name = pageName(pages.find((x) => x.id === id)!, t);
+    pages = pages.filter((x) => x.id !== id); chosen = '';
+    offerUndo(t('binGone', { name }), t('undo'), () => (pages = was));
+  }
 
   // ---- Putting them in order with a finger ----
   let row = $state<HTMLElement>();
   let held = $state.raw<{ id: string; pointer: number; sx: number; sy: number; x: number; y: number; gx: number; gy: number; w: number; moving: boolean } | null>(null);
   const flying = $derived(held?.moving ? pages.find((p) => p.id === held!.id) : undefined);
   let hold: ReturnType<typeof setTimeout> | undefined, sliding = 0, placedAt = 0, before = first, lifted = false;
-  onDestroy(() => { clearTimeout(hold); cancelAnimationFrame(sliding); });
+  let near = $state(false);
+  onDestroy(() => { clearTimeout(hold); cancelAnimationFrame(sliding); hideBin(); clearUndo(); });
 
   function lift() {
     if (!held) return;
@@ -58,19 +73,21 @@
     before = pages; lifted = true; chosen = ''; adding = false;
     try { row?.setPointerCapture(held.pointer); } catch { /* already lifted */ }
     tap();
+    near = false;
+    if (pages.length > 1) showBin();
     sliding = requestAnimationFrame(slide);
   }
   /** At an edge the row goes on by itself. */
   function slide() {
     if (!held?.moving || !row) return;
-    const r = row.getBoundingClientRect(), near = 70, x = held.x;
-    const push = x < r.left + near ? (x - r.left - near) / near : x > r.right - near ? (x - r.right + near) / near : 0;
-    if (push) row.scrollLeft += Math.max(-1, Math.min(1, push)) * 11;
+    const r = row.getBoundingClientRect(), edge = 70, x = held.x;
+    const push = x < r.left + edge ? (x - r.left - edge) / edge : x > r.right - edge ? (x - r.right + edge) / edge : 0;
+    if (push && !near) row.scrollLeft += Math.max(-1, Math.min(1, push)) * 11;
     settle();
     sliding = requestAnimationFrame(slide);
   }
   function settle() {
-    if (!held || !row || row.children.length < 2 || Date.now() - placedAt < 160) return;
+    if (!held || near || !row || row.children.length < 2 || Date.now() - placedAt < 160) return;
     const a = row.children[0] as HTMLElement, step = (row.children[1] as HTMLElement).offsetLeft - a.offsetLeft;
     const middle = held.x - held.gx + held.w / 2 - row.getBoundingClientRect().left + row.scrollLeft - (a.offsetLeft - row.offsetLeft);
     const from = pages.findIndex((p) => p.id === held!.id), to = Math.max(0, Math.min(pages.length - 1, Math.floor(middle / step)));
@@ -99,12 +116,15 @@
       lift();
     }
     held = { ...held!, x: e.clientX, y: e.clientY };
+    near = overBin(e.clientX, e.clientY);
   }
   function up(e: PointerEvent) {
     if (held?.pointer !== e.pointerId) return;
     clearTimeout(hold); cancelAnimationFrame(sliding);
-    if (held.moving) { if (e.type === 'pointerup') { placedAt = 0; settle(); } else pages = before; }
-    held = null;
+    const { id, moving } = held, binned = near;
+    if (moving) { if (e.type !== 'pointerup' || binned) pages = before; else { placedAt = 0; settle(); } hideBin(); }
+    held = null; near = false;
+    if (moving && binned && e.type === 'pointerup') drop(id);
   }
   function choose(id: string) { if (lifted) return; adding = false; chosen = chosen === id ? '' : id; }
   function key(e: KeyboardEvent, i: number) {
@@ -139,7 +159,7 @@
         {#each more as p (p.id)}{@const Icon = pageIcon(p, shape.form)}<button class="soft" onclick={() => add(p)}><Icon size="1.2em" />{pageName(p, t)}</button>{/each}
       </div>
     {:else}
-      <button class="soft" onclick={() => (adding = true)}><Plus size="1.2em" />{t('pagesAdd')}</button><span class="hint">{t('pagesHold')}</span>
+      <button class="soft" onclick={() => (adding = true)}><Plus size="1.2em" />{t('pagesAdd')}</button><span class="hint" class:quiet={bin.on || bin.undo}>{t('pagesHold')}</span>
     {/if}
   </div>
 </Sheet>
@@ -150,15 +170,16 @@
   <span class="who"><Icon size="1.2em" /><span>{pageName(p, t)}</span></span>
 {/snippet}
 
-{#if held?.moving && flying}<div class="page flying" class:upright={isUpright(shape)} style="width:{held.w}px;transform:translate({held.x - held.gx}px,{held.y - held.gy}px) rotate(-3deg)">{@render look(flying)}</div>{/if}
+{#if held?.moving && flying}<div class="page flying" class:upright={isUpright(shape)} style="width:{held.w}px;transform:translate({held.x - held.gx}px,{held.y - held.gy}px) rotate(-3deg) scale({near ? .35 : 1});transform-origin:{held.gx}px {held.gy}px">{@render look(flying)}</div>{/if}
 
 <style>
+  .quiet { visibility: hidden; }
   .row { flex: 1; min-height: 0; display: flex; align-items: center; gap: 14px; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; margin: 0 -18px; padding: 6px 18px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .row::-webkit-scrollbar, .more::-webkit-scrollbar { display: none; }
   .slot { flex: none; width: clamp(12rem, 36vw, 21rem); }
   .row.upright .slot { width: clamp(9.5rem, 44vw, 17rem); }
-  .page { width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 6px; border: 2px solid transparent; border-radius: 18px; background: none; color: var(--text); font: inherit; }
-  .page > :global(.mini) { width: 100%; box-sizing: border-box; aspect-ratio: 16 / 9.5; border: 1px solid var(--line); border-radius: 13px; }
+  .page { width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 6px; border: 2px solid transparent; border-radius: calc(18px * var(--round)); background: none; color: var(--text); font: inherit; }
+  .page > :global(.mini) { width: 100%; box-sizing: border-box; aspect-ratio: 16 / 9.5; border: 1px solid var(--line); border-radius: calc(13px * var(--round)); }
   .upright .page > :global(.mini), .page.upright > :global(.mini) { aspect-ratio: 10 / 15; }
   .page[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
   .page.hole { border: 2px dashed var(--accent); }
@@ -168,7 +189,7 @@
   .who > :global(svg) { color: var(--accent); flex: none; }
   .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 46px; }
-  .name { flex: 1; min-width: 12rem; display: flex; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; }
+  .name { flex: 1; min-width: 12rem; display: flex; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--pill); }
   .name > :global(svg) { color: var(--accent); flex: none; }
   input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; min-height: 44px; }
   input::placeholder { color: var(--text); opacity: 1; }

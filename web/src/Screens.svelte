@@ -61,7 +61,7 @@
   /* Every button in sight: they share the width, and a long name takes two lines instead of pushing the rest out. */
   .modes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; flex: none; }
   .modes.one { grid-template-columns: minmax(0, 1fr); }
-  .desk .modes .chip { flex-direction: column; justify-content: center; gap: 2px; min-width: 0; min-height: 2.6rem; padding: 4px 2px; border-radius: 12px; font-size: .8rem; line-height: 1.15; text-align: center; }
+  .desk .modes .chip { flex-direction: column; justify-content: center; gap: 2px; min-width: 0; min-height: 2.6rem; padding: 4px 2px; border-radius: calc(12px * var(--round)); font-size: .8rem; line-height: 1.15; text-align: center; }
   .desk .modes.one .chip { flex-direction: row; gap: 6px; font-size: .84rem; }
   @container cell (max-width: 17rem) {
     .modes:not(.one) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }

@@ -8,22 +8,31 @@ export const widgetTypes = [
   'speed', 'status', 'news', 'parcels', 'sports', 'home', 'translator', 'frame', 'capture', 'meeting',
   'computers', 'lyrics', 'stack',
   'now', 'glance', 'vitals', 'player', 'config',
+  'volume', 'mic', 'output', 'lock', 'temp',
 ] as const;
 export type WidgetType = (typeof widgetTypes)[number];
 export type Form = 'phone' | 'tablet';
-export const looks = ['', 'ring', 'bar', 'line', 'number', 'full', 'ringLine', 'area', 'heat', 'map', 'sky', 'here'] as const;
+export const looks = ['', 'ring', 'bar', 'line', 'number', 'full', 'ringLine', 'area', 'heat', 'map', 'sky', 'here', 'cards', 'mosaic',
+  'columns', 'mirror', 'wave', 'filled', 'round', 'dots', 'cover'] as const;
 export type Look = (typeof looks)[number];
 /** What a widget saved before a field existed gets for it. */
 export const placedDefaults = { background: '', look: '' as Look, seconds: false, hours: '' as Placed['hours'] };
+
+/** A place on a page: column and row from 0, which of its screens, and how many rows a screen had when it was put there. */
+export interface Spotted { x: number; y: number; s: number; r: number }
 
 export interface Placed {
   /** The same widget on the phone and on the tablet has the same id. */
   id: string;
   type: WidgetType;
-  /** Columns and rows. `narrow` replaces `w` when the device is held upright; 0 keeps `w`. */
+  /** Columns and rows, in cells of the fine grid. `narrow` replaces `w` when the device is held upright; 0 keeps `w`. */
   w: number;
   h: number;
   narrow: number;
+  /** Where it was left; without it, it goes after the others. A tablet and a phone lying down use this one. */
+  at?: Spotted;
+  /** Held upright, for whoever arranged that too: its place and its size there. Without it, the page arranges itself. */
+  up?: Spotted & { w: number; h: number };
   /** '' keeps the widget's own title. */
   title: string;
   /** '' keeps the theme's colours. */
@@ -52,16 +61,24 @@ export const inside = (list: Placed[]): Placed[] => list.flatMap((x) => (x.type 
  * `name` is '' while one of the original pages keeps its translated name.
  * `fit`: the widgets shrink to fill exactly the screen instead of scrolling. Left out, it is on.
  */
-export interface Page { id: string; name: string; phone: Placed[]; tablet: Placed[]; fit?: boolean }
+export interface Page { id: string; name: string; phone: Placed[]; tablet: Placed[]; fit?: boolean; /** Its sizes are in cells of the fine grid, half as wide and half as tall as the first ones. */ fine?: boolean }
+
+/** A page saved with the first grid, in the fine one: every widget keeps the size it has on the screen. */
+export function finePage<P extends Page>(p: P): P {
+  if (p.fine) return p;
+  const twice = (w: Placed): Placed => ({ ...w, w: w.w * 2, h: w.h * 2, narrow: (w.narrow || 0) * 2, ...(w.stack && { stack: w.stack.map(twice) }) });
+  return { ...p, fine: true, phone: p.phone.map(twice), tablet: p.tablet.map(twice) };
+}
+export const finePages = (list: Page[]): Page[] => (list.every((p) => p.fine) ? list : list.map(finePage));
 
 export const builtIn = ['home', 'control', 'music', 'games', 'calendar', 'news', 'config', 'system', 'ai', 'tasks', 'market', 'desk', 'meetings'];
-export const columns = { phone: { upright: 2, wide: 4 }, tablet: { upright: 4, wide: 6 } };
-export const maxRows = 4;
+export const columns = { phone: { upright: 4, wide: 8 }, tablet: { upright: 8, wide: 12 } };
+export const maxRows = 8;
 
-export const place = (id: string, type: WidgetType, w = 1, narrow = 0): Placed => ({ id, type, w, h: 1, narrow, title: '', accent: '', plain: false, source: '', text: '', ...placedDefaults });
-const w = (type: WidgetType, width = 1, narrow = 0) => place(type, type, width, narrow);
+export const place = (id: string, type: WidgetType, w = 2, narrow = 0): Placed => ({ id, type, w, h: 2, narrow, title: '', accent: '', plain: false, source: '', text: '', ...placedDefaults });
+const w = (type: WidgetType, width = 2, narrow = 0) => place(type, type, width, narrow);
 
-const tall = (type: WidgetType, width: number, narrow: number) => ({ ...w(type, width, narrow), h: 2 });
+const tall = (type: WidgetType, width: number, narrow: number) => ({ ...w(type, width, narrow), h: 4 });
 
 const named = (id: string, p: Placed, look: Look = ''): Placed => ({ ...p, id, look });
 
@@ -70,24 +87,24 @@ export const defaultPages = (): Page[] => [homePage(), controlPage(), musicPage(
 
 /** What matters now (a meeting, a game, the music or the time), what comes next, the PC's state and the apps. */
 export const homePage = (): Page => ({
-  id: 'home', name: '',
-  phone: [tall('now', 2, 2), w('glance'), w('vitals'), w('buttons', 2, 2)],
-  tablet: [tall('now', 4, 4), w('glance', 2, 2), w('vitals', 2, 2), tall('buttons', 6, 4)],
+  id: 'home', name: '', fine: true,
+  phone: [tall('now', 4, 4), w('glance'), w('vitals'), w('buttons', 4, 4)],
+  tablet: [tall('now', 8, 8), w('glance', 4, 4), w('vitals', 4, 4), tall('buttons', 12, 8)],
 });
 export const controlPage = (): Page => ({
-  id: 'control', name: '',
-  phone: [tall('buttons', 2, 2), w('mixer', 2, 2), w('system', 2, 2)],
-  tablet: [tall('buttons', 3, 4), tall('mixer', 3, 4), w('system', 3, 4), w('screens', 3, 4)],
+  id: 'control', name: '', fine: true,
+  phone: [tall('buttons', 4, 4), w('mixer', 4, 4), w('system', 4, 4)],
+  tablet: [tall('buttons', 6, 8), tall('mixer', 6, 8), w('system', 6, 8), w('screens', 6, 8)],
 });
-export const musicPage = (): Page => ({ id: 'music', name: '', phone: [tall('media', 2, 2), tall('player', 2, 2)], tablet: [{ ...tall('media', 3, 4), h: 3 }, { ...tall('player', 3, 4), h: 3 }] });
-export const gamesPage = (): Page => ({ id: 'games', name: '', phone: [w('game', 4, 2), w('games', 4, 2)], tablet: [tall('game', 6, 4), tall('games', 6, 4)] });
+export const musicPage = (): Page => ({ id: 'music', name: '', fine: true, phone: [tall('media', 4, 4), tall('player', 4, 4)], tablet: [{ ...tall('media', 6, 8), h: 6 }, { ...tall('player', 6, 8), h: 6 }] });
+export const gamesPage = (): Page => ({ id: 'games', name: '', fine: true, phone: [w('game', 8, 4), w('games', 8, 4)], tablet: [tall('game', 12, 8), tall('games', 12, 8)] });
 export const calendarPage = (): Page => ({
-  id: 'calendar', name: '',
-  phone: [named('month', tall('calendar', 2, 2), 'full'), named('agenda', tall('calendar', 2, 2), 'line')],
-  tablet: [named('month', { ...tall('calendar', 3, 4), h: 3 }, 'full'), named('agenda', { ...tall('calendar', 3, 4), h: 3 }, 'line')],
+  id: 'calendar', name: '', fine: true,
+  phone: [named('month', tall('calendar', 4, 4), 'full'), named('agenda', tall('calendar', 4, 4), 'line')],
+  tablet: [named('month', { ...tall('calendar', 6, 8), h: 6 }, 'full'), named('agenda', { ...tall('calendar', 6, 8), h: 6 }, 'line')],
 });
-export const newsPage = (): Page => ({ id: 'news', name: '', phone: [tall('news', 4, 2)], tablet: [{ ...tall('news', 6, 4), h: 3 }] });
-export const configPage = (): Page => ({ id: 'config', name: '', phone: [tall('config', 4, 2)], tablet: [tall('config', 6, 4)] });
+export const newsPage = (): Page => ({ id: 'news', name: '', fine: true, phone: [tall('news', 8, 4)], tablet: [{ ...tall('news', 12, 8), h: 6 }] });
+export const configPage = (): Page => ({ id: 'config', name: '', fine: true, phone: [tall('config', 8, 4)], tablet: [tall('config', 12, 8)] });
 
 /** The sections that can be added whenever someone wants them. */
 export const morePages = (): Page[] => [...firstPages().filter((p) => p.id !== 'home' && p.id !== 'control'), tasksPage(), marketPage(), deskPage(), meetingsPage()];
@@ -98,45 +115,45 @@ export const oldPages = (): Page[] => [...firstPages(), tasksPage(), marketPage(
 
 const firstPages = (): Page[] => [
   {
-    id: 'home', name: '',
-    phone: [w('clock', 2), w('media', 2, 2), w('weather'), w('cpu'), w('gpu'), w('mem'), w('net')],
-    tablet: [w('clock', 2), w('weather', 2), w('media', 2), w('cpu'), w('gpu'), w('mem'), w('net'), w('pomodoro', 2), w('disks', 3, 2), w('machine', 3, 2)],
+    id: 'home', name: '', fine: true,
+    phone: [w('clock', 4), w('media', 4, 4), w('weather'), w('cpu'), w('gpu'), w('mem'), w('net')],
+    tablet: [w('clock', 4), w('weather', 4), w('media', 4), w('cpu'), w('gpu'), w('mem'), w('net'), w('pomodoro', 4), w('disks', 6, 4), w('machine', 6, 4)],
   },
   {
-    id: 'system', name: '',
-    phone: [w('cpuChart', 2), w('gpuChart', 2), w('mem'), w('disk'), w('net'), w('ping')],
-    tablet: [w('cpuChart', 3), w('gpuChart', 3), w('memDetail', 2), w('disks', 2), w('netChart', 2), w('procs', 6)],
+    id: 'system', name: '', fine: true,
+    phone: [w('cpuChart', 4), w('gpuChart', 4), w('mem'), w('disk'), w('net'), w('ping')],
+    tablet: [w('cpuChart', 6), w('gpuChart', 6), w('memDetail', 4), w('disks', 4), w('netChart', 4), w('procs', 12)],
   },
   {
-    id: 'control', name: '',
-    phone: [w('buttons', 2, 2), w('mixer', 2, 2), w('system', 2, 2), w('obs', 2, 2)],
-    tablet: [w('buttons', 4), w('mixer', 2, 4), w('obs', 3, 4), w('system', 3, 4)],
+    id: 'control', name: '', fine: true,
+    phone: [w('buttons', 4, 4), w('mixer', 4, 4), w('system', 4, 4), w('obs', 4, 4)],
+    tablet: [w('buttons', 8), w('mixer', 4, 8), w('obs', 6, 8), w('system', 6, 8)],
   },
   {
-    id: 'ai', name: '',
-    phone: [tall('ask', 2, 2), tall('agents', 2, 2), w('claude'), w('usage'), w('copilot'), w('codex'), w('github', 4)],
-    tablet: [tall('ask', 3, 4), tall('agents', 3, 4), w('claude', 2), w('usage', 2), w('copilot', 2), w('codex', 3), w('github', 3, 4)],
+    id: 'ai', name: '', fine: true,
+    phone: [tall('ask', 4, 4), tall('agents', 4, 4), w('claude'), w('usage'), w('copilot'), w('codex'), w('github', 8)],
+    tablet: [tall('ask', 6, 8), tall('agents', 6, 8), w('claude', 4), w('usage', 4), w('copilot', 4), w('codex', 6), w('github', 6, 8)],
   },
 ];
 
 /** The task manager: open apps and every process. Added once to designs made before it existed. */
-export const tasksPage = (): Page => ({ id: 'tasks', name: '', phone: [tall('tasks', 4, 2)], tablet: [w('tasks', 6, 4)] });
-export const marketPage = (): Page => ({ id: 'market', name: '', phone: [tall('market', 4, 2)], tablet: [w('market', 6, 4)] });
+export const tasksPage = (): Page => ({ id: 'tasks', name: '', fine: true, phone: [tall('tasks', 8, 4)], tablet: [w('tasks', 12, 8)] });
+export const marketPage = (): Page => ({ id: 'market', name: '', fine: true, phone: [tall('market', 8, 4)], tablet: [w('market', 12, 8)] });
 /** Pages added after the first version, by id: saved designs get each one once. */
 export const deskPage = (): Page => ({
-  id: 'desk', name: '',
-  phone: [w('windows', 2, 2), w('profiles', 2, 2), w('screens', 2, 2), w('timer', 2, 2), w('clipboard', 2, 2), w('files', 2, 2), w('notes', 2, 2)],
-  tablet: [w('profiles', 3), w('screens', 3), w('windows', 4, 4), w('timer', 2, 4), w('clipboard', 2, 2), w('files', 2, 2), w('notes', 2, 4)],
+  id: 'desk', name: '', fine: true,
+  phone: [w('windows', 4, 4), w('profiles', 4, 4), w('screens', 4, 4), w('timer', 4, 4), w('clipboard', 4, 4), w('files', 4, 4), w('notes', 4, 4)],
+  tablet: [w('profiles', 6), w('screens', 6), w('windows', 8, 8), w('timer', 4, 8), w('clipboard', 4, 4), w('files', 4, 4), w('notes', 4, 8)],
 });
 /** The next meeting or the call that is on, beside the month. */
-export const meetingsPage = (): Page => ({ id: 'meetings', name: '', phone: [tall('meeting', 2, 2), tall('calendar', 2, 2)], tablet: [tall('meeting', 3, 4), tall('calendar', 3, 4)] });
+export const meetingsPage = (): Page => ({ id: 'meetings', name: '', fine: true, phone: [tall('meeting', 4, 4), tall('calendar', 4, 4)], tablet: [tall('meeting', 6, 8), tall('calendar', 6, 8)] });
 /** The AI page as it first was; one left like that becomes the new one, and one someone changed only gets the new widgets. */
-const firstAi = { phone: 'claude1 copilot1 codex1 github1 agents4', tablet: 'claude2 copilot2 codex2 agents3 github3' };
+const firstAi = { phone: 'claude2 copilot2 codex2 github2 agents8', tablet: 'claude4 copilot4 codex4 agents6 github6' };
 export function growAi(pages: Page[]): Page[] {
   if (pages.some((p) => inside([...p.phone, ...p.tablet]).some((x) => x.type === 'ask' || x.type === 'usage'))) return pages;
   const next = morePages().find((p) => p.id === 'ai')!;
   const grow = (list: Placed[], form: Form) => {
-    if (list.map((x) => x.type + x.w).join(' ') === firstAi[form] && list.every((x) => x.h === 1 && !x.title && !x.accent && !x.background && !x.plain)) return next[form];
+    if (list.map((x) => x.type + x.w).join(' ') === firstAi[form] && list.every((x) => x.h === 2 && !x.title && !x.accent && !x.background && !x.plain)) return next[form];
     const [ask, usage] = (['ask', 'usage'] as const).map((type) => next[form].find((x) => x.type === type)!);
     return list.length ? [ask, ...list, usage] : list;
   };

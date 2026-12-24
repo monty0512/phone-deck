@@ -54,22 +54,67 @@ import Star from '@tabler/icons-svelte/icons/sparkles-2';
 import Next from '@tabler/icons-svelte/icons/calendar-time';
 import Player from '@tabler/icons-svelte/icons/playlist';
 import Vitals from '@tabler/icons-svelte/icons/activity-heartbeat';
+import Volume from '@tabler/icons-svelte/icons/volume';
+import Headphones from '@tabler/icons-svelte/icons/headphones';
+import Temperature from '@tabler/icons-svelte/icons/temperature';
+import Mic from '@tabler/icons-svelte/icons/microphone';
+import Lock from '@tabler/icons-svelte/icons/lock';
 import Tune from '@tabler/icons-svelte/icons/settings-2';
 import { allPages, columns, place, type Form, type Placed, type WidgetType } from '../../shared/layout.ts';
 import type { Key, T } from './i18n.ts';
+import { minis, onlyMini } from './minis.ts';
 
-/** Every widget there is, by what it is for. Both editors offer them. */
-export const library: [Key, [WidgetType, Key, typeof Clock][]][] = [
-  ['cat_daily', [['now', 'w_now', Star], ['glance', 'w_glance', Next], ['clock', 'w_clock', Clock], ['weather', 'weather', Cloud], ['media', 'w_media', Music], ['player', 'w_player', Player], ['pomodoro', 'pomodoro', Timer], ['calendar', 'w_calendar', CalendarIcon], ['note', 'note', Note], ['machine', 'machine', Desktop], ['lyrics', 'w_lyrics', LyricsIcon], ['stack', 'w_stack', StackIcon], ['config', 'w_config', Tune]]],
-  ['cat_system', [['vitals', 'w_vitals', Vitals], ['computers', 'w_computers', Devices], ['cpu', 'cpu', Cpu], ['gpu', 'gpu', Desktop], ['mem', 'memory', Memory], ['net', 'network', Network], ['ping', 'ping', Ping], ['disk', 'disk', Server],
-    ['cpuChart', 'w_cpuChart', Chart], ['gpuChart', 'w_gpuChart', Chart], ['memDetail', 'w_memDetail', Memory], ['netChart', 'w_netChart', Chart], ['disks', 'disks', Server], ['procs', 'w_procs', List], ['tasks', 'w_tasks', AppWindow], ['market', 'w_market', ChartLine]]],
-  ['cat_control', [['button', 'w_button', Square], ['buttons', 'w_buttons', Grid], ['mixer', 'mixer', Sliders], ['obs', 'recording', Video], ['system', 'systemMedia', Gear]]],
-  ['cat_desk', [['capture', 'w_capture', Camera], ['profiles', 'profiles', Bolt], ['screens', 'screens', Sun], ['windows', 'windows', AppWindow], ['timer', 'shutdownTimer', ClockPower], ['clipboard', 'clipboard', ClipboardIcon], ['files', 'sendFiles', FileUpload], ['notes', 'notes', Checklist], ['meeting', 'w_meeting', MeetingIcon]]],
-  ['cat_play', [['game', 'w_game', Gamepad], ['games', 'w_games', Cards], ['discord', 'w_call', DiscordIcon], ['visualizer', 'w_visualizer', Wave], ['chat', 'w_chat', Twitch]]],
-  ['cat_info', [['speed', 'w_speed', Gauge], ['status', 'w_status', Heartbeat], ['news', 'w_news', NewsIcon], ['parcels', 'w_parcels', Package], ['sports', 'w_sports', Ball],
-    ['home', 'w_home', HomeIcon], ['translator', 'w_translator', Language], ['frame', 'w_frame', PhotoIcon]]],
-  ['cat_ai', [['claude', 'ai', Claude], ['copilot', 'ai', Copilot], ['codex', 'ai', Codex], ['github', 'ai', Github], ['agents', 'agents', Terminal], ['ask', 'ask', Bubble], ['usage', 'claudeUsage', Bars]]],
+/** Every widget there is, once, by what it is for. Both editors offer them. */
+export type Section = 'music' | 'pc' | 'day' | 'games' | 'ai' | 'work' | 'control';
+export const library: [Section, [WidgetType, Key, typeof Clock][]][] = [
+  ['music', [['media', 'w_media', Music], ['player', 'w_player', Player], ['lyrics', 'w_lyrics', LyricsIcon], ['visualizer', 'w_visualizer', Wave], ['volume', 'volume', Volume], ['output', 'output', Headphones], ['mixer', 'mixer', Sliders]]],
+  ['pc', [['vitals', 'w_vitals', Vitals], ['cpu', 'cpu', Cpu], ['gpu', 'gpu', Desktop], ['mem', 'memory', Memory], ['temp', 'miniTemp', Temperature], ['net', 'network', Network], ['ping', 'ping', Ping], ['disk', 'disk', Server], ['speed', 'w_speed', Gauge], ['screens', 'screens', Sun],
+    ['cpuChart', 'w_cpuChart', Chart], ['gpuChart', 'w_gpuChart', Chart], ['memDetail', 'w_memDetail', Memory], ['netChart', 'w_netChart', Chart], ['disks', 'disks', Server], ['procs', 'w_procs', List], ['tasks', 'w_tasks', AppWindow], ['machine', 'machine', Desktop], ['computers', 'w_computers', Devices], ['timer', 'shutdownTimer', ClockPower], ['status', 'w_status', Heartbeat]]],
+  ['day', [['now', 'w_now', Star], ['clock', 'w_clock', Clock], ['weather', 'weather', Cloud], ['calendar', 'w_calendar', CalendarIcon], ['glance', 'w_glance', Next], ['news', 'w_news', NewsIcon], ['sports', 'w_sports', Ball], ['parcels', 'w_parcels', Package], ['market', 'w_market', ChartLine], ['pomodoro', 'pomodoro', Timer], ['frame', 'w_frame', PhotoIcon], ['home', 'w_home', HomeIcon]]],
+  ['games', [['game', 'w_game', Gamepad], ['games', 'w_games', Cards], ['chat', 'w_chat', Twitch]]],
+  ['ai', [['claude', 'ai', Claude], ['agents', 'agents', Terminal], ['ask', 'ask', Bubble], ['usage', 'claudeUsage', Bars], ['copilot', 'ai', Copilot], ['codex', 'ai', Codex], ['github', 'ai', Github]]],
+  ['work', [['meeting', 'w_meeting', MeetingIcon], ['mic', 'mic', Mic], ['discord', 'w_call', DiscordIcon], ['obs', 'recording', Video], ['windows', 'windows', AppWindow], ['notes', 'notes', Checklist], ['note', 'note', Note], ['clipboard', 'clipboard', ClipboardIcon], ['files', 'sendFiles', FileUpload], ['translator', 'w_translator', Language]]],
+  ['control', [['button', 'w_button', Square], ['buttons', 'w_buttons', Grid], ['capture', 'w_capture', Camera], ['lock', 'lock', Lock], ['profiles', 'profiles', Bolt], ['system', 'systemMedia', Gear], ['stack', 'w_stack', StackIcon], ['config', 'w_config', Tune]]],
 ];
+/** What people may type for each, besides its name, in both languages. */
+const words: Partial<Record<WidgetType, string>> = {
+  media: 'musica song cancion spotify player reproductor pausa', player: 'musica music letra lyrics caratula cover', lyrics: 'musica letra words cancion', visualizer: 'musica ecualizador equalizer ondas sonido espectro', volume: 'sonido audio silenciar mute sound', output: 'sonido auriculares altavoces headphones speakers audio', mixer: 'sonido volumen volume audio apps',
+  vitals: 'cpu gpu memoria ram temperatura rendimiento performance', cpu: 'procesador processor rendimiento uso', gpu: 'grafica tarjeta video graphics', mem: 'ram memory', temp: 'temperatura temperature calor heat grados cpu gpu', net: 'internet red wifi bajada descarga download velocidad', ping: 'latencia latency lag internet red', disk: 'almacenamiento storage espacio ssd', disks: 'almacenamiento storage espacio ssd', speed: 'internet test velocidad speedtest red', screens: 'brillo brightness monitor pantalla luz',
+  cpuChart: 'procesador grafica chart', gpuChart: 'tarjeta grafica temperatura chart', memDetail: 'ram', netChart: 'internet red bajada subida', procs: 'programas apps tareas', tasks: 'administrador apps cerrar programas', machine: 'equipo pc encendido uptime', computers: 'pcs equipos mac cambiar switch', timer: 'apagar suspender shutdown sleep off', status: 'servicios caidas down discord steam',
+  now: 'inicio resumen home', clock: 'hora time fecha date', weather: 'temperatura lluvia rain forecast pronostico', calendar: 'fecha date mes month agenda eventos', glance: 'reunion meeting agenda evento proximo next', news: 'titulares periodico headlines rss', sports: 'partido futbol match soccer nba marcador score', parcels: 'envio pedido package tracking seguimiento', market: 'acciones stocks bolsa crypto dinero', pomodoro: 'concentracion focus enfoque temporizador timer', frame: 'fotos photos album imagen', home: 'luces lights casa smart tv',
+  game: 'fps juego jugando frames', games: 'biblioteca library steam epic riot xbox battle.net ea ubisoft gog tienda store abrir', chat: 'twitch stream directo', claude: 'ia ai limites limits uso usage anthropic', agents: 'permisos permissions claude code terminal', ask: 'claude pregunta chat ia ai', usage: 'tokens claude ia', copilot: 'ia ai github', codex: 'openai ia ai', github: 'pull request codigo code ci',
+  meeting: 'reunion videollamada zoom meet teams camara', mic: 'microfono microphone silenciar mute', discord: 'llamada call voz voice', obs: 'grabar record stream escena directo', windows: 'ventanas apps abiertas cambiar', notes: 'lista pendientes todo tareas', note: 'texto recordatorio reminder', clipboard: 'copiar pegar copy paste portapapeles', files: 'enviar archivos send transfer', translator: 'traducir translate idioma',
+  button: 'app abrir atajo shortcut launch', buttons: 'apps grupo carpeta atajos folder', capture: 'pantallazo screenshot foto pantalla', lock: 'bloqueo seguridad candado security', profiles: 'modo escena mode scene', system: 'multimedia suspender apagar', stack: 'pila varios carrusel', config: 'ajustes settings editar',
+};
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+/** The widgets that answer to all the words typed, those with it in their name first. */
+export function seekWidgets(query: string, t: T): WidgetType[] {
+  const asked = plain(query).split(/\s+/).filter(Boolean);
+  if (!asked.length) return [];
+  const hits = library.flatMap(([section, list]) => list.map(([type]) => {
+    const name = plain(`${widgetName(type, t)} ${minis[type] ? t(minis[type].name) : ''}`), all = `${name} ${words[type] ?? ''} ${plain(t(`sec_${section}`))}`.split(/[^\p{L}\p{N}]+/u);
+    const at = (list: string[], q: string) => list.some((x) => x.startsWith(q));
+    return { type, rank: asked.every((q) => at(name.split(/\s+/), q)) ? 0 : asked.every((q) => at(all, q)) ? 1 : 2 };
+  }));
+  return hits.filter((h) => h.rank < 2).sort((a, b) => a.rank - b.rank).map((h) => h.type);
+}
+/** What most people want first; what this PC does not have goes out. */
+const usual: WidgetType[] = ['media', 'vitals', 'now', 'volume', 'clock', 'weather', 'cpu', 'temp', 'glance', 'mic', 'buttons', 'claude', 'game', 'games', 'calendar', 'capture', 'notes', 'screens', 'obs', 'lock'];
+export const forYou = (has: (type: WidgetType) => boolean): WidgetType[] => usual.filter(has).slice(0, 14);
+
+/** The size a widget is offered at, in cells: the one it usually has, or in a free place (`fits`) the largest there is room for. */
+export type Size = [number, number];
+const offered: Size[] = [[4, 4], [2, 4], [4, 2], [2, 2], [4, 1], [2, 1], [1, 2], [1, 1]];
+export function firstSize(type: WidgetType, form: Form, small: boolean, fits?: Size): Size {
+  const usual = freshWidget(type, form, 'x'), w = Math.min(usual.w, 4), h = Math.min(usual.h, 4);
+  if (small) return type === 'media' ? [2, 1] : [1, 1];
+  if (!fits) return [w, h];
+  // A small place is there to be filled.
+  return offered.find(([a, b]) => a <= fits[0] && b <= fits[1] && (fits[0] * fits[1] <= 4 || (a <= w && b <= h))) ?? [1, 1];
+}
+/** The same widget apart: with ids of its own, and wherever there is room. */
+export const doubled = (w: Placed): Placed => ({ ...w, id: crypto.randomUUID(), at: undefined, up: undefined, ...(w.stack && { stack: w.stack.map((x) => ({ ...x, id: crypto.randomUUID() })) }) });
+
 const brands: Partial<Record<WidgetType, string>> = { obs: 'OBS', claude: 'Claude', copilot: 'Copilot', codex: 'Codex', github: 'GitHub' };
 const keys = new Map(library.flatMap(([, list]) => list.map(([type, key]) => [type, key])));
 export const widgetName = (type: WidgetType, t: T) => brands[type] ?? t(keys.get(type)!);
@@ -82,6 +127,7 @@ const twoTall: WidgetType[] = ['calendar', 'games', 'chat', 'status', 'news', 'p
 export function freshWidget(type: WidgetType, form: Form, id: string = crypto.randomUUID()): Placed {
   const find = (f: Form) => usualPages.flatMap((p) => p[f]).find((w) => w.type === type);
   const usual = find(form) ?? find(form === 'phone' ? 'tablet' : 'phone');
-  const w = Math.min(usual?.w ?? (twoWide.includes(type) ? 2 : 1), columns[form].wide);
-  return { ...place(id, type, w, Math.min(usual?.narrow ?? 0, columns[form].upright)), h: twoTall.includes(type) ? 2 : 1, ...(type === 'stack' && { stack: [], turn: 0 }) };
+  if (onlyMini.includes(type)) return { ...place(id, type, 1), h: 1 };
+  const w = Math.min(usual?.w ?? (twoWide.includes(type) ? 4 : 2), columns[form].wide);
+  return { ...place(id, type, w, Math.min(usual?.narrow ?? 0, columns[form].upright)), h: twoTall.includes(type) ? 4 : 2, ...(type === 'stack' && { stack: [], turn: 0 }) };
 }

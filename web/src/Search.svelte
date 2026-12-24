@@ -114,13 +114,13 @@
 </Popup>
 
 <style>
-  form { display: flex; align-items: center; gap: 10px; flex: none; padding: 0 4px 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--muted); }
+  form { display: flex; align-items: center; gap: 10px; flex: none; padding: 0 4px 0 14px; border: 1px solid var(--line); border-radius: var(--pill); background: var(--bg); color: var(--muted); }
   form:focus-within { border-color: var(--accent); }
   form input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 1rem; padding: 11px 0; }
   .mic { border: 0; background: none; color: var(--accent); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
   .mic.on { background: var(--danger); color: #fff; }
   .chips { display: flex; gap: 8px; flex: none; }
-  .chips button { border: 0; border-radius: 999px; padding: 0 16px; min-height: 36px; font: inherit; font-size: .88rem; color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .chips button { border: 0; border-radius: var(--pill); padding: 0 16px; min-height: 36px; font: inherit; font-size: .88rem; color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
   .chips button[aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--accent); }
   .found { display: flex; flex-direction: column; min-height: 6rem; }
   .hit { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 5px 2px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font: inherit; text-align: left; min-width: 0; }

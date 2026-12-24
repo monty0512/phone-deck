@@ -71,7 +71,7 @@
 {/snippet}
 
 {#if type === 'clock' && w.look === 'sky' && s.weather}
-  <Sky weather={s.weather} {lang} {now} {time} date={title || date} {wide} />
+  <Sky weather={s.weather} units={settings.units} {lang} {t} {now} {time} date={title || date} {wide} />
 {:else if type === 'clock'}
   <span class="label date">{title || date}</span>
   <span class="clock" class:small={w.seconds}>{time}</span>
@@ -83,7 +83,7 @@
   {/if}
 {:else if type === 'weather'}
   {#if s.weather && !w.plain}
-    <Sky weather={s.weather} {lang} {now} {title} {wide} />
+    <Sky weather={s.weather} units={settings.units} {lang} {t} {now} {title} {wide} />
   {:else if s.weather}
     {@const forecast = s.weather}
     {@const Icon = icons[sky(forecast.code, lang).icon]}
@@ -140,10 +140,10 @@
   {#if look !== 'area'}<div class="cores extra">{#each s.cpu.cores as c}<i style:height="{Math.max(4, c)}%"></i>{/each}</div>
   <span class="label extra">{s.cpu.cores.length} {t('threads')}</span>{/if}
 {:else if type === 'gpuChart'}
-  <span class="label split"><span class="label"><Desktop size="1.1em" />{title || s.gpu?.name || t('gpu')}</span>{#if s.gpu?.fan != null}<span>{t('fan')} {or(s.gpu.fan, '%')}</span>{/if}</span>
+  <span class="label split"><span class="label"><Desktop size="1.1em" />{title || s.gpu?.name || t('gpu')}</span>{#if s.gpu?.fan != null}<span class="fan">{t('fan')} {or(s.gpu.fan, '%')}</span>{/if}</span>
   {#if s.gpu}
     {#if look}{@render reading(s.gpu.pct, history.gpu)}
-    {:else}<div class="trio">
+    {:else}<div class="trio gpu">
       <div><span class="label">{t('usage')}</span><span class="value">{or(s.gpu.pct, '%')}</span></div>
       <div><span class="label">{t('temp')}</span><span class="value">{or(s.gpu.temp, '°')}</span></div>
       <div><span class="label">{t('power')}</span><span class="value">{or(s.gpu.power, ' W')}</span></div>

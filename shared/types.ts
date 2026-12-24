@@ -4,11 +4,13 @@ import type { Page } from './layout.ts';
 import type { System } from './systems.ts';
 
 export type Lang = 'es' | 'en';
-export const builtInThemes = ['midnight', 'oled', 'graphite', 'ocean', 'neon', 'arcade', 'amber', 'light', 'cream', 'pastel', 'aurora', 'cover'] as const;
+export const builtInThemes = ['midnight', 'oled', 'graphite', 'ocean', 'neon', 'arcade', 'amber', 'light', 'cream', 'pastel', 'aurora', 'cover', 'sunset', 'lagoon', 'forest', 'galaxy', 'ember', 'cherry', 'dawn', 'sky'] as const;
 /** One of the built-in themes, or the id of a custom one ('c-…'). */
 export type Theme = string;
 /** A theme someone made. Colours are #rrggbb; `radius` is in pixels and `scale` in percent of the usual text size. */
-export interface CustomTheme { id: string; name: string; bg: string; card: string; accent: string; text: string; radius: number; scale: number }
+export interface CustomTheme { id: string; name: string; bg: string; card: string; accent: string; text: string; radius: number; scale: number; /** With a blurred background; the plain colours then follow from it. */ blur?: Blur }
+/** `glass`: how much the cards lighten (below zero) or darken what is behind them, in percent. */
+export interface Blur { colors: [string, string, string]; way: 'diagonal' | 'across' | 'down' | 'centre'; glass: number }
 
 /** Preferences every panel receives. */
 export interface Settings {
@@ -23,6 +25,8 @@ export interface Settings {
   autoTheme: boolean;
   dayTheme: Theme;
   nightTheme: Theme;
+  /** Themes that come with Phone Deck and were deleted; they can be brought back. */
+  hiddenThemes: string[];
   /** Minutes without a touch until the panel rests on a large clock; 0 never. */
   rest: number;
   units: 'C' | 'F';
@@ -90,8 +94,8 @@ export interface Control {
 }
 
 /** What a phone learns about the buttons: how they look, never what they run. */
-/** `image` is set when the button shows its app's own icon: the name of that picture. */
-export type PanelButton = Omit<Button, 'steps'> & { image: string };
+/** `image` is set when the button shows its app's own icon: the name of that picture. `site`: the web page it opens, only its host, for its logo. */
+export type PanelButton = Omit<Button, 'steps'> & { image: string; site?: string };
 export interface PanelGroup { id: string; name: string; buttons: PanelButton[]; apps?: string[] }
 
 export interface Volume { volume: number; muted: boolean }
@@ -210,8 +214,10 @@ export interface Gpu {
 /** `day`: the sun is up now. `hours`: the next few hours, from this one, in the city's own time. */
 export interface Weather {
   city: string; temp: number; code: number; day?: boolean;
-  days: { date: string; code: number; max: number; min: number }[];
-  hours?: { time: string; temp: number; code: number; day: boolean }[];
+  days: { date: string; code: number; max: number; min: number; /** Chance of rain, 0 to 100. */ rain?: number; /** In the city's own time. */ sunrise?: string; sunset?: string }[];
+  hours?: { time: string; temp: number; code: number; day: boolean; rain?: number }[];
+  /** Humidity in %, wind in km/h (mph with °F), the strongest sun of today, and the seconds from UTC to the city's time. */
+  feels?: number; humidity?: number; wind?: number; uv?: number; offset?: number;
 }
 
 /** `live` is false while it opens. `cam`: its app is using a camera. */
@@ -224,7 +230,7 @@ export interface Snapshot {
   t: number;
   /** Command mode: why the PC's helper for volume, screens and windows could not be used. */
   helperProblem?: string | null;
-  /** The game being played (Steam or Epic) and when this session began. Windows only. */
+  /** The game being played (of any store) and when this session began. Windows only. */
   game?: RunningGame | null;
   /** Whether Discord is in a call now; null when it cannot be told. */
   discord?: boolean | null;
@@ -328,9 +334,13 @@ export interface PairInfo { code: string; expiresAt: number; url: string; qr: st
 export interface Watched { online: boolean | null; front: string; files: { name: string; size: number; at: number }[] }
 /** A picture of one screen: JPEG in base64. `id` names it for copying it on the PC. */
 export interface Capture { id: string; data: string; width: number; height: number }
-/** Store `app`: a Mac's own app that is a game; its `app` is a number made from where it is. */
-export interface RunningGame { id: string; store: 'steam' | 'epic' | 'app'; app: string; name: string; minutes: number; since: number }
-export interface Game { id: string; store: 'steam' | 'epic' | 'app'; app: string; name: string; played: number; minutes: number }
+/** The stores whose games are found, in the order they are shown. `app`: a Mac's own app that is a game; its `app` is a number made from where it is. */
+export const stores = ['steam', 'riot', 'epic', 'xbox', 'battlenet', 'ea', 'ubisoft', 'gog', 'app'] as const;
+export type Store = (typeof stores)[number];
+export const gameId = /^((steam|ubisoft|gog|app):\d{1,20}|(epic|riot|xbox|battlenet|ea):[\w.!-]{1,150})$/;
+export interface RunningGame { id: string; store: Store; app: string; name: string; minutes: number; since: number }
+/** `art`: where its store has the cover, when it says so. */
+export interface Game { id: string; store: Store; app: string; name: string; played: number; minutes: number; art?: string }
 /** Sound levels since the last snapshot, ten a second. `bands`: the same moments by pitch, `bandCount` values each, low to high. */
 export interface Levels { out: number[]; mic: number[]; micMuted: boolean | null; bands?: number[]; bandCount?: number;
   /** On a Mac: the sound cannot be heard, for want of permission or because its macOS is too old. */ problem?: 'access' | 'old' | null }

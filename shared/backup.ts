@@ -1,5 +1,5 @@
 import { fullAlerts } from './alerts.ts';
-import type { Page } from './layout.ts';
+import { finePages, type Page } from './layout.ts';
 import type { Parcel } from './packages.ts';
 import type { Profile } from './profiles.ts';
 import { groupsOf, mapGroups, systems, withGroups } from './systems.ts';
@@ -12,7 +12,9 @@ export interface Backup {
   /** Devices with a design of their own, put back only on those still paired; from a phone, the systems and PCs that have one. */
   designs: { id: string; name: string; pages: Page[] | null; theme: string }[];
 }
-type State = Pick<AdminState, 'settings' | 'pages' | 'control' | 'devices'> & Partial<Pick<AdminState, 'system' | 'phone' | 'designs'>>;
+/** The backup that keeps itself: whether it is on, when it was last written, and whether it could not be. */
+export interface BackupState { on: boolean; at: number; failed: boolean }
+type State = Pick<AdminState, 'settings' | 'pages' | 'control'> & { devices: Pick<AdminState['devices'][number], 'id' | 'name' | 'pages' | 'theme'>[] } & Partial<Pick<AdminState, 'system' | 'phone' | 'designs'>>;
 
 /** The buttons without their secrets: the OBS password and the authorization of webhooks. */
 function withoutSecrets(c: Control): Control {
@@ -39,7 +41,8 @@ export function readBackup(text: string): Backup | null {
   if (typeof v.settings !== 'object' || v.settings === null || !list(v.pages) || !v.pages.length || !list(v.control?.groups) || typeof v.control.obs !== 'object' || v.control.obs === null) return null;
   for (const groups of [v.control.groups, v.control.mac ?? [], v.control.linux ?? []]) if (!list(groups) || !groups.every((g: any) => list(g.buttons) && g.buttons.every((b: any) => list(b.steps)))) return null;
   if (!list(v.profiles) || !list(v.parcels) || !list(v.designs)) return null;
-  return { ...v, from: String(v.from ?? '') };
+  // One made before the fine grid comes back with the sizes it had.
+  try { return { ...v, pages: finePages(v.pages), designs: v.designs.map((d: Backup['designs'][number]) => ({ ...d, pages: d.pages && finePages(d.pages) })), from: String(v.from ?? '') }; } catch { return null; }
 }
 
 export type Change = [method: string, path: string, body: unknown];

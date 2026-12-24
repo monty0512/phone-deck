@@ -15,13 +15,13 @@
 </div>
 
 <style>
-  .sheet { position: fixed; inset: 0; z-index: 35; background: var(--backdrop, var(--bg)); color: var(--text); display: flex; flex-direction: column; animation: rise .2s ease;
+  .sheet { position: fixed; inset: 0; z-index: 35; background: var(--backdrop, var(--bg)); color: var(--text); display: flex; flex-direction: column;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   header { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px 6px 18px; }
   @media (max-width: 34rem) { header { flex-wrap: wrap; } h2 { order: -2; flex: 1 0 auto !important; max-width: calc(100% - 4rem); } header > :global(.close) { order: -1; } }
   h2 { flex: 1; min-width: 0; margin: 0; font-size: 1.15rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 4px 18px 18px; display: flex; flex-direction: column; gap: 12px; }
-  .sheet :global(.go), .sheet :global(.soft) { min-height: 44px; border: 0; border-radius: 999px; padding: 8px 20px; font: inherit; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; }
+  .sheet :global(.go), .sheet :global(.soft) { min-height: 44px; border: 0; border-radius: var(--pill); padding: 8px 20px; font: inherit; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; }
   .sheet :global(.go) { background: var(--accent); color: var(--on-accent); }
   .sheet :global(.soft) { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
   .sheet :global(button:disabled) { opacity: .45; }
@@ -29,6 +29,4 @@
   .sheet :global(input[role='switch']::after) { content: ''; position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .4); transition: left .15s; }
   .sheet :global(input[role='switch']:checked) { background: var(--accent); }
   .sheet :global(input[role='switch']:checked::after) { left: 24px; }
-  @keyframes rise { from { transform: translateY(14px); opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
 </style>

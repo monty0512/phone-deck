@@ -1,48 +1,40 @@
 <script lang="ts">
   import { sideways } from './sideways.ts';
   import Undo from '@tabler/icons-svelte/icons/arrow-back-up';
-  import Before from '@tabler/icons-svelte/icons/chevron-left';
-  import Next from '@tabler/icons-svelte/icons/chevron-right';
   import Left from '@tabler/icons-svelte/icons/arrow-left';
   import Right from '@tabler/icons-svelte/icons/arrow-right';
-  import Copilot from '@tabler/icons-svelte/icons/brand-github-copilot';
-  import Codex from '@tabler/icons-svelte/icons/brand-openai';
   import Phone from '@tabler/icons-svelte/icons/device-mobile';
   import Tablet from '@tabler/icons-svelte/icons/device-tablet';
   import Plus from '@tabler/icons-svelte/icons/plus';
   import Rotate from '@tabler/icons-svelte/icons/rotate-2';
-  import Claude from '@tabler/icons-svelte/icons/sparkles';
   import Trash from '@tabler/icons-svelte/icons/trash';
-  import StackIcon from '@tabler/icons-svelte/icons/stack-2';
   import Cross from '@tabler/icons-svelte/icons/x';
   import Grip from '@tabler/icons-svelte/icons/grip-vertical';
   import { onMount, untrack } from 'svelte';
-  import LookPick from './LookPick.svelte';
-  import { isChart, looksOf } from './looks.ts';
-  import { builtIn, columns, defaultPages, maxRows, maxStack, place, turns, type Form, type Look, type Page, type Placed, type WidgetType } from '../../shared/layout.ts';
+  import EditBar, { type Panel } from './EditBar.svelte';
+  import { cursorOf, edgeAt } from './edges.ts';
+  import { restyled } from './looks.ts';
+  import WidgetGallery from './WidgetGallery.svelte';
+  import { builtIn, columns, defaultPages, maxRows, maxStack, place, turns, type Form, type Page, type Placed, type WidgetType } from '../../shared/layout.ts';
   import type { Group } from '../../shared/types.ts';
   import { api, ApiError } from './api.ts';
   import Cell from './Cell.svelte';
   import type { Key, T } from './i18n.ts';
-  import { isUpright, pageName, shapeOf, spanOf } from './layout.ts';
-  import { freshWidget, library, widgetName } from './library.ts';
+  import { pageName, shapeOf, spanOf, tallOf } from './layout.ts';
+  import { doubled, freshWidget, widgetName } from './library.ts';
   import { pageIcon } from './pageicons.ts';
-  import { rowsFor, screensOf } from './screens.ts';
+  import { drawn, endless, freeCells, pinned, putAt, putFree, rowsFor, sized } from './screens.ts';
+  import { bare, tidy } from './edits.ts';
   import { Live } from './live.svelte.ts';
+  import { clearUndo, hideBin, offerUndo, overBin, showBin } from './bin.svelte.ts';
   import { moveTo, sortable } from './sortable.ts';
   import { cardStyle } from './theme.ts';
   import './widgets.css';
-  import { services, defaultServices } from './services.ts';
-  import { leagues, defaultLeagues } from './sports.ts';
-  import { languages, pairOf } from './translate.ts';
-  import { sections, defaultSections } from './newsfeed.ts';
-  import { native as phoneApp } from './dictation.ts';
 
-  interface Props { saved: Page[]; device: string; groups: Group[]; online: number; t: T; /** A type of widget to show ready to be turned on. */ seek?: string; save: (pages: Page[]) => Promise<void>; dirty: boolean }
-  let { saved, device, groups, online, t, seek = '', save, dirty = $bindable() }: Props = $props();
+  interface Props { saved: Page[]; device: string; groups: Group[]; online: number; lang: string; t: T; /** A type of widget to show ready to be turned on. */ seek?: string; save: (pages: Page[]) => Promise<void>; dirty: boolean }
+  let { saved, device, groups, online, lang, t, seek = '', save, dirty = $bindable() }: Props = $props();
 
   const nameOf = (type: WidgetType) => widgetName(type, t);
-  const simple = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
   const live = new Live('/api/stream?editor');
   let now = $state(Date.now());
@@ -53,14 +45,13 @@
   let form = $state<Form>('phone');
   let upright = $state(false);
   let chosen = $state('');
-  let query = $state('');
   let error = $state<Key | ''>('');
   let busy = $state(false);
   let room = $state(0);
   let root = $state<HTMLElement>();
   let grid = $state<HTMLElement>();
-  let drag = $state.raw<{ id: string; x: number; y: number; moved: boolean; fresh: Placed | null; name: string; before: Page[] } | null>(null);
-  let resize: { x: number; y: number; w: number; h: number; stepX: number; stepY: number; before: Page[] } | null = null;
+  let drag = $state.raw<{ id: string; x: number; y: number; moved: boolean; fresh: Placed | null; name: string; before: Page[]; /** Where on the widget it is held, from 0 to 1. */ gx: number; gy: number; carried: Placed; base: Placed[]; tried: string } | null>(null);
+  let resize = $state.raw<{ way: string; x: number; y: number; stepX: number; stepY: number; before: Page[]; from: Placed[]; apart: Placed[] | null } | null>(null);
 
   const page = $derived(pages.find((p) => p.id === pageId) ?? pages[0]);
   const list = $derived(page[form]);
@@ -76,14 +67,15 @@
   // A phone shows the page as the screens it is split into, each widget where the phone will put it
   // (header and dots take about 57 px, the grid's padding 24 px, and the phone's text is 17.5 px).
   const phoneRows = $derived(rowsFor(size[1] - 67 - 14, 17.5));
-  const phoneScreens = $derived(form === 'phone' ? screensOf(list, shape, phoneRows) : null);
+  const rows = $derived(form === 'phone' ? phoneRows : endless);
+  const moving = $derived(!!drag?.moved || !!resize);
+  const screens = $derived.by(() => { const l = drawn(list, shape, rows, moving); return l.length ? l : [{ spots: [], rows: form === 'phone' ? rows : 4 }]; });
   // Lying down, the whole screen fits between the bars; standing up it would be too small for that.
   let windowHeight = $state(900);
-  const tallest = $derived(upright ? 620 : Math.max(260, Math.min(620, windowHeight - 420)));
+  const tallest = $derived(upright ? 620 : Math.max(260, Math.min(620, windowHeight - 660)));
   const scale = $derived(Math.min(1, room / size[0], tallest / size[1]));
   let tall = $state(false);
   $effect(() => { void list; void shape; void now; if (grid && form !== 'phone') tall = grid.scrollHeight > grid.clientHeight + 4; else tall = false; });
-  const found = $derived(library.map(([cat, items]) => [cat, items.filter(([type]) => simple(nameOf(type)).includes(simple(query.trim())))] as const).filter(([, items]) => items.length));
   const known = $derived(new Set(kept.flatMap((p) => [...p.phone, ...p.tablet].map((w) => w.id))));
   const same = (a: Page[], b: Page[]) => a === b || JSON.stringify(a) === JSON.stringify(b);
   $effect(() => { dirty = !same(pages, kept); });
@@ -100,7 +92,7 @@
   });
   // The words are off until someone turns them on, so choosing the widget shows the switch.
   const offNow = $derived((focus?.type === 'lyrics' || focus?.type === 'player') && focus.source !== 'on' ? focus.id : '');
-  $effect(() => { if (offNow) drawer = { id: offNow, what: 'more' }; });
+  $effect(() => { if (offNow) drawer = { id: offNow, what: 'content' }; });
 
   // ---- The connected devices show each change while it is being made ----
   let timer: ReturnType<typeof setTimeout>;
@@ -120,6 +112,7 @@
       live.close();
       clearInterval(clock);
       clearTimeout(timer);
+      clearUndo(); hideBin();
       if (!same(pages, kept)) void send(null);
     };
   });
@@ -128,6 +121,7 @@
   let typing = '';
   /** `key` joins a run of small changes, like typing a title, into one step back. */
   function change(next: Page[], key = '') {
+    clearUndo();
     if (!key || key !== typing) past = [...past, pages].slice(-100);
     typing = key;
     error = '';
@@ -135,6 +129,7 @@
   }
   function undo() {
     if (!past.length || drag) return;
+    clearUndo();
     typing = '';
     show(past[past.length - 1]);
     past = past.slice(0, -1);
@@ -154,62 +149,82 @@
 
   // ---- Stacks ----
   const inStack = (to: (list: Placed[]) => Placed[], key = '') => everywhere((w) => ({ ...w, stack: to(w.stack ?? []) }), key);
-  function addToStack(type: WidgetType) {
-    const w = create(type, form);
+  let stacking = $state(false);
+  function addToStack(w: Placed) {
+    stacking = false;
     inStack((l) => [...l, w]);
     part = w.id;
-    if (asks.includes(type)) drawer = { id: w.id, what: 'more' };
+    drawer = { id: w.id, what: asks.includes(w.type) ? 'content' : 'stack' };
   }
+  /** The place and size of a widget, for the one that takes over from it. */
+  const spaceOf = ({ w, h, narrow, at, up }: Placed) => ({ w, h, narrow, at, up });
   /** The widget chosen becomes the first of a stack in its same place. */
   function makeStack() {
     const id = crypto.randomUUID();
-    everywhere((w) => ({ ...place(w.id, 'stack', w.w, w.narrow), h: w.h, stack: [{ ...w, id }], turn: 0 }));
+    everywhere((w) => ({ ...place(w.id, 'stack', w.w, w.narrow), ...spaceOf(w), stack: [{ ...w, id }], turn: 0 }));
     part = id;
+    drawer = { id, what: 'stack' };
+    stacking = true;
   }
   /** And the last one left goes back to being just a widget. */
-  const unstack = () => everywhere((w) => ({ ...w.stack![0], id: w.id, w: w.w, h: w.h, narrow: w.narrow }));
-  const sized = (w: Placed, cols: number, rows: number): Placed => ({ ...w, h: rows, ...(isUpright(shape) ? { narrow: cols } : { w: cols }) });
-  const setSize = (cols: number, rows: number) => change(withList(list.map((w) => (w.id === chosen ? sized(w, cols, rows) : w))));
-
-  const feedSuggestions: [string, string][] = [
-    ['BBC Mundo', 'https://feeds.bbci.co.uk/mundo/rss.xml'], ['El País', 'https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada'],
-    ['CNN Español', 'https://cnnespanol.cnn.com/feed/'], ['Xataka', 'https://www.xataka.com/feedburner.xml'], ['The Verge', 'https://www.theverge.com/rss/index.xml'],
-    ['3DJuegos', 'https://www.3djuegos.com/feedburner.xml'], ['IGN', 'https://feeds.feedburner.com/ign/all'],
-  ];
-  let albums = $state<{ id: string; name: string; count: number }[] | 'permission' | null>(null);
-  function loadAlbums() {
-    if (!phoneApp?.albums) return;
-    const got = JSON.parse(phoneApp.albums());
-    albums = Array.isArray(got) ? got : 'permission';
+  const unstack = () => everywhere((w) => ({ ...w.stack![0], id: w.id, ...spaceOf(w) }));
+  /** The page in view with every widget held where it is seen. */
+  const still = () => pinned(list, shape, rows);
+  /** Where a widget of a held page is: its screen and its first cell. */
+  function whereIs(l: Placed[], id: string) {
+    const all = drawn(l, shape, rows, true), s = all.findIndex((x) => x.spots.some((o) => o.w.id === id)), o = all[s].spots.find((x) => x.w.id === id)!;
+    return { s, x: o.col - 1, y: o.row - 1, cols: o.cols, rows: o.rows, high: form === 'phone' ? all[s].rows : endless };
   }
-  if (typeof addEventListener === 'function') addEventListener('phonedeck-photos', loadAlbums);
+  /** `way` says which sides move; without it, the right and the lower ones. */
+  function resized(from: Placed[], cols: number, tall: number, way = 'se') {
+    const o = whereIs(from, chosen), w = from.find((x) => x.id === chosen)!, [least, low] = [1, 1];
+    const left = way.includes('w'), up = way.includes('n'), right = o.x + o.cols, foot = o.y + o.rows;
+    const wide = Math.max(Math.min(least, o.cols), Math.min(left ? right : shape.columns, cols)), high = Math.max(Math.min(low, o.rows), Math.min(up ? foot : o.high, tall));
+    // Past the edge it grows towards the other side, and with no room there it gets a screen of its own.
+    return sized(from, w, shape, rows, o.s, left ? right - wide : o.x, up ? foot - high : o.y, wide, high);
+  }
+  const setSize = (cols: number, tall: number) => { const next = resized(still(), cols, tall); change(withList(next.apart ?? next.list)); };
 
   const create = freshWidget;
   /** They need something said before they are of any use. */
   const asks: WidgetType[] = ['note', 'chat', 'home', 'frame', 'lyrics', 'player'];
-  function add(type: WidgetType) {
-    const w = create(type, form);
-    change(withList([...list, w]));
+  function add(w: Placed) {
+    change(withList(putFree(list, w, shape, rows, 0)));
     chosen = w.id;
-    if (asks.includes(type)) drawer = { id: w.id, what: 'more' };
+    if (asks.includes(w.type)) drawer = { id: w.id, what: 'content' };
+  }
+  function double() {
+    const w = doubled(widget!), there = page[other].find((x) => x.id === chosen);
+    change(withPage({ [form]: putFree(list, w, shape, rows, whereIs(still(), chosen).s), ...(there && { [other]: [...page[other], { ...there, ...(({ id, stack }) => ({ id, ...(stack && { stack }) }))(w), at: undefined, up: undefined }] }) }));
+    chosen = w.id;
   }
   function remove() {
-    change(withList(list.filter((w) => w.id !== chosen)));
+    change(emptied(withList(still().filter((w) => w.id !== chosen))));
     chosen = '';
   }
-  function move(by: number) {
-    const i = list.findIndex((w) => w.id === chosen), j = i + by;
-    if (i < 0 || j < 0 || j >= list.length) return;
-    const next = [...list];
-    [next[i], next[j]] = [next[j], next[i]];
-    change(withList(next));
+  /** The last widget takes its page with it. */
+  function emptied(next: Page[]): Page[] {
+    if (next.length < 2 || !bare(next.find((p) => p.id === page.id)!)) return next;
+    const i = next.findIndex((p) => p.id === page.id), rest = next.filter((_, k) => k !== i);
+    pageId = rest[Math.max(0, i - 1)].id;
+    return rest;
+  }
+  /** One cell that way, or as many as it takes to change places with who is there. */
+  function move(dx: number, dy: number) {
+    const from = still(), o = whereIs(from, chosen), w = from.find((x) => x.id === chosen)!, many = drawn(from, shape, rows).length;
+    for (let k = 1; ; k++) {
+      const x = o.x + dx * k, y = o.y + dy * k;
+      if (x < 0 || y < 0 || x + o.cols > shape.columns || y + o.rows > o.high || k > endless) return;
+      const next = putAt(from, w, shape, rows, o.s, x, y, o.cols, o.rows), to = whereIs(next, chosen);
+      if ((to.x !== o.x || to.y !== o.y) && drawn(next, shape, rows).length <= many) return change(withList(next));
+    }
   }
 
   const shownOn = $derived(page[other].some((w) => w.id === chosen) ? 'both' : form);
   function showOn(value: string) {
     const w = widget!;
     const there = page[other].some((x) => x.id === w.id);
-    const copy = { ...w, ...(({ w, h, narrow }) => ({ w, h, narrow }))(create(w.type, other, w.id)) };
+    const copy = { ...w, ...(({ w, h, narrow }) => ({ w, h, narrow, at: undefined, up: undefined }))(create(w.type, other, w.id)) };
     change(withPage({
       [form]: value === other ? list.filter((x) => x.id !== w.id) : list,
       [other]: value === form ? page[other].filter((x) => x.id !== w.id) : there ? page[other] : [...page[other], copy],
@@ -218,7 +233,7 @@
   }
 
   function addPage() {
-    const p: Page = { id: crypto.randomUUID(), name: t('newPage'), phone: [], tablet: [] };
+    const p: Page = { id: crypto.randomUUID(), name: t('newPage'), fine: true, phone: [], tablet: [] };
     change([...pages, p]);
     pageId = p.id;
     chosen = '';
@@ -233,6 +248,19 @@
     change(pages.filter((p) => p.id !== page.id));
     pageId = pages[0].id;
   }
+  /** Out with it; the way back is the same as Undo's. */
+  function binned(name: string, next: Page[]) { typing = ''; change(next); offerUndo(t('binGone', { name }), t('undo'), undo); }
+  function dropPage(id: string) {
+    const gone = pages.find((p) => p.id === id)!;
+    binned(pageName(gone, t), pages.filter((p) => p !== gone));
+    if (pageId === id) { pageId = pages[0].id; chosen = ''; }
+  }
+  function dropPart(id: string) {
+    const x = widget!.stack!.find((y) => y.id === id)!;
+    const apply = (l: Placed[]) => l.map((w) => (w.id === chosen ? { ...w, stack: w.stack?.filter((y) => y.id !== id) } : w));
+    binned(x.title || nameOf(x.type), withPage({ phone: apply(page.phone), tablet: apply(page.tablet) }));
+  }
+  let near = $state(false);
   function restore() {
     change(defaultPages());
     pageId = pages[0].id;
@@ -243,7 +271,8 @@
     busy = true;
     clearTimeout(timer);
     await queue;
-    const sent = pages;
+    const sent = tidy(pages);
+    if (sent.length < pages.length) { pages = sent; if (!sent.some((p) => p.id === pageId)) { pageId = sent[0].id; chosen = ''; } }
     try {
       await save(sent);
       kept = sent;
@@ -256,37 +285,38 @@
   function grab(e: PointerEvent, fresh: Placed | null, id: string, name: string) {
     // A finger scrolls the library; there it adds with a tap.
     if (e.button !== 0 || (fresh && e.pointerType === 'touch')) return;
-    drag = { id, x: e.clientX, y: e.clientY, moved: false, fresh, name, before: pages };
+    const b = (e.currentTarget as HTMLElement).getBoundingClientRect(), from = still();
+    drag = { id, x: e.clientX, y: e.clientY, moved: false, fresh, name, before: pages, gx: fresh ? .5 : (e.clientX - b.left) / b.width, gy: fresh ? .5 : (e.clientY - b.top) / b.height,
+      carried: fresh ?? from.find((w) => w.id === id)!, base: from.filter((w) => w.id !== id), tried: '' };
   }
   function dragged(e: PointerEvent) {
     if (resize) {
-      const w = widget!;
-      const cols = Math.max(1, Math.min(shape.columns, resize.w + Math.round((e.clientX - resize.x) / resize.stepX)));
-      const rows = Math.max(1, Math.min(form === 'phone' ? phoneRows : maxRows, resize.h + Math.round((e.clientY - resize.y) / resize.stepY)));
-      if (cols !== spanOf(w, shape) || rows !== w.h) show(withList(list.map((x) => (x.id === w.id ? sized(x, cols, rows) : x))));
+      const o = whereIs(resize.from, chosen), { way } = resize, dx = Math.round((e.clientX - resize.x) / resize.stepX), dy = Math.round((e.clientY - resize.y) / resize.stepY);
+      const made = resized(resize.from, o.cols + (way.includes('w') ? -dx : way.includes('e') ? dx : 0), o.rows + (way.includes('n') ? -dy : way.includes('s') ? dy : 0), way), w = made.list.find((x) => x.id === chosen)!;
+      if (spanOf(w, shape) !== spanOf(widget!, shape) || tallOf(w, shape) !== tallOf(widget!, shape)) { resize.apart = made.apart; show(withList(made.list)); }
       return;
     }
     if (!drag) return;
     if (!drag.moved) {
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
       root!.setPointerCapture(e.pointerId);
+      if (!drag.fresh) showBin();
     }
+    near = overBin(e.clientX, e.clientY);
     const d = (drag = { ...drag, x: e.clientX, y: e.clientY, moved: true });
-    const inside = !!document.elementFromPoint(e.clientX, e.clientY)?.closest('.canvas .grid');
-    const self = list.find((w) => w.id === d.id) ?? d.fresh!;
-    const rest = list.filter((w) => w.id !== d.id);
-    if (!inside) {
-      if (d.fresh && rest.length < list.length) show(withList(rest));
+    if (near) return;
+    const box = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('.canvas [data-screen]');
+    if (!box) {
+      if (d.fresh && list.some((w) => w.id === d.id)) { show(d.before); drag = { ...d, tried: '' }; }
       return;
     }
-    const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-cell]');
-    if (cell?.dataset.cell === d.id) return;
-    let i = rest.length;
-    if (cell) {
-      const b = cell.getBoundingClientRect();
-      i = rest.findIndex((w) => w.id === cell.dataset.cell) + (e.clientX > b.left + b.width / 2 ? 1 : 0);
-    }
-    if (list[i]?.id !== d.id) show(withList([...rest.slice(0, i), self, ...rest.slice(i)]));
+    const css = getComputedStyle(box), b = box.getBoundingClientRect(), left = parseFloat(css.paddingLeft) * scale, top = parseFloat(css.paddingTop) * scale, gap = (parseFloat(css.columnGap) || 0) * scale;
+    const s = Number(box.dataset.screen), high = screens[s]?.rows ?? rows, cols = spanOf(d.carried, shape), tall = tallOf(d.carried, shape);
+    const stepX = (b.width - 2 * left + gap) / shape.columns, stepY = (b.height - 2 * top + gap) / high;
+    const x = Math.round((e.clientX - b.left - left) / stepX - d.gx * cols), y = Math.round((e.clientY - b.top - top + box.scrollTop * scale) / stepY - d.gy * tall), now = [s, x, y].join();
+    if (now === d.tried) return;
+    drag = { ...d, tried: now };
+    show(withList(putAt(d.base, d.carried, shape, rows, s, x, y, cols, tall)));
   }
   /** Keeps what the drag did as a single step back. */
   function settle(before: Page[]) {
@@ -295,93 +325,63 @@
     past = [...past, before].slice(-100);
   }
   function drop() {
-    if (resize) { settle(resize.before); resize = null; }
-    if (drag?.moved) { settle(drag.before); if (list.some((w) => w.id === drag!.id)) chosen = drag.id; }
-    drag = null;
+    if (resize) { if (resize.apart) show(withList(resize.apart)); settle(resize.before); resize = null; }
+    if (drag?.moved && near) {
+      const { before, base, carried } = drag;
+      drag = null;
+      show(emptied(withList(base))); settle(before); chosen = '';
+      offerUndo(t('binGone', { name: carried.title || nameOf(carried.type) }), t('undo'), undo);
+    }
+    else if (drag?.moved) { settle(drag.before); if (list.some((w) => w.id === drag!.id)) chosen = drag.id; }
+    drag = null; near = false;
+    hideBin();
   }
   function cancel() {
     const before = drag?.moved ? drag.before : resize?.before;
     if (before) show(before);
-    drag = resize = null;
+    drag = resize = null; near = false;
+    hideBin();
   }
-  function stretch(e: PointerEvent) {
-    e.stopPropagation();
-    const w = widget!, box = (e.currentTarget as HTMLElement).parentElement!.getBoundingClientRect();
-    const gap = parseFloat(getComputedStyle(grid!).columnGap) * scale, cols = spanOf(w, shape);
-    resize = { x: e.clientX, y: e.clientY, w: cols, h: w.h, stepX: (box.width + gap) / cols, stepY: (box.height + gap) / w.h, before: pages };
+  const wayOf = (e: PointerEvent) => edgeAt((e.currentTarget as HTMLElement).getBoundingClientRect(), e.clientX, e.clientY, e.pointerType !== 'mouse');
+  /** Taken by an edge or a corner it changes its size; by the middle it moves. */
+  function take(e: PointerEvent, w: Placed) {
+    const way = e.button ? '' : wayOf(e), box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    chosen = w.id;
+    if (!way) { grab(e, null, w.id, w.title || nameOf(w.type)); return; }
+    const from = still(), o = whereIs(from, w.id);
+    resize = { way, x: e.clientX, y: e.clientY, stepX: box.width / o.cols, stepY: box.height / o.rows, before: pages, from, apart: null };
     root!.setPointerCapture(e.pointerId);
   }
+  const hover = (e: PointerEvent) => { if (!moving && e.pointerType === 'mouse') (e.currentTarget as HTMLElement).style.cursor = cursorOf(wayOf(e)); };
 
   function shortcut(e: KeyboardEvent) {
     if (e.key === 'Escape') return cancel();
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !(e.target as HTMLElement).closest('input, textarea')) { e.preventDefault(); undo(); }
+    if (e.defaultPrevented || stacking || (e.target as HTMLElement).closest('input, textarea, select')) return;
+    if (widget && e.key === 'Delete') { e.preventDefault(); remove(); }
+    if (widget && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'd') { e.preventDefault(); double(); }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
   }
   function cellKey(e: KeyboardEvent, id: string) {
-    const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+    const by = { ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowDown: [0, 1] }[e.key];
     if (!by && !['Enter', ' ', 'Delete', 'Backspace'].includes(e.key)) return;
     e.preventDefault();
     chosen = id;
-    if (by) move(by);
+    if (by) move(by[0], by[1]);
     else if (e.key === 'Delete' || e.key === 'Backspace') remove();
   }
   const nothing = () => {};
 
   // ---- The bars ----
-  type Drawer = 'more' | 'look' | 'accent' | 'background';
-  /** What a widget has beyond a line's worth opens over the bar, and closes when another one is chosen. */
-  let drawer = $state<{ id: string; what: Drawer } | null>(null);
-  const opened = $derived(drawer && drawer.id === focus?.id ? drawer.what : '');
-  const toggle = (what: Drawer) => { drawer = opened === what ? null : { id: focus!.id, what }; };
-  const withMore: WidgetType[] = ['chat', 'discord', 'speed', 'capture', 'parcels', 'status', 'sports', 'news', 'home', 'translator', 'frame', 'note', 'lyrics', 'player'];
-  let shelf = $state<HTMLElement>();
-  let edges = $state({ left: false, right: false });
-  function measure() { if (shelf) edges = { left: shelf.scrollLeft > 2, right: shelf.scrollLeft + shelf.clientWidth < shelf.scrollWidth - 2 }; }
-  $effect(() => { void found; if (!shelf) return; const o = new ResizeObserver(measure); o.observe(shelf); measure(); return () => o.disconnect(); });
-  const slideShelf = (by: number) => shelf?.scrollBy({ left: by * shelf.clientWidth * .8, behavior: 'smooth' });
+  /** What a widget has opens over the bar, and closes when another one is chosen. */
+  let drawer = $state<{ id: string; what: Panel } | null>(null);
+  const opened = $derived<Panel>(drawer && drawer.id === focus?.id ? drawer.what : '');
 </script>
 
 <svelte:window bind:innerHeight={windowHeight} onpointermove={dragged} onpointerup={drop} onpointercancel={cancel} onkeydown={shortcut} onpagehide={forget} onbeforeunload={(e) => { if (dirty) e.preventDefault(); }} />
 
-{#snippet swatches(label: Key, key: 'accent' | 'background', value: string, colors: string[])}
-  <div class="field"><span>{t(label)}</span>
-    <div class="swatches">
-      <button type="button" class="swatch own" aria-pressed={value === ''} title={t('themeColor')} aria-label={t('themeColor')} onclick={() => edit({ [key]: '' })}>T</button>
-      {#each colors as c}<button type="button" class="swatch" style:background={c} aria-pressed={value === c} aria-label={c} onclick={() => edit({ [key]: c })}></button>{/each}
-      <label class="swatch pick" title={t('otherColor')} style:background={value && !colors.includes(value) ? value : null}>
-        <Plus size={14} /><input type="color" aria-label={t('otherColor')} value={value || '#5b8cff'} oninput={(e) => edit({ [key]: e.currentTarget.value }, key)} />
-      </label>
-    </div>
-  </div>
-{/snippet}
-
-{#snippet stepper(label: Key, value: number, max: number, set: (n: number) => void)}
-  <div class="field"><span>{t(label)}</span>
-    <span class="stepper">
-      <button aria-label="{t(label)} −" disabled={value <= 1} onclick={() => set(value - 1)}>−</button><b>{value}</b><button aria-label="{t(label)} +" disabled={value >= max} onclick={() => set(value + 1)}>+</button>
-    </span>
-  </div>
-{/snippet}
-{#snippet pick(label: Key, options: [string, string][], usual: string[], most: number)}
-  {@const on = focus!.source.split(',').filter(Boolean).length ? focus!.source.split(',').filter(Boolean) : usual}
-  <div class="field"><span>{t(label)}</span>
-    <div class="chips">{#each options as [id, name] (id)}
-      <button type="button" aria-pressed={on.includes(id)} disabled={!on.includes(id) && on.length >= most}
-        onclick={() => { const next = on.includes(id) ? on.filter((x) => x !== id) : [...on, id]; edit({ source: next.join(',') }); }}>{name}</button>
-    {/each}</div>
-  </div>
-{/snippet}
-
-{#snippet source(label: Key, none: Key, options: [string, string][])}
-  <label class="field"><span>{t(label)}</span>
-    <select value={focus!.source} onchange={(e) => edit({ source: e.currentTarget.value })}>
-      <option value="">{t(none)}</option>{#each options as [v, name]}<option value={v}>{name}</option>{/each}
-    </select>
-  </label>
-{/snippet}
-
 <div class="editor" class:dragging={drag?.moved} bind:this={root}>
   <div class="bar-top">
-    <div class="tabs" title={t('dragToSort')} use:sideways={page.id} use:sortable={{ move: (a, b) => change(moveTo(pages, (p) => p.id, a, b), 'sort-pages'), done: () => (typing = '') }}>
+    <div class="tabs" title={t('dragToSort')} use:sideways={page.id} use:sortable={{ move: (a, b) => change(moveTo(pages, (p) => p.id, a, b), 'sort-pages'), done: () => (typing = ''), drop: dropPage, drops: () => pages.length > 1 }}>
       {#each pages as p (p.id)}
         <button data-sort={p.id} aria-current={p.id === page.id ? 'page' : undefined} onclick={() => { pageId = p.id; chosen = ''; }}>{pageName(p, t)}</button>
       {/each}
@@ -399,17 +399,7 @@
   {#if error}<p class="error" role="alert">{t(error)}</p>{/if}
 
   <div class="strip library">
-    <input type="search" aria-label={t('searchWidget')} placeholder={t('searchWidget')} bind:value={query} />
-    <button class="arrow" aria-label={t('previous')} disabled={!edges.left} onclick={() => slideShelf(-1)}><Before size={18} /></button>
-    <div class="items" bind:this={shelf} onscroll={measure} use:sideways>
-      {#each found as [cat, items] (cat)}
-        <span class="cat">{t(cat)}</span>
-        {#each items as [type, , Icon] (type)}
-          <button title={t('dragHint')} onclick={() => add(type)} onpointerdown={(e) => { const w = create(type, form); grab(e, w, w.id, nameOf(type)); }}><Icon size={17} /><span>{nameOf(type)}</span></button>
-        {/each}
-      {:else}<span class="muted">{t('noWidget')}</span>{/each}
-    </div>
-    <button class="arrow" aria-label={t('next')} disabled={!edges.right} onclick={() => slideShelf(1)}><Next size={18} /></button>
+    <WidgetGallery {live} {form} {t} {now} grid={[shape.columns, form === 'phone' ? phoneRows : maxRows]} row {add} grab={(e, w, name) => grab(e, w, w.id, name)} />
   </div>
 
   <div class="canvas" bind:clientWidth={room}>
@@ -418,35 +408,24 @@
         <div class="cell" class:plain={w.plain} class:chosen={chosen === w.id} class:unsaved={!known.has(w.id)} class:held={drag?.moved && drag.id === w.id} data-cell={w.id} style={cardStyle(w)}
           role="button" tabindex="0" aria-label={w.title || nameOf(w.type)} aria-pressed={chosen === w.id}
           style:grid-column={column} style:grid-row={row}
-          onpointerdown={(e) => { chosen = w.id; grab(e, null, w.id, w.title || nameOf(w.type)); }} onkeydown={(e) => cellKey(e, w.id)}>
+          onpointermove={hover} onpointerdown={(e) => take(e, w)} onkeydown={(e) => cellKey(e, w.id)}>
           <div class="inside" inert><Cell {w} {shape} {live} {t} {now} armed="" showing={(chosen === w.id && child?.id) || w.stack?.[0]?.id || '-'} sure={() => false} act={async () => null} say={nothing} onkill={nothing} /></div>
-          <!-- svelte-ignore a11y_no_static_element_interactions (the size steppers in the bar below do the same by keyboard) -->
-          {#if chosen === w.id}<i class="handle" onpointerdown={stretch}></i>{/if}
+          {#if resize && chosen === w.id}<b class="measure">{spanOf(w, shape)} × {tallOf(w, shape)}</b>{/if}
         </div>
       {/snippet}
-      {#each phoneScreens ?? [null] as spots, k}
-        {#if phoneScreens && phoneScreens.length > 1}<span class="muted">{t('screenOf', { n: String(k + 1), m: String(phoneScreens.length) })}</span>{/if}
+      {#each screens as o, k}
+        {#if screens.length > 1}<span class="muted">{t('screenOf', { n: String(k + 1), m: String(screens.length) })}</span>{/if}
         <div class="frame" style:width="{size[0] * scale}px" style:height="{size[1] * scale}px">
           <div class="screen" style:width="{size[0]}px" style:height="{size[1]}px" style:transform="scale({scale})" style:--px="{1 / scale}px">
             <div class="label top">Phone Deck · {pageName(page, t)}</div>
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="grid" class:phone={!!spots} bind:this={grid} style:grid-template-columns="repeat({shape.columns}, minmax(0, 1fr))"
-              style:grid-template-rows={spots ? `repeat(${phoneRows}, minmax(0, 1fr))` : undefined} onclick={(e) => { if (e.target === e.currentTarget) chosen = ''; }}>
-              {#if spots}
-                {#each spots as s (s.w.id)}{@render cellOf(s.w, `${s.col} / span ${s.cols}`, `${s.row} / span ${s.rows}`)}{/each}
-              {:else}
-                {#each list as w (w.id)}{@render cellOf(w, `span ${spanOf(w, shape)}`, `span ${w.h}`)}
-                {:else}<p class="empty">{t('emptyPage')}<br />{t('hiddenHere')}</p>{/each}
-              {/if}
+            <div class="grid" class:phone={form === 'phone'} data-screen={k} bind:this={grid} style:grid-template-columns="repeat({shape.columns}, minmax(0, 1fr))"
+              style:grid-template-rows={form === 'phone' ? `repeat(${o.rows}, minmax(0, 1fr))` : undefined} onclick={(e) => { if (e.target === e.currentTarget) chosen = ''; }}>
+              {#each o.spots as s (s.w.id)}{@render cellOf(s.w, `${s.col} / span ${s.cols}`, `${s.row} / span ${s.rows}`)}
+              {:else}{#if !moving}<p class="empty">{t('emptyPage')}<br />{t('hiddenHere')}</p>{/if}{/each}
+              {#if moving}{#each freeCells(o, shape.columns) as [x, y] (`${x},${y}`)}<i class="free" style:grid-column={x} style:grid-row={y}></i>{/each}{/if}
             </div>
             <div class="dots" style:gap="{Math.max(3, Math.min(26, (size[0] - 40) / pages.length - 18))}px">{#each pages.filter((p) => p[form].length || p === page) as p (p.id)}{@const Icon = pageIcon(p, form)}<span class:on={p === page}><Icon size="1.15em" /></span>{/each}</div>
-          </div>
-        </div>
-      {:else}
-        <div class="frame" style:width="{size[0] * scale}px" style:height="{size[1] * scale}px">
-          <div class="screen" style:width="{size[0]}px" style:height="{size[1]}px" style:transform="scale({scale})" style:--px="{1 / scale}px">
-            <div class="label top">Phone Deck · {pageName(page, t)}</div>
-            <div class="grid" bind:this={grid}><p class="empty">{t('emptyPage')}<br />{t('hiddenHere')}</p></div>
           </div>
         </div>
       {/each}
@@ -455,149 +434,31 @@
     </div>
 
     <div class="props">
-      {#if widget?.type === 'stack'}
-        {@const parts = widget.stack ?? []}
-        <div class="strip stack">
-          <h2><StackIcon size={17} />{t('w_stack')}</h2>
-          <div class="parts" title={t('dragToSort')} use:sideways={child?.id} use:sortable={{ move: (a, b) => inStack((l) => moveTo(l, (x) => x.id, a, b), 'sort-stack'), done: () => (typing = '') }}>
-            {#each parts as x (x.id)}
-              <span class="part" data-sort={x.id} class:on={x.id === child?.id}>
-                <button aria-pressed={x.id === child?.id} onclick={() => (part = x.id)}><Grip size={14} />{x.title || nameOf(x.type)}</button>
-                {#if parts.length > 1}<button class="out" aria-label="{t('remove')}: {x.title || nameOf(x.type)}" onclick={() => inStack((l) => l.filter((y) => y.id !== x.id))}><Cross size={14} /></button>{/if}
-              </span>
-            {/each}
-          </div>
-          {#if parts.length < maxStack}
-            <select aria-label={t('stackAdd')} value="" onchange={(e) => { const type = e.currentTarget.value as WidgetType; e.currentTarget.value = ''; if (type) addToStack(type); }}>
-              <option value="">+ {t('stackAdd')}</option>
-              {#each library as [cat, items] (cat)}<optgroup label={t(cat)}>{#each items.filter(([type]) => type !== 'stack') as [type] (type)}<option value={type}>{nameOf(type)}</option>{/each}</optgroup>{/each}
-            </select>
-          {/if}
-          <label class="field side"><span>{t('stackTurn')}</span>
-            <select value={widget.turn ?? 0} onchange={(e) => { const turn = Number(e.currentTarget.value); everywhere((w) => ({ ...w, turn })); }}>{#each turns as n (n)}<option value={n}>{n === 0 ? t('stackNever') : n === 60 ? t('everyMinute') : t('everySeconds', { n: String(n) })}</option>{/each}</select>
-          </label>
-          {#if parts.length === 1}<button onclick={unstack}>{t('unstack')}</button>{/if}
-        </div>
-      {/if}
-      {#if focus && opened}
-        {@const w = focus}
-        <div class="strip drawer">
-          {#if opened === 'more'}
-        {#if w.type === 'chat'}
-          <label class="field"><span>{t('chatChannel')}</span><input maxlength="60" value={w.source} placeholder="mi_canal" autocapitalize="off" autocomplete="off" spellcheck="false" oninput={(e) => edit({ source: e.currentTarget.value }, 'source')} /></label>
-        {:else if w.type === 'discord'}
-          <small class="muted">{t('discordHelp')}</small>
-        {:else if w.type === 'speed'}
-          <small class="muted">{t('speedHelp')}</small>
-        {:else if w.type === 'capture'}
-          <small class="muted">{t('captureHelp')}</small>
-        {:else if w.type === 'parcels'}
-          <small class="muted">{t('parcelHelp')}</small>
-        {:else if w.type === 'status'}
-          {@render pick('statusWhich', services.map((s) => [s.id, s.name]), defaultServices, 12)}
-        {:else if w.type === 'sports'}
-          {@render pick('sportsLeagues', leagues.map((l) => [l.id, l.name]), defaultLeagues, 8)}
-          <label class="field"><span>{t('sportsTeams')}</span><input maxlength="300" value={w.text} placeholder="Real Madrid, Nacional, Lakers" oninput={(e) => edit({ text: e.currentTarget.value }, 'text')} /></label>
-          <small class="muted">{t('sportsHelp')}</small>
-        {:else if w.type === 'news'}
-          {@render pick('newsSections', [...sections.map((s) => [s, t(`news_${s}` as Key)] as [string, string])], defaultSections, 8)}
-          <label class="field"><span>{t('newsFeeds')}</span><textarea rows="4" maxlength="2000" value={w.text} placeholder="https://…/rss.xml" oninput={(e) => edit({ text: e.currentTarget.value }, 'text')}></textarea></label>
-          <div class="field"><span>{t('newsSuggest')}</span>
-            <div class="chips">{#each feedSuggestions as [name, url] (url)}
-              <button type="button" aria-pressed={w.text.includes(url)} onclick={() => edit({ text: w.text.includes(url) ? w.text.split(/\s+/).filter((x) => x && x !== url).join('\n') : [w.text.trim(), url].filter(Boolean).join('\n') })}>{name}</button>
-            {/each}</div>
-          </div>
-          <label class="row"><span>{t('newsHere')}</span><input type="checkbox" role="switch" checked={w.look === 'here'} onchange={(e) => edit({ look: e.currentTarget.checked ? 'here' : '' })} /></label>
-        {:else if w.type === 'home'}
-          <label class="field"><span>{t('homeButtons')}</span><textarea rows="4" maxlength="400" value={w.text} placeholder={`${t('homeLights')}\n${t('homeTv')}\n${t('homeAir')}`} oninput={(e) => edit({ text: e.currentTarget.value }, 'text')}></textarea></label>
-          <small class="muted">{t('homeHelp')}</small>
-        {:else if w.type === 'translator'}
-          {@const pair = pairOf(w.source)}
-          <div class="pair">
-            <label class="field"><span>{t('translateFrom')}</span>
-              <select value={pair[0].code} onchange={(e) => edit({ source: `${e.currentTarget.value}>${pair[1].code}` })}>{#each languages as l (l.code)}<option value={l.code}>{l.name}</option>{/each}</select>
-            </label>
-            <label class="field"><span>{t('translateTo')}</span>
-              <select value={pair[1].code} onchange={(e) => edit({ source: `${pair[0].code}>${e.currentTarget.value}` })}>{#each languages as l (l.code)}<option value={l.code}>{l.name}</option>{/each}</select>
-            </label>
-          </div>
-          <small class="muted">{t('translateHelp')}</small>
-        {:else if w.type === 'frame'}
-          {@const fromPhone = w.source.startsWith('phone:')}
-          <div class="field"><span>{t('frameFrom')}</span>
-            <div class="chips">
-              <button type="button" aria-pressed={!fromPhone} onclick={() => edit({ source: 'pc:' })}>{t('framePc')}</button>
-              <button type="button" aria-pressed={fromPhone} onclick={() => { edit({ source: 'phone:' }); loadAlbums(); }}>{t('framePhone')}</button>
-            </div>
-          </div>
-          {#if fromPhone}
-            {#if !phoneApp?.albums}<small class="muted">{t('frameAppOnly')}</small>
-            {:else if albums === 'permission'}<small class="muted">{t('framePermission')}</small><button type="button" onclick={loadAlbums}>{t('frameRetry')}</button>
-            {:else}
-              <label class="field"><span>{t('frameAlbum')}</span>
-                <select value={w.source.slice(6)} onfocus={() => { if (!albums) loadAlbums(); }} onchange={(e) => edit({ source: `phone:${e.currentTarget.value}` })}>
-                  <option value="">{t('choose')}</option>{#each albums ?? [] as a (a.id)}<option value={a.id}>{a.name} ({a.count})</option>{/each}
-                </select>
-              </label>
-            {/if}
-          {:else}
-            <label class="field"><span>{t('frameFolder')}</span><input maxlength="190" value={w.source.replace(/^pc:/, '')} placeholder="%USERPROFILE%\iCloudPhotos" autocomplete="off" spellcheck="false" oninput={(e) => edit({ source: `pc:${e.currentTarget.value}` }, 'source')} /></label>
-            <small class="muted">{t('frameFolderHelp')}</small>
-          {/if}
-        {:else if w.type === 'lyrics' || w.type === 'player'}
-          <label class="row"><span>{t('lyricsOn')}</span><input type="checkbox" role="switch" checked={w.source === 'on'} onchange={(e) => edit({ source: e.currentTarget.checked ? 'on' : '' })} /></label>
-          <small class="muted">{t('lyricsHelp')}</small>
-        {:else if w.type === 'note'}
-          <label class="field"><span>{t('text')}</span><textarea rows="5" maxlength="2000" value={w.text} oninput={(e) => edit({ text: e.currentTarget.value }, 'text')}></textarea></label>
-        {/if}
-          {:else if opened === 'look'}
-        <div class="looks"><LookPick {w} {t} onpick={(look) => edit({ look })} /></div>
-        {#if w.type === 'clock'}
-          <label class="field"><span>{t('hours')}</span>
-            <select value={w.hours} onchange={(e) => edit({ hours: e.currentTarget.value as Placed['hours'] })}><option value="">{t('hoursAuto')}</option><option value="12">{t('h12')}</option><option value="24">{t('h24')}</option></select>
-          </label>
-          <label class="row"><span>{t('showSeconds')}</span><input type="checkbox" role="switch" checked={w.seconds} onchange={(e) => edit({ seconds: e.currentTarget.checked })} /></label>
-        {/if}
-          {:else if opened === 'accent'}
-        {@render swatches('accentColor', 'accent', w.accent, ['#5b8cff', '#3ecf8e', '#f5a524', '#ff6b6b', '#d4537e', '#8b7cf6', '#22c3c3'])}
-          {:else}
-        {#if !w.plain}{@render swatches('backgroundColor', 'background', w.background, ['#0c2a4d', '#0b3a30', '#3d2606', '#2a2361', '#4a1b0c', '#e6f1fb', '#fdf0d9'])}{/if}
-        <label class="row"><span>{t('plain')}</span><input type="checkbox" role="switch" checked={w.plain} onchange={(e) => edit({ plain: e.currentTarget.checked, background: '' })} /></label>
-          {/if}
-        </div>
-      {/if}
       <div class="strip options">
       {#if widget && focus}
-        {@const w = focus}
-        <h2>{nameOf(w.type)}</h2>
-        {#if w.type !== 'stack'}<label class="field"><span>{t('title')}</span><input maxlength="40" value={w.title} placeholder={nameOf(w.type)} oninput={(e) => edit({ title: e.currentTarget.value }, 'title')} /></label>{/if}
-        {#if w.type === 'button'}
-          <label class="field"><span>{t('whichButton')}</span>
-            <select value={w.source} onchange={(e) => edit({ source: e.currentTarget.value })}>
-              <option value="">{t('choose')}</option>
-              {#each groups as g (g.id)}<optgroup label={g.name}>{#each g.buttons as b (b.id)}<option value={b.id}>{b.name}</option>{/each}</optgroup>{/each}
-            </select>
-          </label>
-        {:else if w.type === 'buttons'}{@render source('whichGroup', 'anyGroup', groups.map((g) => [g.id, g.name]))}
-        {:else if w.type === 'disk'}{@render source('whichDisk', 'mainDisk', (live.snap?.disks ?? []).map((d) => [d.name, d.name]))}
-        {/if}
-        <div class="sizes" title={t('uprightOnly')}>
-          {@render stepper('columnsOf', spanOf(widget, shape), shape.columns, (n) => setSize(n, widget!.h))}
-          {@render stepper('rowsOf', widget.h, form === 'phone' ? phoneRows : maxRows, (n) => setSize(spanOf(widget!, shape), n))}
-        </div>
-        {#if withMore.includes(w.type)}<button aria-expanded={opened === 'more'} onclick={() => toggle('more')}>{t('widgetOptions')}</button>{/if}
-        {#if looksOf(w.type).length}<button aria-expanded={opened === 'look'} onclick={() => toggle('look')}>{t(isChart(w.type) ? 'chart' : 'look')}</button>{/if}
-        {#if w.type !== 'stack'}<button aria-expanded={opened === 'accent'} onclick={() => toggle('accent')}><i class="ink" style:background={w.accent || 'var(--accent)'}></i>{t('barColor')}</button>
-        <button aria-expanded={opened === 'background'} onclick={() => toggle('background')}><i class="ink" style:background={w.background || 'var(--card)'}></i>{t('barBackground')}</button>{/if}
-        {#if widget.type !== 'stack'}<button title={t('makeStackHelp')} onclick={makeStack}><StackIcon size={16} />{t('makeStack')}</button>{/if}
-        <label class="field"><span>{t('barShowOn')}</span>
-          <select value={shownOn} onchange={(e) => showOn(e.currentTarget.value)}><option value="both">{t('onBoth')}</option><option value="phone">{t('onPhone')}</option><option value="tablet">{t('onTablet')}</option></select>
-        </label>
-        <span class="end">
-          <button aria-label={t('moveWidgetBack')} title={t('moveWidgetBack')} disabled={list[0].id === widget.id} onclick={() => move(-1)}><Left size={18} /></button>
-          <button aria-label={t('moveWidgetOn')} title={t('moveWidgetOn')} disabled={list[list.length - 1].id === widget.id} onclick={() => move(1)}><Right size={18} /></button>
-          <button class="danger" title={t('removeWidget')} onclick={remove}><Trash size={17} />{t('barRemove')}</button>
-        </span>
+        <EditBar {live} {now} w={widget} {focus} {shape} most={form === 'phone' ? phoneRows : maxRows} {t} {lang} {groups} disks={(live.snap?.disks ?? []).map((d) => d.name)}
+          open={opened} onopen={(what) => (drawer = what ? { id: focus!.id, what } : null)} {edit} look={(look) => { const { source } = restyled(focus!, look); edit({ look, source }); }} size={setSize} stack={makeStack} {double} {remove}>
+          {#snippet parts()}
+            {@const list = widget!.stack ?? []}
+            <div class="parts" title={t('dragToSort')} use:sideways={child?.id} use:sortable={{ move: (a, b) => inStack((l) => moveTo(l, (x) => x.id, a, b), 'sort-stack'), done: () => (typing = ''), drop: dropPart, drops: () => list.length > 1 }}>
+              {#each list as x (x.id)}
+                <span class="part" data-sort={x.id} class:on={x.id === child?.id}>
+                  <button aria-pressed={x.id === child?.id} onclick={() => { part = x.id; drawer = { id: x.id, what: 'stack' }; }}><Grip size={14} />{x.title || nameOf(x.type)}</button>
+                  {#if list.length > 1}<button class="out" aria-label="{t('remove')}: {x.title || nameOf(x.type)}" onclick={() => inStack((l) => l.filter((y) => y.id !== x.id))}><Cross size={14} /></button>{/if}
+                </span>
+              {/each}
+            </div>
+            {#if list.length < maxStack}<button class="small" onclick={() => (stacking = true)}><Plus size={16} />{t('stackAdd')}</button>{/if}
+            <span class="chips"><span class="muted">{t('stackTurn')}</span>{#each turns as n (n)}<button aria-pressed={(widget!.turn ?? 0) === n} onclick={() => everywhere((w) => ({ ...w, turn: n }))}>{n === 0 ? t('stackNever') : n === 60 ? t('everyMinute') : t('everySeconds', { n: String(n) })}</button>{/each}</span>
+            {#if list.length === 1}<button class="small" onclick={unstack}>{t('unstack')}</button>{/if}
+          {/snippet}
+          {#snippet places()}
+            <span class="chips"><span class="muted">{t('barShowOn')}</span>{#each [['both', 'onBoth'], ['phone', 'onPhone'], ['tablet', 'onTablet']] as const as [v, name] (v)}<button aria-pressed={shownOn === v} onclick={() => showOn(v)}>{t(name)}</button>{/each}</span>
+            <button class="small" aria-label={t('moveWidgetBack')} title={t('moveWidgetBack')} onclick={() => move(-1, 0)}><Left size={18} /></button>
+            <button class="small" aria-label={t('moveWidgetOn')} title={t('moveWidgetOn')} onclick={() => move(1, 0)}><Right size={18} /></button>
+            <small class="muted">{t('uprightOnly')}</small>
+          {/snippet}
+        </EditBar>
       {:else}
         {@const i = pages.indexOf(page)}
         <h2>{t('pageProps')}</h2>
@@ -616,7 +477,8 @@
     </div>
   <div class="foot muted"><span>{t('devicesNow', { n: String(online) })}</span><span role="status">{t(dirty ? 'unsaved' : 'allSaved')}</span></div>
 </div>
-{#if drag?.moved}<div class="ghost" style:left="{drag.x}px" style:top="{drag.y}px">{drag.name}</div>{/if}
+{#if stacking}<WidgetGallery {live} {form} {t} {now} title={t('stackAdd')} without={['stack']} add={addToStack} onclose={() => (stacking = false)} />{/if}
+{#if drag?.moved}<div class="ghost" class:near style:left="{drag.x}px" style:top="{drag.y}px">{drag.name}</div>{/if}
 
 <style>
   .editor { display: flex; flex-direction: column; gap: 12px; }
@@ -636,17 +498,10 @@
   button:disabled { opacity: .45; cursor: default; }
   /* Every menu lies along its own line: the widgets above the phone, what is chosen below it. */
   .strip { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .library input { width: 10.5rem; flex: none; }
-  .items { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-  .items::-webkit-scrollbar { display: none; }
-  .items button { display: flex; align-items: center; gap: 7px; padding: 6px 10px; font-size: .88rem; white-space: nowrap; cursor: grab; flex: none; user-select: none; }
-  .items button:hover { border-color: var(--accent); }
-  .items button > :global(svg) { flex: none; }
-  .arrow { display: flex; padding: 6px; flex: none; }
-  .cat { color: var(--muted); font-size: .8rem; margin-left: 8px; flex: none; white-space: nowrap; }
-  .cat:first-child { margin-left: 0; }
+  .library > :global(*) { flex: 1; }
+  .small { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: .88rem; }
   .canvas { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; text-align: center; }
-  .frame { border-radius: 14px; outline: 6px solid var(--line); margin: 6px; overflow: hidden; background: var(--bg); text-align: left; }
+  .frame { border-radius: calc(14px * var(--round)); outline: 6px solid var(--line); margin: 6px; overflow: hidden; background: var(--bg); text-align: left; }
   .screen { transform-origin: 0 0; display: flex; flex-direction: column; }
   .top { flex: none; padding: 8px 14px 4px; }
   .screen .grid { flex: 1 1 0; min-height: 0; }
@@ -656,8 +511,10 @@
   .cell.chosen, .cell:focus-visible { outline: calc(2 * var(--px)) solid var(--accent); outline-offset: 0; }
   .cell.unsaved { border: calc(1.5 * var(--px)) dashed var(--ok); }
   .cell.held { opacity: .45; }
+  .ghost.near { opacity: .5; }
   .inside { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: inherit; gap: inherit; overflow: hidden; }
-  .handle { position: absolute; right: 0; bottom: 0; width: calc(18 * var(--px)); height: calc(18 * var(--px)); border-radius: calc(var(--radius) * .6) 0 var(--radius); background: var(--accent); cursor: nwse-resize; touch-action: none; z-index: 1; }
+  .free { border: calc(1.5 * var(--px)) dashed var(--line); border-radius: calc(12px * var(--round)); min-height: 0; }
+  .measure { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: calc(4 * var(--px)) calc(14 * var(--px)); border-radius: var(--pill); background: var(--accent); color: var(--on-accent); font-size: calc(18 * var(--px)); white-space: nowrap; }
   .tall { color: var(--warn); font-size: .9rem; }
   .empty { grid-column: 1 / -1; align-self: center; text-align: center; color: var(--muted); }
   .dots { flex: none; display: flex; justify-content: center; align-items: center; gap: 26px; height: 34px; }
@@ -668,55 +525,30 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chips button { padding: 5px 10px; font-size: .85rem; }
   .chips button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
-  .swatches { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
-  .swatch { width: 24px; height: 24px; border-radius: 50%; padding: 0; border: 1px solid var(--line); display: grid; place-items: center; font-size: .7rem; position: relative; flex: none; }
-  .swatch[aria-pressed='true'] { outline: 2px solid var(--text); outline-offset: 2px; }
-  .swatch.own { background: var(--bg); color: var(--muted); }
-  .swatch.pick { border-style: dashed; cursor: pointer; color: var(--muted); }
-  .swatch.pick input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
   .props { position: sticky; bottom: 8px; z-index: 3; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .props .strip { flex-wrap: wrap; box-shadow: 0 6px 22px rgb(0 0 0 / .28); }
-  .looks { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
   .options h2 { margin: 0 4px 0 0; white-space: nowrap; }
   .options .field { flex-direction: row; align-items: center; gap: 7px; white-space: nowrap; }
   .props .options { gap: 8px; }
   .options .field, .options .check { font-size: .86rem; }
   .options .field input { width: 7.5rem; padding: 6px 8px; font-size: .86rem; }
-  .options .field select { max-width: 8.6rem; padding: 6px 8px; font-size: .86rem; }
   .options > button, .end button { padding: 6px 10px; font-size: .88rem; }
-  .options .stepper button { padding: 5px 8px; }
   .options button { display: flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; }
-  .options [aria-expanded='true'] { border-color: var(--accent); color: var(--accent); }
-  .sizes { display: flex; gap: 8px; }
   .end { display: flex; gap: 8px; margin-left: auto; }
-  .stack h2 { display: flex; align-items: center; gap: 7px; margin: 0; white-space: nowrap; }
-  .stack select, .stack > button { padding: 6px 8px; font-size: .86rem; max-width: 12rem; }
-  .side { flex-direction: row; align-items: center; gap: 7px; white-space: nowrap; }
   .parts { flex: 0 1 auto; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-  .part { display: flex; flex: none; border: 1px solid var(--line); border-radius: 999px; }
+  .part { display: flex; flex: none; border: 1px solid var(--line); border-radius: var(--pill); }
   .part.on { border-color: var(--accent); }
   .part button { display: flex; align-items: center; gap: 5px; border: 0; background: none; padding: 5px 10px; font-size: .86rem; white-space: nowrap; cursor: grab; }
   .part.on button { color: var(--accent); }
   .part .out { padding: 5px 9px 5px 2px; color: var(--muted); cursor: pointer; }
   .part:global(.held) { outline: 1.5px dashed var(--accent); }
-  .ink { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line); flex: none; }
-  .drawer { gap: 10px 20px; max-height: 40vh; overflow-y: auto; }
-  .drawer > .field:has(textarea), .drawer > .field:has(input:not([type])) { flex: 1 1 18rem; }
-  .drawer small { flex: 1 1 100%; }
-  .pair { display: flex; gap: 12px; }
-  .stepper { display: flex; align-items: center; border: 1px solid var(--line); border-radius: calc(var(--radius) * .6); }
-  .stepper button { border: 0; background: none; padding: 6px 11px; }
-  .drawer .row { font-size: .9rem; gap: 10px; }
-  input[type='color'] { width: 100%; height: 34px; padding: 0; border: 0; background: none; }
-  textarea { font: inherit; color: inherit; resize: vertical; }
   .foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  .ghost { position: fixed; transform: translate(12px, 12px); pointer-events: none; background: var(--accent); color: var(--on-accent); border-radius: 8px; padding: 5px 10px; font-size: .88rem; z-index: 10; }
+  .ghost { position: fixed; transform: translate(12px, 12px); pointer-events: none; background: var(--accent); color: var(--on-accent); border-radius: calc(8px * var(--round)); padding: 5px 10px; font-size: .88rem; z-index: 10; }
   @media (max-width: 760px) {
     .bar-top { flex-direction: column; }
     .tools { flex-wrap: wrap; }
     .library { flex-wrap: wrap; }
-    .library input { width: 100%; }
-    .props .options, .props .stack { flex-wrap: nowrap; overflow-x: auto; }
-    .options > :global(*), .stack > :global(*) { flex: none; }
+    .props .options { flex-wrap: nowrap; overflow-x: auto; }
+    .options > :global(*) { flex: none; }
   }
 </style>

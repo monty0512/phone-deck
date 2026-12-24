@@ -91,7 +91,7 @@
   @container cell (max-height: 9.5rem) { .cover, .media:not(.wide) .cover { width: 2.8rem; height: 2.8rem; } .media :global(.transport .main) { width: 2.7rem; height: 2.7rem; } .media :global(.volume), .media :global(.transport .mode) { display: none; } .song b { font-size: 1rem; -webkit-line-clamp: 1; line-clamp: 1; } .from { display: none; } }
   @container screen (min-width: 600px) and (min-height: 600px) { .cover, .media:not(.wide) .cover { width: clamp(5rem, 36cqmin, 15rem); height: clamp(5rem, 36cqmin, 15rem); } .song b { font-size: 1.45rem; } }
   /* One column: the volume is a line across, with no number, and its button does not go over the edge. */
-  @container cell (max-width: 13rem) { .media :global(.volume) { min-width: 0; gap: 4px; } .media :global(.volume .n), .media :global(.volume > svg) { display: none; } .media :global(.transport) { gap: 0; } .controls { gap: 4px; } .from { display: none; } :global(.cell:has(> .media, > .inside > .media)) { gap: 8px; } }
+  @container cell (max-width: 13rem) { .media :global(.volume) { min-width: 0; gap: 4px; } .media :global(.volume .n) { display: none; } .media :global(.transport) { gap: 0; } .controls { gap: 4px; } .from { display: none; } :global(.cell:has(> .media, > .inside > .media)) { gap: 8px; } }
   .empty { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; color: var(--text); overflow: hidden; }
   .empty > :global(svg) { width: 2.4rem; height: 2.4rem; color: var(--accent); flex: none; }
   @container cell (max-height: 9.5rem) { .empty > :global(svg) { display: none; } }

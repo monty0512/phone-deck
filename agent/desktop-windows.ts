@@ -52,7 +52,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'photo' { [DeskPilot.Photos]::Get([string]$r.path, [int]$r.max) }
       'games' { @{ list = @([DeskPilot.Play]::Games()) } }
       'launch' { [DeskPilot.Play]::Launch([string]$r.id) }
-      'game-cover' { @{ data = [DeskPilot.Play]::Cover([string]$r.app) } }
+      'game-cover' { @{ data = [DeskPilot.Play]::Cover([string]$r.id) } }
       'window' { [DeskPilot.Wins]::Act([string]$r.id, [string]$r.action) }
       'close-named' { [DeskPilot.Wins]::CloseApp([string]$r.name) -gt 0 }
       'find' { @{ list = [DeskPilot.Finder]::Files([string]$r.query) } }
@@ -117,7 +117,7 @@ export class WindowsDesktop implements Desktop {
   photo(file: string, max: number) { return this.ask({ do: 'photo', path: file, max }) as Promise<Photo | null>; }
   async games() { return (await this.ask({ do: 'games' }))?.list ?? null; }
   async launchGame(id: string) { return (await this.ask({ do: 'launch', id })) === true; }
-  async gameCover(app: string) { const r = await this.ask({ do: 'game-cover', app }); return r?.data ? Buffer.from(r.data, 'base64') : null; }
+  async gameCover(id: string) { const r = await this.ask({ do: 'game-cover', id }); return r?.data ? Buffer.from(r.data, 'base64') : null; }
   async screens(): Promise<ScreenInfo[]> { return (await this.ask({ do: 'screens' }))?.list ?? []; }
   async setBrightness(id: string, value: number) { return (await this.ask({ do: 'brightness', id, value })) === true; }
   async displayMode(mode: DisplayMode) { return (await this.ask({ do: 'display', mode })) === true; }

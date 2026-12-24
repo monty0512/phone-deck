@@ -59,7 +59,7 @@
   .head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: none; }
   .state { font-size: .8rem; color: var(--muted); white-space: nowrap; }
   .state.on { color: var(--ok); }
-  .mic.mic, .key.key { min-height: 0; border: 0; border-radius: 14px; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; transition: transform .12s, background .2s; }
+  .mic.mic, .key.key { min-height: 0; border: 0; border-radius: calc(14px * var(--round)); background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; transition: transform .12s, background .2s; }
   .mic:active, .key:active { transform: scale(.96); }
   /* The microphone: name, live bars and dB in one wide button. */
   .mic.mic { flex: 1.4 1 0; display: flex; align-items: center; gap: clamp(6px, 3cqmin, 14px); padding: 6px clamp(8px, 4cqmin, 16px); }

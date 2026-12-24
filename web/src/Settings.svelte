@@ -21,7 +21,8 @@
   import { onMount } from 'svelte';
   import { groupsOf, systems } from '../../shared/systems.ts';
   import { systemName } from './systems.ts';
-  import { builtInThemes, restMinutes } from '../../shared/types.ts';
+  import { restMinutes } from '../../shared/types.ts';
+  import { nameOfTheme, shownThemes } from './themes.ts';
   import type { AdminState, Connection, Control, Design, PairInfo, Settings } from '../../shared/types.ts';
   import { api, ApiError } from './api.ts';
   import AiSettings from './AiSettings.svelte';
@@ -31,7 +32,7 @@
   import CalendarSettings from './CalendarSettings.svelte';
   import MarketSettings from './MarketSettings.svelte';
   import { pageName } from './layout.ts';
-  import type { Page } from '../../shared/layout.ts';
+  import { finePages, type Page } from '../../shared/layout.ts';
   import NoticeSettings from './NoticeSettings.svelte';
   import DesignPicker from './DesignPicker.svelte';
   import ProfileSettings from './ProfileSettings.svelte';
@@ -68,6 +69,9 @@
     if (pairing && data && next.devices.length > data.devices.length) { pairing = null; justPaired = true; }
     // On a phone the editor opens with the design this PC shows.
     if (!data && next.design) design = next.design;
+    // A phone hands over the pages as they were saved, maybe with the first grid.
+    const fine = <T extends { pages: Page[] | null }>(x: T): T => (x.pages ? { ...x, pages: finePages(x.pages) } : x);
+    next = { ...fine(next), devices: next.devices.map(fine), ...(next.designs && { designs: next.designs.map(fine) }) };
     data = next;
     if (next.phone && !onPhone.includes(section)) section = 'layout';
     applyTheme(next.settings);
@@ -289,8 +293,7 @@
             <label class="inline">{t('designTheme')}
               <select value={target.theme} onchange={(e) => deviceTheme(target.id, e.currentTarget.value)}>
                 <option value="">{t('designThemeAll')}</option>
-                {#each builtInThemes as id}<option value={id}>{t(id as Key)}</option>{/each}
-                {#each s.themes as x (x.id)}<option value={x.id}>{x.name}</option>{/each}
+                {#each shownThemes(s) as id (id)}<option value={id}>{nameOfTheme(id, s, t)}</option>{/each}
               </select>
             </label>
           </div>
@@ -299,7 +302,7 @@
         {#if !(kept ?? target) || (kept ?? target)?.pages}
           {@const whose = (kept ?? target)?.id ?? ''}
           {#key whose}
-            <LayoutEditor {seek} saved={(kept ?? target)?.pages ?? data.pages} device={whose} groups={choices} online={data.designs ? data.designs.filter((d) => d.shows === whose).length : data.devices.filter((d) => d.online && (target ? d.id === target.id : !d.pages)).length} {t}
+            <LayoutEditor {seek} saved={(kept ?? target)?.pages ?? data.pages} device={whose} groups={choices} online={data.designs ? data.designs.filter((d) => d.shows === whose).length : data.devices.filter((d) => d.online && (target ? d.id === target.id : !d.pages)).length} lang={data.settings.lang} {t}
               save={(pages) => change('PUT', `/api/admin/pages${whose ? `?device=${encodeURIComponent(whose)}` : ''}`, pages)} bind:dirty={unsaved} />
           {/key}
         {/if}
@@ -338,7 +341,7 @@
           {#if s.autoTheme}
             {#each [['dayThemeLabel', 'dayTheme'], ['nightThemeLabel', 'nightTheme']] as const as [label, key] (key)}
               <label class="row"><b>{t(label)}</b><select value={s[key]} onchange={(e) => set({ [key]: e.currentTarget.value })}>
-                {#each builtInThemes as id}<option value={id}>{t(id as Key)}</option>{/each}{#each s.themes as x (x.id)}<option value={x.id}>{x.name}</option>{/each}
+                {#each shownThemes(s) as id (id)}<option value={id}>{nameOfTheme(id, s, t)}</option>{/each}
               </select></label>
             {/each}
           {/if}
@@ -386,10 +389,10 @@
   .dot { width: 26px; height: 26px; padding: 0; border-radius: 50%; }
   .pair { display: flex; gap: 20px; flex-wrap: wrap; }
   .pair > div { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-  .pair img { border-radius: 8px; }
+  .pair img { border-radius: calc(8px * var(--round)); }
   .code { font-size: 2rem; font-weight: 500; letter-spacing: .12em; }
   .tip { border-top: 1px solid var(--line); padding-top: 14px; font-size: .85rem; color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
-  .phone { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 14%, transparent); font-size: .9rem; }
+  .phone { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 14px; border-radius: calc(10px * var(--round)); background: color-mix(in srgb, var(--accent) 14%, transparent); font-size: .9rem; }
   .cities { display: flex; flex-direction: column; gap: 6px; }
   .cities button { text-align: left; }
   .wide main { max-width: none; }

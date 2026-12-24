@@ -1,4 +1,5 @@
 import type { Placed } from '../../shared/layout.ts';
+import { blurred, blurVars, mix } from './blur.ts';
 import type { Colors } from './cover.ts';
 import { builtInThemes, type CustomTheme, type Settings } from '../../shared/types.ts';
 
@@ -24,22 +25,28 @@ export function cardStyle(w: Placed): string {
   return parts.join(';');
 }
 
-const mix = (a: string, b: string, share: number) => '#' + [1, 3, 5].map((i) => {
-  const n = Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - share) + parseInt(b.slice(i, i + 2), 16) * share);
-  return n.toString(16).padStart(2, '0');
-}).join('');
+/** The curve of every corner, from the one of a card. Circles and switches keep theirs: that is how they are recognised. */
+const curves = (radius: number): Record<string, string> => ({
+  '--radius': `${radius}px`, '--round': String(Math.min(1, +(radius / 14).toFixed(2))), '--pill': radius < 6 ? `${radius}px` : '999px', '--icon': radius < 6 ? `${radius * 2}%` : '23%',
+});
 
 /** Every colour the panel uses, worked out from the four a custom theme chooses. */
 export function themeVars(c: CustomTheme): Record<string, string> {
+  if (c.blur) return { ...blurVars(c.blur, c.accent), ...curves(c.radius) };
   const light = textOn(c.bg) !== '#fff';
   return {
     '--bg': c.bg, '--card': c.card, '--text': c.text, '--accent': c.accent, '--on-accent': textOn(c.accent),
     '--line': mix(c.card, c.text, 0.13), '--muted': mix(c.text, c.card, 0.38),
     '--ok': light ? '#15803d' : '#3ecf8e', '--warn': light ? '#b45309' : '#f5a524', '--danger': light ? '#c81e1e' : '#ff6b6b',
-    '--radius': `${c.radius}px`, 'color-scheme': light ? 'light' : 'dark',
+    ...curves(c.radius), 'color-scheme': light ? 'light' : 'dark',
   };
 }
-const themeKeys = Object.keys(themeVars({ id: '', name: '', bg: '#000000', card: '#000000', text: '#000000', accent: '#000000', radius: 0, scale: 100 }));
+const themeKeys = Object.keys(themeVars({ id: '', name: '', bg: '#000000', card: '#000000', text: '#000000', accent: '#000000', radius: 0, scale: 100, blur: { colors: ['#000000', '#000000', '#000000'], way: 'down', glass: 0 } }));
+
+/** The blurred themes of the app, worked out like the ones people make. Aurora has its own in theme.css. */
+export const dressed = Object.entries(blurred).filter(([id]) => id !== 'aurora')
+  .map(([id, b]) => `[data-theme][data-theme='${id}']{${Object.entries(blurVars(b, b.accent)).map(([k, v]) => `${k}:${v}`).join(';')}}`).join('\n');
+if (typeof document !== 'undefined') document.head.append(Object.assign(document.createElement('style'), { textContent: dressed }));
 
 /** The theme on screen now: the chosen one, or the day's or the night's. */
 export function themeNow(s: Settings, hour = new Date().getHours()): string {
@@ -64,14 +71,15 @@ export function applyTheme(s: Settings): void {
   root.dataset.theme = custom ? 'custom' : (builtInThemes as readonly string[]).includes(id) ? id : 'midnight';
   root.lang = s.lang;
   for (const k of themeKeys) root.style.removeProperty(k);
+  const square = s.corners === 'square';
   if (custom) {
     for (const [k, v] of Object.entries(themeVars(custom))) root.style.setProperty(k, v);
-    root.style.setProperty('--scale', String(custom.scale / 100));
   } else {
-    root.style.setProperty('--radius', s.corners === 'square' ? '3px' : '14px');
-    root.style.setProperty('--scale', s.textSize === 'large' ? '1.18' : '1');
     if (s.accent) { root.style.setProperty('--accent', s.accent); root.style.setProperty('--on-accent', textOn(s.accent)); }
   }
+  root.style.setProperty('--scale', custom && custom.scale !== 100 ? String(custom.scale / 100) : s.textSize === 'large' ? '1.18' : '1');
+  // Straight ones are for every theme, also for one that has a curve of its own.
+  if (square || !custom) for (const [k, v] of Object.entries(curves(square ? 3 : 14))) root.style.setProperty(k, v);
   paintSong();
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(root).getPropertyValue('--bg').trim());
 }

@@ -32,13 +32,14 @@ import java.util.concurrent.Executors;
  *
  * Port 8800, plain HTTP on the network: only hands out the PowerShell script for a code shown on the phone.
  * Port 8801, HTTPS with the phone's certificate: the PowerShell window sends its readings and takes orders.
+ * Port 8803, UDP: says where the phone is to a remembered PC that asks for it by its certificate.
  * Port 8802, only inside the phone: the panel the app shows, the same page a Phone Deck PC serves.
  */
 final class Link {
-    static final int SCRIPT_PORT = 8800, PC_PORT = 8801, PANEL_PORT = 8802;
+    static final int SCRIPT_PORT = 8800, PC_PORT = 8801, PANEL_PORT = 8802, FIND_PORT = 8803;
     /** What the panel calls itself while it is set up without a PC. */
     static final String SAMPLE = "edit";
-    private static final long CODE_LIFE = 10 * 60_000, SILENT = 20_000;
+    private static final long CODE_LIFE = 10 * 60_000, SILENT = 45_000, HOLD = 25_000;
     private static final String ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 
     interface Listener { void changed(); }
@@ -69,6 +70,17 @@ final class Link {
     /** The one the panel shows, and the one that connected last. */
     private String viewing = "", latest = "";
     private int arrivals;
+    /** A PC that went silent without saying goodbye is waited for until then, with the key it has. */
+    private static final long MISSED = 15 * 60_000;
+    private long missUntil;
+    /** The remembered PCs asked for from the phone and not here yet, and until when each is waited for. */
+    private final java.util.Map<String, Long> wanted = new java.util.HashMap<>();
+    /** The remembered PCs whose starter is calling: which call is the last, and when it was heard. */
+    private final java.util.Map<String, long[]> starters = new java.util.HashMap<>();
+    private long nextCall;
+    /** The app is on screen: with a PC remembered the ports are open, so its starter can say it is there. */
+    private boolean front;
+    private java.net.DatagramSocket finder;
     /** Stands for no PC at all: the page still loads, and every order finds nobody. */
     private final Session none;
     /** Stands for a PC while the panel is set up without one: the page shows invented readings, and what is saved is the real thing. */
@@ -112,6 +124,8 @@ final class Link {
             if (!prefs.contains("pages") && (prefs.contains("settings") || prefs.contains("control") || !linked().isEmpty())) try { savePages(defaults().getJSONArray("old").toString()); } catch (Exception ignored) { }
             prefs.edit().putBoolean("sections", true).apply();
         }
+        prefs.registerOnSharedPreferenceChangeListener(saved);
+        backupSoon();
     }
 
     void listen(Listener l) { listeners.add(l); }
@@ -121,11 +135,12 @@ final class Link {
     State state() {
         synchronized (lock) {
             for (Session s : sessions.values()) if (s.on) return State.CONNECTED;
-            return waiting() ? State.WAITING : ended ? State.ENDED : State.IDLE;
+            return waiting() || calling() ? State.WAITING : ended ? State.ENDED : State.IDLE;
         }
     }
     /** Whether the code can still be used; with the lock held. */
     private boolean waiting() { return !code.isEmpty() && System.currentTimeMillis() < codeUntil; }
+    private boolean calling() { return !wanted.isEmpty(); }
     /** "" when there is none to use. */
     String code() { synchronized (lock) { return waiting() ? code : ""; } }
     long codeUntil() { synchronized (lock) { return codeUntil; } }
@@ -143,7 +158,7 @@ final class Link {
         List<Session> all;
         synchronized (lock) { all = new ArrayList<>(sessions.values()); }
         List<Seen> out = new ArrayList<>();
-        for (Session s : all) out.add(new Seen(s.id, s.name, s.system, s.on, s.on && s.ai.asks()));
+        for (Session s : all) if (!s.gone) out.add(new Seen(s.id, s.name, s.system, s.on, s.on && s.ai.asks()));
         return out;
     }
 
@@ -177,6 +192,7 @@ final class Link {
             openPanel();
             servers.add(open(new ServerSocket(), new InetSocketAddress(SCRIPT_PORT), this::script));
             servers.add(open(tls.factory.createServerSocket(), new InetSocketAddress(PC_PORT), this::pc));
+            answerFinders();
         } catch (Exception e) {
             stop();
             throw e;
@@ -232,6 +248,8 @@ final class Link {
 
     synchronized void stop() {
         for (ServerSocket s : servers) { try { s.close(); } catch (IOException ignored) { } }
+        if (finder != null) finder.close();
+        finder = null;
         boolean was = !servers.isEmpty();
         servers.clear();
         run++;
@@ -240,6 +258,8 @@ final class Link {
             for (Session s : sessions.values()) { s.on = false; s.key = ""; s.reset(); }
             code = "";
             given.clear();
+            wanted.clear();
+            starters.clear();
             lock.notifyAll();
         }
         for (Session s : everyone()) if (s != sample) s.hangUp();
@@ -288,18 +308,22 @@ final class Link {
 
     /** All of them, and no code waiting either. */
     void disconnect() {
+        synchronized (lock) { missUntil = 0; }
         dropCode();
         for (Seen s : seen()) disconnect(s.id);
     }
 
     /** Called with the lock held. */
     private void end(Session s) {
+        cut(s.leaving ? "left" : "gone");
         s.on = false;
+        if (!s.leaving) missUntil = System.currentTimeMillis() + MISSED;
         // One that was told to leave stays out; one that went silent may come back with the key it has.
         if (s.leaving) { s.key = ""; if (viewing.equals(s.id)) viewing = viewed().id; }
         s.leaving = false;
         s.reset();
         lock.notifyAll();
+        if (s.gone) main.post(() -> { synchronized (lock) { if (sessions.get(s.id) == s && !s.on) sessions.remove(s.id); } dropApps(s.id); });
         boolean any = false;
         for (Session other : sessions.values()) any |= other.on;
         if (!any) { ended = true; drafts.clear(); draftTheme = null; }
@@ -308,13 +332,35 @@ final class Link {
 
     /** Notices when a PowerShell window was closed: it simply stops calling. */
     private void watch(int mine) {
+        long looked = System.currentTimeMillis();
         while (mine == run && !Thread.currentThread().isInterrupted()) {
             try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
             synchronized (lock) {
-                for (Session s : new ArrayList<>(sessions.values())) if (s.on && System.currentTimeMillis() - s.lastSync > SILENT) end(s);
+                long now = System.currentTimeMillis();
+                // This phone itself was asleep: nobody could call it meanwhile, so the wait begins again.
+                if (now - looked > 8000) for (Session s : sessions.values()) if (s.on) s.lastSync = Math.max(s.lastSync, now);
+                looked = now;
+                if (missUntil != 0 && missUntil < now) { missUntil = 0; changed(); }
+                // One that is doing something long says nothing until it is done: for a while it is taken as there.
+                for (Session s : sessions.values()) if (s.on && now < s.busyUntil && now - s.lastSync > 2000 && now - s.lastSync < 20_000) s.tell("alive", "{}");
+                for (Session s : new ArrayList<>(sessions.values())) if (s.on && now - Math.max(s.lastSync, s.lastWord) > SILENT && (s.leaving || now > s.busyUntil)) end(s);
                 if (!code.isEmpty() && !waiting()) { code = ""; changed(); }
+                if (wanted.values().removeIf(until -> until < System.currentTimeMillis())) changed();
             }
         }
+    }
+
+    // ---- What was cut, for a report of a problem: when, how long and why, with nothing about whose ----
+
+    private final java.util.ArrayDeque<String> cuts = new java.util.ArrayDeque<>();
+    private void cut(String what) {
+        String wifi = "";
+        try {
+            @SuppressWarnings("deprecation") int dbm = context.getSystemService(android.net.wifi.WifiManager.class).getConnectionInfo().getRssi();
+            if (dbm > -127) wifi = " wifi " + dbm;
+        } catch (Exception ignored) { }
+        String line = new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date()) + " " + (what.length() > 170 ? what.substring(0, 170) : what) + wifi;
+        synchronized (cuts) { cuts.add(line); while (cuts.size() > 40) cuts.poll(); }
     }
 
     // ---- Port 8800: the script ----
@@ -325,7 +371,6 @@ final class Link {
         String asked = req.path.replaceAll("^/+", "").toLowerCase(Locale.ROOT);
         // The same address serves both: curl asks from a Mac or Linux, PowerShell from Windows.
         boolean shell = req.header("user-agent").startsWith("curl/");
-        String k;
         synchronized (lock) {
             boolean valid = waiting();
             if (!valid || !same(asked, code)) {
@@ -334,10 +379,16 @@ final class Link {
                 reply.text(404, "text/plain; charset=utf-8", (shell ? "echo" : "Write-Host") + " 'Phone Deck: ese codigo no sirve. Pide uno nuevo en el telefono.'");
                 return;
             }
-            // Every PC gets a key of its own.
-            byte[] b = new byte[24];
-            random.nextBytes(b);
-            k = hex(b);
+        }
+        handOut(req, reply, shell);
+    }
+
+    private String newKey() { byte[] b = new byte[24]; random.nextBytes(b); return hex(b); }
+
+    /** The script of one connection, with a key of its own. */
+    private void handOut(Http.Request req, Http.Reply reply, boolean shell) throws IOException {
+        String k = newKey();
+        synchronized (lock) {
             given.values().removeIf(until -> until < System.currentTimeMillis());
             given.put(k, System.currentTimeMillis() + CODE_LIFE);
         }
@@ -361,6 +412,148 @@ final class Link {
         reply.text(200, "text/plain; charset=utf-8", body);
     }
 
+    // ---- The PCs this phone remembers: a small starter waits on each one until it is asked for ----
+
+    /** The key of each remembered PC, by id. */
+    private JSONObject keys() { try { return new JSONObject(prefs.getString("remembered", "{}")); } catch (org.json.JSONException e) { return new JSONObject(); } }
+    private synchronized void setKey(String id, String key) {
+        JSONObject all = keys(), going = going();
+        try {
+            // Its starter still has to hear it, perhaps days later: the PC may be off now.
+            if (key == null && all.has(id)) going.put(all.getString(id), System.currentTimeMillis());
+            if (key == null) all.remove(id); else all.put(id, key);
+        } catch (org.json.JSONException e) { return; }
+        prefs.edit().putString("remembered", all.toString()).putString("going", going.toString()).apply();
+        synchronized (lock) { if (key == null) { starters.remove(id); wanted.remove(id); } lock.notifyAll(); }
+        changed();
+    }
+    /** The keys of deleted PCs whose starter has not called since, and when each was deleted. It gives up by itself after three months. */
+    private JSONObject going() {
+        JSONObject out = new JSONObject();
+        try {
+            JSONObject all = new JSONObject(prefs.getString("going", "{}"));
+            for (java.util.Iterator<String> i = all.keys(); i.hasNext();) { String k = i.next(); if (System.currentTimeMillis() - all.getLong(k) < 100L * 86_400_000) out.put(k, all.getLong(k)); }
+        } catch (org.json.JSONException ignored) { }
+        return out;
+    }
+    private synchronized void told(String key) {
+        JSONObject all = going();
+        if (all.remove(key) != null) prefs.edit().putString("going", all.toString()).apply();
+    }
+    private boolean expects() { return keys().length() > 0 || going().length() > 0; }
+    boolean remembers(String id) { return keys().has(id); }
+    private String starterOf(String key) {
+        JSONObject all = keys();
+        for (java.util.Iterator<String> i = all.keys(); i.hasNext();) { String id = i.next(); if (same(key, all.optString(id))) return id; }
+        return null;
+    }
+
+    /** Its starter is calling: it can be connected from here. */
+    boolean ready(String id) { synchronized (lock) { long[] c = starters.get(id); return c != null && System.currentTimeMillis() - c[1] < HOLD + 8000; } }
+    boolean calling(String id) { synchronized (lock) { return wanted.containsKey(id) || wanted.containsKey(id + "!"); } }
+
+    /** Leaves the starter on a connected PC. False if the PC could not keep it. Blocks. */
+    boolean keepPc(String id) {
+        Session s;
+        synchronized (lock) { s = sessions.get(id); }
+        if (s == null || !s.on || !id.matches("[0-9a-f]{12}")) return false;
+        // The same key when there was one, so a starter already there goes on without a doubt.
+        String before = keys().optString(id), key = before.isEmpty() ? newKey() : before;
+        // Known before the starter calls for the first time: one that is not known takes itself away.
+        setKey(id, key);
+        synchronized (lock) { starters.remove(id); lock.notifyAll(); }
+        try {
+            // Its folder is this phone's, not the PC's: a PC may be remembered by several phones.
+            String mine = tls.fingerprint.substring(0, 12);
+            JSONObject r = s.ask(new JSONObject().put("do", "remember").put("id", mine).put("key", key).put("text", asset(s.system.equals("windows") ? "wait.ps1" : "wait.pl")), 30_000);
+            if (r != null && r.optBoolean("ok")) {
+                // Written is not the same as running: an antivirus or the company's rules may stop it.
+                long until = System.currentTimeMillis() + 20_000;
+                while (System.currentTimeMillis() < until) { if (ready(id)) return true; Thread.sleep(200); }
+            }
+        } catch (Exception ignored) { }
+        setKey(id, before.isEmpty() ? null : before);
+        return false;
+    }
+
+    /** Asks for a remembered PC. False if it is not there. */
+    boolean call(String id) {
+        if (!ready(id)) return false;
+        synchronized (lock) { wanted.put(id, System.currentTimeMillis() + 45_000); ended = false; lock.notifyAll(); }
+        changed();
+        return true;
+    }
+
+    /** The app came to the screen or left it. */
+    void front(boolean on) {
+        front = on;
+        if (on && expects()) { try { start(); } catch (Exception ignored) { } }
+        else if (!on) rest();
+    }
+    /** Whether one that went silent may still come back. */
+    boolean missing() {
+        synchronized (lock) {
+            if (missUntil > System.currentTimeMillis()) for (Session s : sessions.values()) if (!s.on && !s.gone && !s.key.isEmpty()) return true;
+            return false;
+        }
+    }
+    /** With nobody connected or waited for, and the app not on screen, nothing is left open. */
+    void rest() {
+        State s = state();
+        if ((s == State.IDLE || s == State.ENDED) && !(front && expects()) && !missing()) stop();
+    }
+
+    /** One call of a starter, held until it is asked for or a while passes. */
+    private void starter(String id, String key, Http.Reply reply) throws Exception {
+        long mine, until = System.currentTimeMillis() + HOLD;
+        boolean go = false, was = ready(id);
+        synchronized (lock) { starters.put(id, new long[] { mine = ++nextCall, System.currentTimeMillis() }); }
+        if (!was) changed();
+        synchronized (lock) {
+            while (true) {
+                long[] last = starters.get(id);
+                // Forgotten meanwhile, or the same PC is calling again.
+                if (last == null || last[0] != mine) break;
+                last[1] = System.currentTimeMillis();
+                Session s = sessions.get(id);
+                if (wanted.containsKey(id) && (s == null || !s.on)) { go = true; break; }
+                long left = until - System.currentTimeMillis();
+                if (left <= 0) break;
+                lock.wait(Math.min(left, 1000));
+            }
+        }
+        if (!remembers(id)) { reply.json(401, "{\"error\":\"key\"}"); told(key); return; }
+        reply.json(200, go ? "{\"do\":\"go\"}" : "{\"do\":\"wait\"}");
+    }
+
+    /** A starter that does not find the phone where it was asks the whole network for it, by the beginning of its certificate's mark. */
+    private void answerFinders() {
+        try {
+            java.net.DatagramSocket s = new java.net.DatagramSocket(null);
+            s.setReuseAddress(true);
+            s.bind(new InetSocketAddress(FIND_PORT));
+            finder = s;
+            pool.execute(() -> {
+                android.net.wifi.WifiManager wifi = context.getSystemService(android.net.wifi.WifiManager.class);
+                // Some phones only hear what is sent to everyone while an app asks for it.
+                android.net.wifi.WifiManager.MulticastLock hear = wifi == null ? null : wifi.createMulticastLock("phonedeck");
+                try {
+                    if (hear != null) hear.acquire();
+                    byte[] in = new byte[64];
+                    while (true) {
+                        java.net.DatagramPacket p = new java.net.DatagramPacket(in, in.length);
+                        s.receive(p);
+                        String asked = new String(in, 0, p.getLength(), StandardCharsets.US_ASCII);
+                        for (String who : new String[] { tls.fingerprint.substring(0, 16), tls.keyPin.substring(0, 16) }) if (asked.equals("phonedeck? " + who)) {
+                            byte[] out = ("phonedeck! " + who).getBytes(StandardCharsets.US_ASCII);
+                            s.send(new java.net.DatagramPacket(out, out.length, p.getSocketAddress()));
+                        }
+                    }
+                } catch (Exception ignored) { } finally { if (hear != null && hear.isHeld()) hear.release(); }
+            });
+        } catch (Exception ignored) { }
+    }
+
     // ---- Port 8801: the PCs ----
 
     private static boolean same(String a, String b) { return MessageDigest.isEqual(a.getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8)); }
@@ -373,6 +566,19 @@ final class Link {
 
     private void pc(Http.Request req, Http.Reply reply) throws Exception {
         String k = req.header("x-deskpilot-key");
+        if (req.path.equals("/pc/wait") || req.path.equals("/pc/script")) {
+            String id = starterOf(k);
+            if (id == null) { reply.json(401, "{\"error\":\"key\"}"); told(k); }
+            else if (!req.method.equals("POST")) reply.json(405, "{\"error\":\"method\"}");
+            else if (req.path.equals("/pc/wait")) starter(id, k, reply);
+            else {
+                boolean asked;
+                // Only while someone is asking for it here: the key by itself opens nothing.
+                synchronized (lock) { asked = wanted.remove(id) != null; if (asked) wanted.put(id + "!", System.currentTimeMillis() + 20_000); }
+                if (asked) handOut(req, reply, req.header("user-agent").startsWith("curl/")); else reply.json(403, "{\"error\":\"not-asked\"}");
+            }
+            return;
+        }
         Session s = byKey(k);
         if (req.method.equals("POST") && req.path.equals("/pc/hello")) {
             JSONObject body = new JSONObject(req.text());
@@ -391,7 +597,7 @@ final class Link {
                     s.key = k;
                 }
                 s.on = true;
-                s.leaving = false;
+                s.leaving = s.gone = false;
                 s.lastSync = System.currentTimeMillis();
                 s.epoch++;
                 s.reset();
@@ -399,6 +605,7 @@ final class Link {
                 s.appsKept = new JSONArray();
                 s.system = body.optString("system").matches("mac|linux") ? body.getString("system") : "windows";
                 code = "";
+                wanted.remove(s.id); wanted.remove(s.id + "!");
                 ended = false;
                 latest = s.id;
                 arrivals++;
@@ -418,6 +625,8 @@ final class Link {
         // Anything else comes from the settings page in the PC's browser, through the PowerShell window.
         if (!req.path.startsWith("/pc/")) { s.serve(req, reply, true); return; }
         if (!req.method.equals("POST")) { reply.json(405, "{\"error\":\"method\"}"); return; }
+        // Busy with an order or a slow reading, and still there.
+        if (req.path.equals("/pc/alive")) { s.alive(); reply.json(200, "{}"); return; }
         if (!req.path.equals("/pc/sync")) { reply.json(404, "{\"error\":\"not-found\"}"); return; }
         s.sync(new JSONObject(req.text()), reply);
     }
@@ -435,6 +644,8 @@ final class Link {
             next.put(new JSONObject().put("name", name).put("at", System.currentTimeMillis()).put("system", system));
             for (int i = 0; i < old.length() && next.length() < 10; i++) if (!old.getJSONObject(i).optString("name").equals(name)) next.put(old.getJSONObject(i));
             prefs.edit().putString("linked", next.toString()).apply();
+            // One that no longer fits in the list could not be deleted from it either.
+            for (java.util.Iterator<String> i = keys().keys(); i.hasNext();) { String id = i.next(); if (!knows(id)) setKey(id, null); }
         } catch (Exception ignored) { }
     }
 
@@ -447,14 +658,42 @@ final class Link {
         return out;
     }
 
-    /** Takes a PC that is gone off the list. */
-    void forgetLinked(String id) {
-        synchronized (lock) { Session s = sessions.get(id); if (s != null && s.on) return; sessions.remove(id); }
+    /** Whether it is still in this phone's list: not once it was deleted, even if it is still leaving. */
+    boolean knows(String id) {
+        synchronized (lock) { Session s = sessions.get(id); if (s != null && s.gone) return false; }
+        for (String[] l : linked()) if (l[2].equals(id)) return true;
+        return false;
+    }
+
+    /** Whether this PC has a design only of its own. */
+    boolean hasDesign(String id) { return prefs.contains(DESIGN + "pc-" + id); }
+
+    /** Takes a PC off this phone: the list, the apps remembered and, if asked, its own design. One that is connected leaves first. */
+    void forgetLinked(String id, boolean design) {
+        boolean on;
+        synchronized (lock) {
+            Session s = sessions.get(id);
+            on = s != null && s.on;
+            if (on) s.gone = true; else sessions.remove(id);
+        }
+        if (on) disconnect(id);
+        // Its starter is told the next time it calls, and takes itself away.
+        if (remembers(id)) setKey(id, null);
+        if (samplePc.equals(id)) samplePc = "";
+        if (design) synchronized (editing) {
+            prefs.edit().remove(DESIGN + "pc-" + id).remove(DESIGN_NAME + "pc-" + id).apply();
+            if (sampleDesign.equals("pc-" + id)) sampleDesign = "";
+        }
         try {
             JSONArray old = new JSONArray(prefs.getString("linked", "[]")), next = new JSONArray();
             for (int i = 0; i < old.length(); i++) if (!idOf(old.getJSONObject(i).optString("name")).equals(id)) next.put(old.getJSONObject(i));
             prefs.edit().putString("linked", next.toString()).apply();
         } catch (Exception ignored) { }
+        dropApps(id);
+        changed();
+    }
+
+    private void dropApps(String id) {
         File kept = appsOf(id);
         File[] files = kept.listFiles();
         if (files != null) for (File f : files) f.delete();
@@ -464,6 +703,9 @@ final class Link {
     // ---- The apps of each PC, kept so buttons can be chosen without it ----
 
     private File appsOf(String id) { return new File(context.getFilesDir(), "apps/" + id); }
+
+    /** What a game of the PC is called here: its store and its name there. */
+    private static final String GAME = "((steam|ubisoft|gog|app):\\d{1,20}|(epic|riot|xbox|battlenet|ea):[\\w.!-]{1,150})";
 
     private static String nameOf(String target) {
         try { return hex(MessageDigest.getInstance("SHA-256").digest(target.getBytes(StandardCharsets.UTF_8))).substring(0, 24) + ".png"; }
@@ -534,6 +776,10 @@ final class Link {
         private final java.util.Map<Integer, JSONObject> results = new java.util.HashMap<>();
         private int nextOrder;
         private boolean leaving;
+        /** Taken off the phone's list while it was connected: it goes as soon as it has left. */
+        private volatile boolean gone;
+        /** Until when it may be busy with what it was sent, and with what waits to be sent. */
+        private long busyUntil, longest;
         /** The picture of what is playing, as the PC last sent it. */
         private String coverName = "";
         private byte[] cover;
@@ -551,7 +797,11 @@ final class Link {
         /** Pictures of the PC's open apps, by name, kept while the phone runs. */
         private final java.util.Map<String, byte[]> taskIcons = new java.util.concurrent.ConcurrentHashMap<>();
         /** The panels, settings pages and notices that listen to this PC. */
-        private final List<OutputStream> streams = new CopyOnWriteArrayList<>();
+        private final List<Feed> streams = new CopyOnWriteArrayList<>();
+        /** When it last said it is there, also while it is busy with an order. */
+        private long lastWord;
+        /** The kind of the last order it was given. */
+        private String doing = "";
 
         Session(String id, String name) {
             this.id = id;
@@ -565,14 +815,12 @@ final class Link {
         private void reset() { orders.clear(); results.clear(); }
 
         private void hangUp() {
-            for (OutputStream o : streams) { try { o.close(); } catch (IOException ignored) { } }
+            for (Feed f : streams) f.close();
             streams.clear();
         }
 
         private void tell(String event, String data) {
-            for (OutputStream out : streams) {
-                try { write(out, event, data); } catch (IOException e) { streams.remove(out); }
-            }
+            for (Feed f : streams) if (!f.add(event, data)) { cut("page stopped reading"); streams.remove(f); f.close(); }
         }
 
         private void begin() {
@@ -637,6 +885,15 @@ final class Link {
             broadcastButtons();
         }
 
+        /** The PC is there though it sends no readings: the panel goes on as it was. */
+        private void alive() {
+            synchronized (lock) {
+                if (!on || System.currentTimeMillis() - lastSync > 90_000) return;
+                lastWord = System.currentTimeMillis();
+            }
+            tell("alive", "{}");
+        }
+
         /** About once a second: the PC's readings and answers come in, and what it has to do goes back. */
         private void sync(JSONObject body, Http.Reply reply) throws Exception {
             JSONObject snap = body.optJSONObject("snapshot");
@@ -644,9 +901,13 @@ final class Link {
             List<String> taken = new ArrayList<>();
             boolean back = false;
             synchronized (lock) {
+                long quiet = System.currentTimeMillis() - lastSync;
+                String told = body.optString("trouble").replaceAll("[^\\w ;]", "");
+                if (on && (quiet > 3500 || !told.isEmpty())) cut("pc " + quiet / 100 / 10.0 + "s" + (busyUntil > 0 ? " busy:" + doing : "") + (System.currentTimeMillis() - lastWord < quiet ? " alive" : "") + (told.isEmpty() ? "" : " [" + told.trim() + "]"));
                 lastSync = System.currentTimeMillis();
                 // It went silent for a while, out of the Wi-Fi or asleep, and here it is again.
-                if (!on) { on = back = true; epoch++; ended = false; }
+                if (!on) { on = back = true; epoch++; ended = false; arrivals++; latest = id; if (!viewed().on) viewing = id; }
+                busyUntil = 0;
                 if (snap != null) { snap.put("weather", weather == null ? JSONObject.NULL : new JSONObject(weather)); snapshot = snap.toString(); }
                 JSONArray done = body.optJSONArray("results");
                 for (int i = 0; done != null && i < done.length(); i++) {
@@ -663,6 +924,8 @@ final class Link {
                 while (orders.isEmpty() && System.currentTimeMillis() < until) lock.wait(Math.max(1, until - System.currentTimeMillis()));
                 taken.addAll(orders);
                 orders.clear();
+                if (!taken.isEmpty()) busyUntil = longest;
+                longest = 0;
                 if (leaving && !taken.isEmpty()) main.postDelayed(() -> { synchronized (lock) { if (leaving) end(this); } }, 1500);
             }
             if (back) { changed(); begin(); }
@@ -676,6 +939,8 @@ final class Link {
             synchronized (lock) {
                 if (!on) return null;
                 int id = ++nextOrder, mine = epoch;
+                doing = order.optString("do");
+                longest = Math.max(longest, System.currentTimeMillis() + timeout);
                 orders.add(new JSONObject().put("type", "order").put("id", id).put("order", order).toString());
                 lock.notifyAll();
                 long until = System.currentTimeMillis() + timeout;
@@ -689,6 +954,11 @@ final class Link {
             String p = req.path;
             if (admin && p.startsWith("/api/admin/")) { admin(p.substring(11), req, reply); return; }
             if (p.equals("/api/icon")) { icon(req.param("b"), reply); return; }
+            if (p.equals("/api/cuts")) {
+                if (req.method.equals("POST")) { cut("panel " + new JSONObject(req.text()).optString("what").replaceAll("[^\\w .]", "")); reply.json(200, "{}"); return; }
+                synchronized (cuts) { reply.json(200, new JSONObject().put("list", new JSONArray(new ArrayList<>(cuts))).toString()); }
+                return;
+            }
             if (p.equals("/api/ping")) { reply.json(200, "{\"ok\":true}"); return; }
             if (p.equals("/api/stream")) { stream(reply); return; }
             if (p.equals("/api/cover")) {
@@ -722,34 +992,28 @@ final class Link {
         }
 
         private void stream(Http.Reply reply) throws Exception {
-            OutputStream out = reply.events();
-            write(out, "settings", settingsNow().toString());
-            // Without a PC the page makes up everything else.
-            if (this == sample) write(out, "sample", sampleState().toString());
-            write(out, "pages", pagesNow(this));
-            write(out, "buttons", panelButtons(system).toString());
-            if (this == sample) { hold(out); return; }
-            write(out, "ai", ai.state().toString());
-            write(out, "ics", icsSource().toString());
-            String snap;
-            synchronized (lock) { snap = snapshot; }
-            if (snap != null) write(out, "snapshot", snap);
-            write(out, "timer", timerNow());
-            write(out, "notes", prefs.getString("notes", "[]"));
-            write(out, "profiles", profilesNow().toString());
-            hold(out);
-        }
-
-        private void hold(OutputStream out) {
+            Feed out = new Feed(reply.events());
+            // Listed before it is told how things are, so nothing that changes meanwhile is missed.
             streams.add(out);
             try {
-                // Keeps the connection, with a comment now and then so a dropped one is noticed.
-                while (streams.contains(out)) {
-                    Thread.sleep(15_000);
-                    synchronized (out) { out.write(":\n\n".getBytes(StandardCharsets.UTF_8)); out.flush(); }
+                out.add("settings", settingsNow().toString());
+                // Without a PC the page makes up everything else.
+                if (this == sample) out.add("sample", sampleState().toString());
+                out.add("pages", pagesNow(this));
+                out.add("buttons", panelButtons(system).toString());
+                if (this != sample) {
+                    out.add("ai", ai.state().toString());
+                    out.add("ics", icsSource().toString());
+                    String snap;
+                    synchronized (lock) { snap = snapshot; }
+                    if (snap != null) out.add("snapshot", snap);
+                    out.add("timer", timerNow());
+                    out.add("notes", prefs.getString("notes", "[]"));
+                    out.add("profiles", profilesNow().toString());
                 }
+                while (streams.contains(out)) out.pass();
             } catch (IOException | InterruptedException ignored) {
-            } finally { streams.remove(out); }
+            } finally { streams.remove(out); out.close(); }
         }
 
         private void tasks(Http.Reply reply) throws Exception {
@@ -789,6 +1053,8 @@ final class Link {
         private void admin(String what, Http.Request req, Http.Reply reply) throws Exception {
             String route = req.method + " " + what;
             switch (route) {
+                case "GET backup": reply.json(200, backupState()); return;
+                case "POST backup": reply.json(200, setBackup(body(req).optBoolean("on"))); return;
                 case "GET state": addApps(); reply.json(200, adminState().toString()); return;
                 case "PATCH settings": {
                     if (!change(new JSONObject(req.text()), reply)) return;
@@ -1170,8 +1436,8 @@ final class Link {
                 }
                 case "GET /api/games": answer(reply, ask(new JSONObject().put("do", "games"), 20_000)); return true;
                 case "GET /api/games/cover": {
-                    if (!req.param("app").matches("\\d{1,10}")) { reply.json(400, "{\"error\":\"bad-game\"}"); return true; }
-                    JSONObject r = ask(new JSONObject().put("do", "game-cover").put("app", req.param("app")), 15_000);
+                    if (!req.param("id").matches(GAME)) { reply.json(400, "{\"error\":\"bad-game\"}"); return true; }
+                    JSONObject r = ask(new JSONObject().put("do", "game-cover").put("id", req.param("id")), 15_000);
                     String data = r == null || r.isNull("data") ? "" : r.optString("data", "");
                     if (data.isEmpty()) { reply.json(404, "{\"error\":\"no-cover\"}"); return true; }
                     byte[] cover = android.util.Base64.decode(data, android.util.Base64.DEFAULT);
@@ -1231,6 +1497,7 @@ final class Link {
                     return true;
                 }
                 // ---- Batch 5: the PC's search and pictures of its screens ----
+                case "GET /api/pc-system": reply.json(200, new JSONObject().put("system", system).toString()); return true;
                 case "GET /api/search/apps": reply.json(200, new JSONObject().put("list", installed()).toString()); return true;
                 case "GET /api/search/icon": {
                     String target = req.param("target");
@@ -1280,7 +1547,7 @@ final class Link {
                 }
                 case "POST /api/games": {
                     String id = body(req).optString("id");
-                    if (!id.matches("(steam|app):\\d{1,10}|epic:[\\w.-]{1,100}")) { reply.json(400, "{\"error\":\"bad-game\"}"); return true; }
+                    if (!id.matches(GAME)) { reply.json(400, "{\"error\":\"bad-game\"}"); return true; }
                     answer(reply, ask(new JSONObject().put("do", "game-launch").put("id", id), 15_000));
                     return true;
                 }
@@ -1414,8 +1681,8 @@ final class Link {
                     for (int i = 0; i < steps.length(); i++) if ("theme".equals(steps.getJSONObject(i).optString("type"))) setTheme(steps.getJSONObject(i).getString("theme"));
                     JSONObject next = new JSONObject().put("list", list).put("active", active == null ? JSONObject.NULL : active).put("before", active == null ? JSONObject.NULL : before);
                     keepProfiles(next);
-                    int failed = r.optInt("failed", 0);
-                    reply.json(200, new JSONObject().put("ok", failed == 0).put("failed", failed).toString());
+                    JSONArray failed = r.optJSONArray("failed") == null ? new JSONArray() : r.getJSONArray("failed");
+                    reply.json(200, new JSONObject().put("ok", failed.length() == 0).put("failed", failed).toString());
                     return true;
                 }
                 case "GET /api/windows/thumb": {
@@ -1647,7 +1914,7 @@ final class Link {
                 JSONObject all = defaults().getJSONObject("settings").getJSONObject("alerts");
                 for (java.util.Iterator<String> k = all.keys(); k.hasNext(); ) { String key = k.next(); if (!alerts.has(key)) alerts.put(key, all.get(key)); }
             }
-            if (!s.has("alerts") || !s.has("autoPages") || !s.has("updates") || !s.has("rest")) {
+            if (!s.has("alerts") || !s.has("autoPages") || !s.has("updates") || !s.has("rest") || !s.has("hiddenThemes")) {
                 JSONObject d = defaults().getJSONObject("settings");
                 for (java.util.Iterator<String> k = d.keys(); k.hasNext(); ) { String key = k.next(); if (!s.has(key)) s.put(key, d.get(key)); }
             }
@@ -1659,6 +1926,20 @@ final class Link {
 
     private static final String[][] LATER_PAGES = { { "tasks", "addedTasks" }, { "market", "addedMarket" }, { "desk", "addedDesk" }, { "meetings", "addedMeetings" } };
 
+    /** A page saved with the first grid, in the fine one (shared/layout.ts, finePage). The panel does it with the others by itself. */
+    private static void finePage(JSONObject p) throws Exception {
+        if (p.optBoolean("fine")) return;
+        for (String form : new String[] { "phone", "tablet" }) twice(p.getJSONArray(form));
+        p.put("fine", true);
+    }
+    private static void twice(JSONArray list) throws Exception {
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject w = list.getJSONObject(i);
+            for (String k : new String[] { "w", "h", "narrow" }) w.put(k, w.optInt(k) * 2);
+            if (w.optJSONArray("stack") != null) twice(w.getJSONArray("stack"));
+        }
+    }
+
     /** The AI page's new widgets, once (shared/layout.ts, growAi). */
     private JSONArray growAi(JSONArray pages) throws Exception {
         if (pages.toString().matches("(?s).*\"type\":\"(ask|usage)\".*")) return pages;
@@ -1668,6 +1949,7 @@ final class Link {
         for (int i = 0; fresh != null && i < pages.length(); i++) {
             JSONObject p = pages.getJSONObject(i);
             if (!"ai".equals(p.optString("id"))) continue;
+            finePage(p);
             for (String form : new String[] { "phone", "tablet" }) {
                 JSONArray list = p.getJSONArray(form), next = fresh.getJSONArray(form), out = new JSONArray();
                 StringBuilder shape = new StringBuilder();
@@ -1675,9 +1957,9 @@ final class Link {
                 for (int j = 0; j < list.length(); j++) {
                     JSONObject w = list.getJSONObject(j);
                     shape.append(j > 0 ? " " : "").append(w.optString("type")).append(w.optInt("w"));
-                    plain &= w.optInt("h") == 1 && w.optString("title").isEmpty() && w.optString("accent").isEmpty() && w.optString("background").isEmpty() && !w.optBoolean("plain");
+                    plain &= w.optInt("h") == 2 && w.optString("title").isEmpty() && w.optString("accent").isEmpty() && w.optString("background").isEmpty() && !w.optBoolean("plain");
                 }
-                if (plain && shape.toString().equals(form.equals("phone") ? "claude1 copilot1 codex1 github1 agents4" : "claude2 copilot2 codex2 agents3 github3")) { p.put(form, next); continue; }
+                if (plain && shape.toString().equals(form.equals("phone") ? "claude2 copilot2 codex2 github2 agents8" : "claude4 copilot4 codex4 agents6 github6")) { p.put(form, next); continue; }
                 if (list.length() == 0) continue;
                 JSONObject ask = null, usage = null;
                 for (int j = 0; j < next.length(); j++) { String type = next.getJSONObject(j).optString("type"); if (type.equals("ask")) ask = next.getJSONObject(j); if (type.equals("usage")) usage = next.getJSONObject(j); }
@@ -1724,7 +2006,74 @@ final class Link {
         return next;
     }
 
-    /** A panel can put the pages and the buttons in another order; it never sees or changes what they do. */
+    private static java.util.Set<String> names(JSONArray list) {
+        java.util.Set<String> all = new java.util.HashSet<>();
+        for (int i = 0; list != null && i < list.length(); i++) all.add(list.optString(i));
+        return all;
+    }
+    /** What a new button is made from, turned into what it does; null when a panel may not ask for it. */
+    interface Maker { JSONArray make(JSONObject from) throws Exception; }
+    private static boolean isId(String s) { return s.matches("[\\w-]{1,40}"); }
+    private static boolean isName(Object s) { return s instanceof String && !((String) s).trim().isEmpty() && ((String) s).length() <= 40; }
+
+    /**
+     * The groups as a panel left them, the same as `arrange` in agent/pages.ts: all there is has to be named, kept or gone; otherwise null.
+     * `set` is how a button looks and, for a new one, what it is made from. A panel never sends what a button does.
+     */
+    static JSONArray arrange(JSONArray groups, JSONArray to, JSONObject gone, JSONObject set, JSONObject ready, Maker maker) throws Exception {
+        java.util.Set<String> outGroups = names(gone == null ? null : gone.optJSONArray("groups")), outButtons = names(gone == null ? null : gone.optJSONArray("buttons"));
+        if (to == null || to.length() == 0 || to.length() > 20) return null;
+        java.util.Map<String, JSONObject> byId = new java.util.HashMap<>(), buttons = new java.util.HashMap<>();
+        for (int g = 0; g < groups.length(); g++) {
+            JSONObject one = groups.getJSONObject(g);
+            byId.put(one.optString("id"), one);
+            JSONArray has = one.getJSONArray("buttons");
+            for (int i = 0; i < has.length(); i++) buttons.put(has.getJSONObject(i).optString("id"), has.getJSONObject(i));
+        }
+        java.util.Set<String> placed = new java.util.HashSet<>();
+        JSONArray next = new JSONArray();
+        for (int g = 0; g < to.length(); g++) {
+            JSONObject one = to.optJSONObject(g), was = one == null ? null : byId.get(one.optString("id"));
+            String id = one == null ? "" : one.optString("id");
+            JSONArray wanted = one == null ? null : one.optJSONArray("buttons"), put = new JSONArray();
+            if (wanted == null || wanted.length() > 60 || !isId(id) || outGroups.contains(id) || buttons.containsKey(id) || !placed.add(id)) return null;
+            for (int i = 0; i < wanted.length(); i++) {
+                String b = wanted.optString(i);
+                if (!isId(b) || outButtons.contains(b) || byId.containsKey(b) || !placed.add(b)) return null;
+                JSONObject has = buttons.get(b), look = set == null ? null : set.optJSONObject(b), from = look == null ? null : look.optJSONObject("from");
+                if (has != null && look == null) { put.put(has); continue; }
+                if (look == null || !isName(look.opt("name")) || !look.optString("icon").matches("[a-z0-9-]{1,40}") || !(look.opt("confirm") instanceof Boolean) || (look.has("color") && !look.optString("color").matches("[a-z]{1,12}"))) return null;
+                JSONArray steps;
+                if (has != null) steps = look.has("from") ? null : has.getJSONArray("steps");
+                else if (from == null) steps = null;
+                else if (from.has("copy")) steps = buttons.containsKey(from.optString("copy")) ? new JSONArray(buttons.get(from.optString("copy")).getJSONArray("steps").toString()) : null;
+                else steps = maker.make(from);
+                if (steps == null) return null;
+                JSONObject made = new JSONObject().put("id", b).put("name", look.getString("name")).put("icon", look.getString("icon")).put("confirm", look.getBoolean("confirm")).put("steps", steps);
+                if (look.has("color")) made.put("color", look.getString("color"));
+                put.put(made);
+            }
+            Object name = one.has("name") ? one.get("name") : was == null ? null : was.opt("name");
+            if (!isName(name)) return null;
+            JSONObject made = was == null ? new JSONObject().put("id", id) : new JSONObject(was.toString());
+            if (was == null && one.has("ready")) {
+                JSONArray apps = ready.optJSONArray(one.optString("ready"));
+                if (apps == null) return null;
+                if (apps.length() > 0) made.put("apps", apps);
+            }
+            next.put(made.put("name", name).put("buttons", put));
+        }
+        for (int g = 0; g < groups.length(); g++) {
+            JSONObject one = groups.getJSONObject(g);
+            if (outGroups.contains(one.optString("id"))) continue;
+            if (!placed.contains(one.optString("id"))) return null;
+            JSONArray has = one.getJSONArray("buttons");
+            for (int i = 0; i < has.length(); i++) { String b = has.getJSONObject(i).optString("id"); if (!placed.contains(b) && !outButtons.contains(b)) return null; }
+        }
+        return next;
+    }
+
+    /** A panel can put the pages and the buttons in another order, and take them out or add one of those it is offered; it never sees or writes what they do. */
     private void reorder(Session s, Http.Request req, Http.Reply reply) throws Exception {
         String system = s.system;
         JSONObject in = new JSONObject(req.text());
@@ -1739,15 +2088,46 @@ final class Link {
             reply.json(200, "{\"ok\":true}");
             return;
         }
+        JSONObject set = in.optJSONObject("set"), known = set == null && !in.has("groups") ? null : defaults().getJSONObject("actions").getJSONObject(system);
+        // Asking the PC for its apps can take a while: before the lock.
+        JSONArray apps = new JSONArray();
+        for (java.util.Iterator<String> i = set == null ? new JSONObject().keys() : set.keys(); i.hasNext() && apps.length() == 0;) {
+            JSONObject one = set.optJSONObject(i.next()), from = one == null ? null : one.optJSONObject("from");
+            if (from != null && from.has("target")) { apps = s.installed(); break; }
+        }
+        final JSONArray installed = apps;
+        Maker maker = (from) -> {
+            JSONObject step = null;
+            if (from.has("action")) step = known.getJSONObject("steps").optJSONObject(from.optString("action"));
+            else if (from.has("url")) {
+                String url = from.optString("url");
+                if (url.length() <= 2000 && url.matches("(?i)https?://[^\\s/?#]+\\S*")) step = new JSONObject().put("type", "url").put("url", url);
+            }
+            // Only an app from the PC's own list.
+            else for (int i = 0; i < installed.length(); i++) {
+                JSONObject a = installed.getJSONObject(i);
+                if (a.optString("target").equals(from.optString("target"))) step = new JSONObject().put("type", "app").put("target", a.optString("target")).put("name", a.optString("name"));
+            }
+            return step == null ? null : new JSONArray().put(step);
+        };
         synchronized (editing) {
             JSONObject c = control(), group = null;
             JSONArray groups = c.optJSONArray(listOf(system));
+            if (in.has("groups")) {
+                JSONArray next = arrange(groups(system), in.optJSONArray("groups"), in.optJSONObject("gone"), set, known.getJSONObject("ready"), maker);
+                if (next == null) { reply.json(400, "{\"error\":\"bad-order\"}"); return; }
+                // As when a PC brings its first apps: the Windows list that nobody touched can still get its own.
+                boolean untouched = !prefs.contains("control") || prefs.getBoolean("windowsNew", false);
+                prefs.edit().putString("control", c.put(listOf(system), next).toString()).putBoolean("windowsNew", untouched && !system.equals("windows")).apply();
+            }
+            else {
             for (int g = 0; groups != null && g < groups.length(); g++) if (groups.getJSONObject(g).optString("id").equals(in.optString("group"))) group = groups.getJSONObject(g);
             if (group == null) { reply.json(404, "{\"error\":\"no-group\"}"); return; }
             JSONArray next = reorder(group.getJSONArray("buttons"), in.optJSONArray("buttons"));
             if (next == null) { reply.json(400, "{\"error\":\"bad-order\"}"); return; }
             group.put("buttons", next);
             prefs.edit().putString("control", c.toString()).apply();
+            }
         }
         broadcastButtons();
         reply.json(200, "{\"ok\":true}");
@@ -1788,9 +2168,89 @@ final class Link {
         return true;
     }
 
+    // ---- The backup that keeps itself (agent/autobackup.ts, shared/backup.ts) ----
+
+    private static final String BACKUP = "Phone Deck (auto).json";
+    private final java.util.concurrent.atomic.AtomicBoolean backupWaits = new java.util.concurrent.atomic.AtomicBoolean();
+    private volatile boolean backupFailed;
+    /** Held here because Android only keeps a weak hand on it. */
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener saved = (p, key) -> {
+        if (key != null && (key.startsWith(DESIGN) || java.util.Arrays.asList("settings", "pages", "control", "profiles", "parcels").contains(key))) backupSoon();
+    };
+
+    private String backupState() throws Exception {
+        return new JSONObject().put("on", prefs.getBoolean("autoBackup", false)).put("at", prefs.getLong("autoBackupAt", 0)).put("failed", backupFailed).toString();
+    }
+
+    private String setBackup(boolean on) throws Exception {
+        prefs.edit().putBoolean("autoBackup", on).apply();
+        if (on) writeBackup(true);
+        return backupState();
+    }
+
+    private void backupSoon() {
+        if (!prefs.getBoolean("autoBackup", false) || !backupWaits.compareAndSet(false, true)) return;
+        main.postDelayed(() -> { backupWaits.set(false); pool.execute(() -> writeBackup(false)); }, 3000);
+    }
+
+    /** One file in Downloads, replaced with what there is now. The one there was goes once the new one is whole. */
+    private synchronized void writeBackup(boolean always) {
+        if (!prefs.getBoolean("autoBackup", false)) return;
+        android.content.ContentResolver files = context.getContentResolver();
+        android.net.Uri fresh = null;
+        try {
+            JSONObject b = backup();
+            String mark = Integer.toHexString(b.toString().hashCode());
+            if (!always && mark.equals(prefs.getString("autoBackupMark", ""))) return;
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, BACKUP);
+            v.put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json");
+            v.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
+            fresh = files.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (fresh == null) throw new IOException("downloads");
+            long at = System.currentTimeMillis();
+            try (OutputStream out = files.openOutputStream(fresh)) { out.write(b.put("at", at).toString(1).getBytes(StandardCharsets.UTF_8)); }
+            String old = prefs.getString("autoBackupUri", "");
+            if (!old.isEmpty()) try { files.delete(android.net.Uri.parse(old), null, null); } catch (Exception ignored) { }
+            v.clear();
+            v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, BACKUP);
+            v.put(android.provider.MediaStore.Downloads.IS_PENDING, 0);
+            files.update(fresh, v, null, null);
+            prefs.edit().putString("autoBackupUri", fresh.toString()).putString("autoBackupMark", mark).putLong("autoBackupAt", at).apply();
+            backupFailed = false;
+        } catch (Exception e) {
+            backupFailed = true;
+            if (fresh != null) try { files.delete(fresh, null, null); } catch (Exception ignored) { }
+        }
+    }
+
+    /** What makeBackup leaves: everything someone set up, without the OBS password or the authorization of webhooks. */
+    private JSONObject backup() throws Exception {
+        JSONObject control = new JSONObject(control().toString());
+        for (String list : new String[] { "groups", "mac", "linux" }) {
+            JSONArray groups = control.optJSONArray(list);
+            for (int i = 0; groups != null && i < groups.length(); i++) {
+                JSONArray buttons = groups.getJSONObject(i).optJSONArray("buttons");
+                for (int j = 0; buttons != null && j < buttons.length(); j++) {
+                    JSONArray steps = buttons.getJSONObject(j).optJSONArray("steps");
+                    for (int k = 0; steps != null && k < steps.length(); k++) if ("webhook".equals(steps.getJSONObject(k).optString("type"))) steps.getJSONObject(k).put("auth", "");
+                }
+            }
+        }
+        JSONObject obs = control.optJSONObject("obs");
+        if (obs != null) obs.put("password", "");
+        JSONArray all = designs(none), own = new JSONArray();
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject d = all.getJSONObject(i);
+            if (!d.isNull("pages")) own.put(new JSONObject().put("id", d.get("id")).put("name", d.get("name")).put("pages", d.get("pages")).put("theme", ""));
+        }
+        return new JSONObject().put("app", "phone-deck").put("version", 1).put("at", 0).put("from", "").put("settings", settings()).put("pages", new JSONArray(pages()))
+            .put("control", control).put("profiles", none.profilesNow().getJSONArray("list")).put("parcels", new JSONArray(prefs.getString("parcels", "[]"))).put("designs", own);
+    }
+
     // ---- Changes made on the phone itself (agent/server.ts, edit) ----
 
-    private static final java.util.Set<String> OWN = new java.util.HashSet<>(java.util.Arrays.asList("lang", "theme", "accent", "corners", "textSize", "autoTheme", "dayTheme", "nightTheme", "rest", "units", "city", "vibrate"));
+    private static final java.util.Set<String> OWN = new java.util.HashSet<>(java.util.Arrays.asList("lang", "theme", "themes", "accent", "corners", "textSize", "autoTheme", "dayTheme", "nightTheme", "hiddenThemes", "rest", "units", "city", "vibrate"));
 
     private void edit(Session s, String route, Http.Request req, Http.Reply reply) throws Exception {
         switch (route) {
@@ -1806,6 +2266,8 @@ final class Link {
                 reply.json(200, "{\"ok\":true}");
                 return;
             }
+            case "GET backup": reply.json(200, backupState()); return;
+            case "POST backup": reply.json(200, setBackup(body(req).optBoolean("on"))); return;
             case "GET before": {
                 JSONArray all = new JSONArray(prefs.getString("before", "[]")), out = new JSONArray();
                 for (int i = 0; i < all.length(); i++) if (all.getJSONObject(i).optString("whose").equals(designOf(s))) out.put(all.get(i));
@@ -1844,39 +2306,6 @@ final class Link {
                 return;
             }
             case "GET cities": s.admin("cities", req, reply); return;
-            case "POST button": {
-                JSONObject in = body(req), app = null;
-                boolean add = !in.has("remove");
-                JSONArray apps = add ? s.installed() : new JSONArray();
-                // Only an app from the PC's own list: a phone cannot make a button run anything else.
-                for (int i = 0; i < apps.length(); i++) if (apps.getJSONObject(i).optString("target").equals(in.optString("target"))) app = apps.getJSONObject(i);
-                if (add && app == null) { reply.json(404, "{\"error\":\"no-app\"}"); return; }
-                synchronized (editing) {
-                    JSONObject c = control(), group = null;
-                    JSONArray groups = groups(s.system);
-                    for (int g = 0; g < groups.length(); g++) if (groups.getJSONObject(g).optString("id").equals(in.optString("group"))) group = groups.getJSONObject(g);
-                    if (group == null) { reply.json(404, "{\"error\":\"no-group\"}"); return; }
-                    JSONArray buttons = group.getJSONArray("buttons"), next = new JSONArray();
-                    for (int i = 0; i < buttons.length(); i++) {
-                        JSONObject b = buttons.getJSONObject(i);
-                        if (add || !b.optString("id").equals(in.optString("remove"))) { next.put(b); continue; }
-                        // One that does more than open an app cannot be made again from here.
-                        JSONArray steps = b.getJSONArray("steps");
-                        for (int k = 0; k < steps.length(); k++) if (!"app".equals(steps.getJSONObject(k).optString("type"))) { reply.json(409, "{\"error\":\"only-pc\"}"); return; }
-                    }
-                    if (add) {
-                        if (next.length() >= 40) { reply.json(400, "{\"error\":\"too-many\"}"); return; }
-                        String name = app.optString("name").trim();
-                        next.put(new JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("name", name.substring(0, Math.min(40, name.length()))).put("icon", "app").put("confirm", false)
-                            .put("steps", new JSONArray().put(new JSONObject().put("type", "app").put("target", app.optString("target")).put("name", app.optString("name")))));
-                    }
-                    group.put("buttons", next);
-                    prefs.edit().putString("control", c.put(listOf(s.system), groups).toString()).putBoolean("windowsNew", false).apply();
-                }
-                broadcastButtons();
-                reply.json(200, "{\"ok\":true}");
-                return;
-            }
             default: reply.json(404, "{\"error\":\"not-found\"}");
         }
     }
@@ -1996,7 +2425,7 @@ final class Link {
     }
 
     /** Every theme there is (shared/types.ts), or one someone made. */
-    private static final String THEMES = "midnight|light|amber|oled|graphite|ocean|neon|arcade|cream|pastel|aurora|cover|c-[\\w-]{1,40}";
+    private static final String THEMES = "midnight|light|amber|oled|graphite|ocean|neon|arcade|cream|pastel|aurora|cover|sunset|lagoon|forest|galaxy|ember|cherry|dawn|sky|c-[\\w-]{1,40}";
     private static final int MAX_SAVED = 4_000_000;
 
     /** A setting may only change to the same kind of value it has; the city may also be cleared. */
@@ -2031,7 +2460,18 @@ final class Link {
             }
             return true;
         }
-        if (key.equals("themes")) return v instanceof JSONArray && ((JSONArray) v).length() <= 20 && v.toString().length() < 200_000;
+        if (key.equals("hiddenThemes")) {
+            if (!(v instanceof JSONArray) || ((JSONArray) v).length() > 60) return false;
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (int i = 0; i < ((JSONArray) v).length(); i++) { Object s = ((JSONArray) v).opt(i); if (!(s instanceof String) || !((String) s).matches("[a-z]{1,20}") || !seen.add((String) s)) return false; }
+            return true;
+        }
+        if (key.equals("themes")) {
+            if (!(v instanceof JSONArray) || ((JSONArray) v).length() > 20 || v.toString().length() > 20_000) return false;
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (int i = 0; i < ((JSONArray) v).length(); i++) { JSONObject o = ((JSONArray) v).optJSONObject(i); if (!isTheme(o) || !seen.add(o.optString("id"))) return false; }
+            return true;
+        }
         if (known instanceof String) return v instanceof String && ((String) v).length() < 200;
         if (known instanceof Boolean) return v instanceof Boolean;
         if (known instanceof Number) return v instanceof Number;
@@ -2045,6 +2485,20 @@ final class Link {
     private String marketKey = "", marketKept = null;
     private long marketAt;
     private final java.util.Map<String, Object[]> charts = new java.util.HashMap<>();
+
+    /** A theme someone made, checked like agent/config.ts does. */
+    private static boolean isTheme(JSONObject o) {
+        if (o == null || !o.optString("id").matches("c-[\\w-]{1,40}") || o.optString("name").trim().isEmpty() || o.optString("name").length() > 30) return false;
+        for (String k : new String[] { "bg", "card", "accent", "text" }) if (!isColor(o.optString(k))) return false;
+        if (o.optInt("radius", -1) < 0 || o.optInt("radius") > 28 || o.optInt("scale") < 80 || o.optInt("scale") > 140) return false;
+        if (!o.has("blur")) return true;
+        JSONObject b = o.optJSONObject("blur");
+        JSONArray c = b == null ? null : b.optJSONArray("colors");
+        if (c == null || c.length() != 3 || !b.optString("way").matches("diagonal|across|down|centre") || Math.abs(b.optInt("glass", 999)) > 80) return false;
+        for (int i = 0; i < 3; i++) if (!isColor(c.optString(i))) return false;
+        return true;
+    }
+    private static boolean isColor(String s) { return s.matches("#[0-9a-fA-F]{6}"); }
 
     static boolean isSymbol(String s) { return s != null && s.matches("[A-Za-z0-9.=^-]{1,20}"); }
 
@@ -2110,6 +2564,16 @@ final class Link {
     // ---- App icons, asked from the PC once and kept while the app runs ----
 
     /** The app a button opens, when it shows that app's own icon. */
+    /** The site a button opens, when that is all it does (shared/actions.ts). */
+    private static String siteOf(JSONArray steps) {
+        JSONObject st = steps != null && steps.length() == 1 ? steps.optJSONObject(0) : null;
+        if (st == null || !"url".equals(st.optString("type"))) return "";
+        try {
+            java.net.URL u = new java.net.URL(st.optString("url"));
+            return !u.getProtocol().matches("https?") || u.getHost().isEmpty() ? "" : u.getHost().toLowerCase(java.util.Locale.ROOT) + (u.getPort() == -1 || u.getPort() == u.getDefaultPort() ? "" : ":" + u.getPort());
+        } catch (Exception e) { return ""; }
+    }
+
     private static String iconTarget(JSONObject b) {
         if (!"app".equals(b.optString("icon"))) return null;
         JSONArray steps = b.optJSONArray("steps");
@@ -2127,27 +2591,34 @@ final class Link {
             synchronized (lock) { if (!now && System.currentTimeMillis() < weatherAt) return; weatherAt = System.currentTimeMillis() + 15 * 60_000; }
             JSONObject s = settings(), city = s.optJSONObject("city");
             if (city == null) { synchronized (lock) { weather = null; } return; }
-            JSONObject d = getJson("https://api.open-meteo.com/v1/forecast?timezone=auto&forecast_days=4&forecast_hours=7&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&hourly=temperature_2m,weather_code,is_day"
-                + "&latitude=" + city.getDouble("lat") + "&longitude=" + city.getDouble("lon") + "&temperature_unit=" + ("F".equals(s.optString("units")) ? "fahrenheit" : "celsius"));
+            JSONObject d = getJson("https://api.open-meteo.com/v1/forecast?timezone=auto&forecast_days=8&forecast_hours=13&current=temperature_2m,weather_code,is_day,apparent_temperature,relative_humidity_2m,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max&hourly=temperature_2m,weather_code,is_day,precipitation_probability"
+                + "&latitude=" + city.getDouble("lat") + "&longitude=" + city.getDouble("lon") + "&temperature_unit=" + ("F".equals(s.optString("units")) ? "fahrenheit&wind_speed_unit=mph" : "celsius"));
             JSONObject daily = d.getJSONObject("daily");
             JSONArray days = new JSONArray(), time = daily.getJSONArray("time");
             for (int i = 0; i < time.length(); i++) days.put(new JSONObject().put("date", time.getString(i)).put("code", daily.getJSONArray("weather_code").get(i))
-                .put("max", daily.getJSONArray("temperature_2m_max").get(i)).put("min", daily.getJSONArray("temperature_2m_min").get(i)));
+                .put("max", daily.getJSONArray("temperature_2m_max").get(i)).put("min", daily.getJSONArray("temperature_2m_min").get(i))
+                .put("rain", some(daily, "precipitation_probability_max", i)).put("sunrise", some(daily, "sunrise", i)).put("sunset", some(daily, "sunset", i)));
             JSONArray hours = new JSONArray();
             JSONObject hourly = d.optJSONObject("hourly");
             if (hourly != null) {
                 JSONArray at = hourly.getJSONArray("time");
                 for (int i = 0; i < at.length(); i++) hours.put(new JSONObject().put("time", at.getString(i)).put("temp", hourly.getJSONArray("temperature_2m").get(i))
-                    .put("code", hourly.getJSONArray("weather_code").get(i)).put("day", hourly.getJSONArray("is_day").optInt(i) == 1));
+                    .put("code", hourly.getJSONArray("weather_code").get(i)).put("day", hourly.getJSONArray("is_day").optInt(i) == 1).put("rain", some(hourly, "precipitation_probability", i)));
             }
             JSONObject current = d.getJSONObject("current");
             JSONObject w = new JSONObject().put("city", city.optString("name").split(",")[0]).put("temp", current.get("temperature_2m"))
-                .put("code", current.get("weather_code")).put("day", current.optInt("is_day", 1) == 1).put("days", days).put("hours", hours);
+                .put("code", current.get("weather_code")).put("day", current.optInt("is_day", 1) == 1).put("days", days).put("hours", hours)
+                .putOpt("feels", number(current, "apparent_temperature")).putOpt("humidity", number(current, "relative_humidity_2m")).putOpt("wind", number(current, "wind_speed_10m"))
+                .put("uv", some(daily, "uv_index_max", 0)).putOpt("offset", number(d, "utc_offset_seconds"));
             synchronized (lock) { weather = w.toString(); }
         } catch (Exception e) {
             synchronized (lock) { weatherAt = System.currentTimeMillis() + 60_000; }
         }
     }
+
+    /** What the service leaves empty is left out: putting null takes the key away. */
+    private static Object some(JSONObject from, String list, int i) { JSONArray a = from.optJSONArray(list); return a == null || a.isNull(i) ? null : a.opt(i); }
+    private static Object number(JSONObject from, String key) { return from.isNull(key) ? null : from.opt(key); }
 
     private static JSONObject getJson(String url) throws Exception {
         javax.net.ssl.HttpsURLConnection c = (javax.net.ssl.HttpsURLConnection) new java.net.URL(url).openConnection();
@@ -2326,8 +2797,8 @@ final class Link {
             String type = String.valueOf(c.getContentType() == null ? "" : c.getContentType()).split(";")[0].trim().toLowerCase(java.util.Locale.ROOT);
             // Some picture servers say only "binary data": allowed for images, then told apart by their first bytes.
             boolean unnamed = image && type.matches("(application|binary)/octet-stream");
-            boolean fits = image ? type.matches("image/(jpeg|png|gif|webp|avif|svg\\+xml)") || unnamed
-                : type.isEmpty() || type.startsWith("text/") || type.matches("application/(json|xml|rss\\+xml|atom\\+xml|xhtml\\+xml|javascript)");
+            boolean fits = image ? type.matches("image/(jpeg|png|gif|webp|avif|svg\\+xml|x-icon|vnd\\.microsoft\\.icon)") || unnamed
+                : type.isEmpty() || type.startsWith("text/") || type.matches("application/(json|xml|rss\\+xml|atom\\+xml|xhtml\\+xml|manifest\\+json|javascript)");
             if (!fits) throw new java.io.IOException("bad-type");
             java.io.InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
@@ -2494,8 +2965,9 @@ final class Link {
             JSONArray buttons = group.getJSONArray("buttons"), shown = new JSONArray();
             for (int i = 0; i < buttons.length(); i++) {
                 JSONObject b = new JSONObject(buttons.getJSONObject(i).toString());
-                String target = iconTarget(b);
+                String target = iconTarget(b), site = siteOf(b.optJSONArray("steps"));
                 b.remove("steps");
+                if (!site.isEmpty()) b.put("site", site);
                 shown.put(b.put("image", target == null ? "" : Integer.toHexString(("256:" + target).hashCode())));
             }
             JSONObject seen = new JSONObject().put("id", group.getString("id")).put("name", group.getString("name")).put("buttons", shown);
@@ -2522,10 +2994,38 @@ final class Link {
     /** To every panel, settings page and notice, whichever PC it is about. */
     private void broadcast(String event, String data) { for (Session s : everyone()) s.tell(event, data); }
 
-    private static void write(OutputStream out, String event, String data) throws IOException {
-        synchronized (out) {
-            out.write(("event: " + event + "\ndata: " + data + "\n\n").getBytes(StandardCharsets.UTF_8));
+    /** One page being told what changes. Each has its own line: one that does not read holds up neither the others nor the PC. */
+    private static final class Feed {
+        private static final int MANY = 300;
+        private final OutputStream out;
+        private final java.util.ArrayDeque<String[]> line = new java.util.ArrayDeque<>();
+
+        Feed(OutputStream out) { this.out = out; }
+
+        /** False when the page stopped reading long ago. */
+        synchronized boolean add(String event, String data) {
+            // Only the last reading matters.
+            if (event.equals("snapshot") || event.equals("alive")) line.removeIf(e -> e[0].equals(event));
+            if (line.size() >= MANY) return false;
+            line.add(new String[] { event, data });
+            notifyAll();
+            return true;
+        }
+
+        /** Writes what comes next, or a comment now and then so a connection that dropped is noticed. */
+        void pass() throws IOException, InterruptedException {
+            String[] e;
+            synchronized (this) {
+                if (line.isEmpty()) wait(15_000);
+                e = line.poll();
+            }
+            out.write((e == null ? ":\n\n" : "event: " + e[0] + "\ndata: " + e[1] + "\n\n").getBytes(StandardCharsets.UTF_8));
             out.flush();
+        }
+
+        void close() {
+            synchronized (this) { notifyAll(); }
+            try { out.close(); } catch (IOException ignored) { }
         }
     }
 

@@ -204,7 +204,7 @@
 
 <style>
   .hint { color: var(--muted); font-size: .82rem; }
-  .tool { border: 0; border-radius: 999px; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; font-size: .88rem; padding: 0 16px; min-height: 38px; }
+  .tool { border: 0; border-radius: var(--pill); background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; font-size: .88rem; padding: 0 16px; min-height: 38px; }
   .tool.no { color: var(--danger); background: color-mix(in srgb, var(--danger) 16%, transparent); }
   .state { font-size: .88rem; font-weight: 600; white-space: nowrap; }
   .note { color: var(--muted); font-size: .85rem; margin: 0; }
@@ -214,11 +214,11 @@
   /* As tall as what was said: were it to shrink, long answers would run on under the writing bar. */
   .talk { display: flex; flex-direction: column; gap: 10px; flex: 1 0 auto; min-height: 5rem; }
   .said { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; user-select: text; -webkit-user-select: text; }
-  .said.me { align-self: flex-end; max-width: 85%; background: color-mix(in srgb, var(--accent) 20%, transparent); border-radius: 16px; padding: 8px 14px; }
+  .said.me { align-self: flex-end; max-width: 85%; background: color-mix(in srgb, var(--accent) 20%, transparent); border-radius: calc(16px * var(--round)); padding: 8px 14px; }
   .col .said.me { align-self: flex-start; max-width: 100%; }
   .foot { position: sticky; bottom: 0; z-index: 1; margin-top: auto; background: linear-gradient(var(--card), var(--card)), var(--bg); padding-top: 6px; display: flex; flex-direction: column; gap: 6px; flex: none; }
   .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .acts button { border: 0; border-radius: 999px; min-height: 40px; padding: 0 14px; font: inherit; font-size: .88rem; display: flex; align-items: center; gap: 7px; color: var(--accent); background: color-mix(in srgb, var(--text) 7%, transparent); }
+  .acts button { border: 0; border-radius: var(--pill); min-height: 40px; padding: 0 14px; font: inherit; font-size: .88rem; display: flex; align-items: center; gap: 7px; color: var(--accent); background: color-mix(in srgb, var(--text) 7%, transparent); }
   .acts .on { background: var(--danger); color: #fff; }
   .acts.wide { justify-content: space-between; }
   .acts .main { margin-left: auto; min-height: 44px; padding: 0 24px; font-weight: 600; background: var(--accent); color: var(--on-accent, #fff); }
@@ -227,11 +227,11 @@
   .two.session { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
   .col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .projects { display: flex; flex-direction: column; gap: 6px; max-height: 14rem; overflow-y: auto; }
-  .project { text-align: left; border: 1px solid transparent; border-radius: 10px; padding: 7px 12px; min-height: 48px; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); font: inherit; min-width: 0; flex: none; }
+  .project { text-align: left; border: 1px solid transparent; border-radius: calc(10px * var(--round)); padding: 7px 12px; min-height: 48px; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); font: inherit; min-width: 0; flex: none; }
   .project[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
   .project b, .project small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .project small { color: var(--muted); font-weight: 400; font-size: .74rem; direction: rtl; text-align: left; }
-  textarea { resize: none; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; line-height: 1.4; padding: 10px 14px; outline: 0; }
+  textarea { resize: none; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; line-height: 1.4; padding: 10px 14px; outline: 0; }
   textarea:focus { border-color: var(--accent); }
   .facts > div { display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); padding-top: 7px; font-size: .9rem; }
   .facts > div > span { color: var(--muted); }

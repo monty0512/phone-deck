@@ -34,7 +34,7 @@
 </div>
 
 <style>
-  .rest { position: fixed; inset: 0; z-index: 60; background: #000; color: #e9e9ee; display: flex; align-items: center; padding: 0 9vw; animation: in .8s ease; user-select: none; -webkit-user-select: none; }
+  .rest { position: fixed; inset: 0; z-index: 60; background: #000; color: #e9e9ee; display: flex; align-items: center; padding: 0 9vw; user-select: none; -webkit-user-select: none; }
   .in { min-width: 0; max-width: 100%; display: flex; flex-direction: column; gap: 6px; transition: transform 2s ease; }
   b { font-size: min(27vw, 44vh); line-height: .95; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -.02em; margin-left: -.04em; white-space: nowrap; }
   .date { font-size: 1.25rem; }
@@ -46,6 +46,5 @@
   .more .bars { flex: none; align-items: stretch; width: 8.5rem; height: 2.6rem; margin-right: 6px; }
   .more :global(svg) { flex: none; }
   em { font-style: normal; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  @keyframes in { from { opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .rest, .in { animation: none; transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .in { transition: none; } }
 </style>

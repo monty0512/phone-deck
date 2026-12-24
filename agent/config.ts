@@ -2,8 +2,8 @@ import { readParcels, type Parcel } from '../shared/packages.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { restMinutes } from '../shared/types.ts';
-import type { AiSettings, CalendarSettings, Connection, Control, CustomTheme, Lang, Settings } from '../shared/types.ts';
+import { builtInThemes, restMinutes } from '../shared/types.ts';
+import type { AiSettings, Blur, CalendarSettings, Connection, Control, CustomTheme, Lang, Settings } from '../shared/types.ts';
 import { defaultPages, growAi, laterPages, type Page } from '../shared/layout.ts';
 import { defaultMarket, isSymbol } from '../shared/market.ts';
 import { defaultAlerts, fullAlerts, isAlerts } from '../shared/alerts.ts';
@@ -47,6 +47,8 @@ export interface Config {
   profiles: Profiles;
   /** Packages being waited for (the Packages widget). */
   parcels: Parcel[];
+  /** Keeps a backup in Downloads by itself (autobackup.ts). */
+  autoBackup: boolean;
   /** The designs there were before the last changes, newest first (shared/designs.ts). `whose` is a device's id, or '' for everyone's. */
   before: Before[];
 }
@@ -63,7 +65,7 @@ export function defaults(): Config {
   const lang: Lang = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('es') ? 'es' : 'en';
   return {
     settings: {
-      lang, theme: 'midnight', themes: [], accent: '', corners: 'round', textSize: 'normal', autoTheme: false, dayTheme: 'light', nightTheme: 'midnight', rest: 5,
+      lang, theme: 'midnight', themes: [], accent: '', corners: 'round', textSize: 'normal', autoTheme: false, dayTheme: 'light', nightTheme: 'midnight', hiddenThemes: [], rest: 5,
       units: 'C', city: null, ping: false, allowKill: true, market: [...defaultMarket], notify: [...defaultNotify],
       alerts: defaultAlerts(), autoPages: defaultAutoPages(), vibrate: true, updates: true,
     },
@@ -76,6 +78,7 @@ export function defaults(): Config {
     added: [...Object.keys(laterPages), 'profiles-v2', 'ai-v2'],
     notes: [],
     parcels: [],
+    autoBackup: false,
     before: [],
     profiles: { list: defaultProfiles(lang === 'es'), active: null, before: null },
   };
@@ -96,6 +99,7 @@ const settingRules: Rules<Settings> = {
   autoTheme: isBool,
   dayTheme: (v) => isTheme(v),
   nightTheme: (v) => isTheme(v),
+  hiddenThemes: (v) => Array.isArray(v) && v.every((x) => (builtInThemes as readonly string[]).includes(x)) && new Set(v).size === v.length,
   rest: oneOf(...restMinutes),
   units: oneOf('C', 'F'),
   city: (v) => {
@@ -117,10 +121,15 @@ const settingRules: Rules<Settings> = {
 const hex = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const whole = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 /** A built-in theme or a custom one's id; a custom id that no longer exists falls back to Midnight on screen. */
-export const isTheme = (v: unknown) => typeof v === 'string' && /^(midnight|light|amber|oled|graphite|ocean|neon|arcade|cream|pastel|aurora|cover|c-[\w-]{1,40})$/.test(v);
+export const isTheme = (v: unknown) => typeof v === 'string' && ((builtInThemes as readonly string[]).includes(v) || /^c-[\w-]{1,40}$/.test(v));
+function isBlur(v: unknown): v is Blur {
+  const b = v as Blur;
+  return typeof b === 'object' && b !== null && Object.keys(b).length === 3 && Array.isArray(b.colors) && b.colors.length === 3 && b.colors.every(hex)
+    && ['diagonal', 'across', 'down', 'centre'].includes(b.way) && whole(b.glass, -80, 80);
+}
 export function isCustomTheme(v: unknown): v is CustomTheme {
   const t = v as CustomTheme;
-  return typeof t === 'object' && t !== null && Object.keys(t).length === 8 && /^c-[\w-]{1,40}$/.test(t.id)
+  return typeof t === 'object' && t !== null && Object.keys(t).length === (t.blur === undefined ? 8 : 9) && (t.blur === undefined || isBlur(t.blur)) && /^c-[\w-]{1,40}$/.test(t.id)
     && typeof t.name === 'string' && t.name.trim().length > 0 && t.name.length <= 30
     && hex(t.bg) && hex(t.card) && hex(t.accent) && hex(t.text) && whole(t.radius, 0, 28) && whole(t.scale, 80, 140);
 }
@@ -154,6 +163,7 @@ export class Store {
   readonly config: Config;
   readonly dir: string;
   private readonly file: string;
+  onsave: () => void = () => {};
 
   constructor(dir = dataDir()) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -199,6 +209,7 @@ export class Store {
       this.config.added = added.length ? added : this.config.added;
       this.config.notes = readNotes(saved.notes);
       this.config.parcels = readParcels(saved.parcels) ?? [];
+      this.config.autoBackup = saved.autoBackup === true;
       if (Array.isArray(saved.before)) this.config.before = saved.before.flatMap((b: Before) => { try { return [{ at: Number(b.at) || 0, whose: String(b.whose ?? ''), pages: readPages(b.pages) }]; } catch { return []; } });
       if (saved.calendar !== undefined) this.config.calendar = readCalendar(saved.calendar) ?? defaultCalendar();
     } catch {
@@ -211,5 +222,6 @@ export class Store {
     const tmp = this.file + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(this.config, null, 2), { mode: 0o600 });
     fs.renameSync(tmp, this.file);
+    this.onsave();
   }
 }

@@ -114,30 +114,30 @@
   .box { flex: 1; min-height: 0; display: flex; container: parcels / size; }
   .parcels { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .head { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex: none; }
-  .tool.tool { min-height: 0; border: 0; color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); padding: 4px; border-radius: 999px; display: flex; }
-  .empty.empty { min-height: 0; flex: 1; border: 1px dashed var(--line); border-radius: 12px; background: none; color: var(--muted); font: inherit; font-size: .82rem; padding: 6px; }
+  .tool.tool { min-height: 0; border: 0; color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); padding: 4px; border-radius: var(--pill); display: flex; }
+  .empty.empty { min-height: 0; flex: 1; border: 1px dashed var(--line); border-radius: calc(12px * var(--round)); background: none; color: var(--muted); font: inherit; font-size: .82rem; padding: 6px; }
   .list { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(2.6rem, auto); gap: 6px; overflow-y: auto; overscroll-behavior-y: contain; align-content: start; scrollbar-width: none; }
   @container parcels (min-aspect-ratio: 2 / 1) { .list { grid-template-columns: 1fr 1fr; } }
   .item { display: flex; gap: 4px; min-width: 0; }
-  .open.open { flex: 1; min-width: 0; min-height: 0; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text);
+  .open.open { flex: 1; min-width: 0; min-height: 0; border: 0; border-radius: calc(10px * var(--round)); background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text);
     font: inherit; text-align: left; padding: 5px 10px; display: flex; flex-direction: column; justify-content: center; }
   .open b { font-weight: 600; font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .open small { color: var(--muted); font-size: .72rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .edit.edit { min-height: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); padding: 0 6px; }
+  .edit.edit { min-height: 0; border: 0; border-radius: calc(10px * var(--round)); background: none; color: var(--muted); padding: 0 6px; }
   @container parcels (max-width: 12rem) { .edit { display: none; } }
 
   .form { display: flex; flex-direction: column; gap: 10px; }
   .form label, .field { display: flex; flex-direction: column; gap: 4px; font-size: .8rem; color: var(--muted); }
   .field em { color: var(--ok); font-style: normal; }
-  .form input { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; color: var(--text); font: inherit; font-size: .95rem; }
+  .form input { background: var(--bg); border: 1px solid var(--line); border-radius: calc(10px * var(--round)); padding: 9px 11px; color: var(--text); font: inherit; font-size: .95rem; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chips button { min-height: 0; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: .8rem; }
+  .chips button { min-height: 0; padding: 5px 10px; border-radius: var(--pill); border: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: .8rem; }
   .chips button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
   .hint { color: var(--muted); font-size: .75rem; }
   .bad { color: var(--danger); font-size: .78rem; }
   /* Stays at the bottom of the window while the fields above it scroll. */
   .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; position: sticky; bottom: 0; margin-top: auto; padding-top: 6px; background: var(--card); }
-  .actions button { min-height: 0; border-radius: 10px; border: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: .85rem; padding: 7px 12px; display: flex; gap: 6px; align-items: center; }
+  .actions button { min-height: 0; border-radius: calc(10px * var(--round)); border: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: .85rem; padding: 7px 12px; display: flex; gap: 6px; align-items: center; }
   .actions .primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
   .actions .danger { color: var(--danger); margin-right: auto; }
 </style>

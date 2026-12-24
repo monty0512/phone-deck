@@ -148,7 +148,7 @@
 {/if}
 
 <style>
-  .drop { border: 1.5px dashed color-mix(in srgb, var(--text) 25%, transparent); background: none; border-radius: 14px; padding: 12px; color: var(--text); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .drop { border: 1.5px dashed color-mix(in srgb, var(--text) 25%, transparent); background: none; border-radius: calc(14px * var(--round)); padding: 12px; color: var(--text); display: flex; flex-direction: column; align-items: center; gap: 4px; }
   .drop b { font-size: .9rem; font-weight: 600; }
   /* One short row: the title and hints go, the button lies flat, so both folder buttons still fit. */
   @container (max-height: 9rem) {
@@ -157,7 +157,7 @@
   }
   .send { flex: none; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .to { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-  .to button { flex: 1 0 auto; max-width: 14rem; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 12px; background: none; color: var(--text); font: inherit; font-size: .88rem; }
+  .to button { flex: 1 0 auto; max-width: 14rem; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); background: none; color: var(--text); font: inherit; font-size: .88rem; }
   .to span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
   .to [aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, transparent); }
   .to button > :global(svg) { flex: none; }
@@ -195,6 +195,6 @@
   @container cell (max-height: 20rem) and (max-aspect-ratio: 5 / 4) { .many .chips { display: none; } }
   @container cell (max-width: 27rem) { .many .item { flex-wrap: wrap; row-gap: 4px; } .many .name { flex-basis: calc(100% - 2.5rem); } .many .item .chip { flex: 1; min-width: 0; justify-content: center; padding: 6px 8px; } }
   .where { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 10px; }
-  .where button { min-height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); border-radius: 14px; background: none; color: var(--text); font: inherit; }
+  .where button { min-height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); border-radius: calc(14px * var(--round)); background: none; color: var(--text); font: inherit; }
   .bar { flex: none; width: 5rem; height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--p), var(--line) var(--p)); }
 </style>

@@ -148,8 +148,8 @@
   .top { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; }
   .title { font-size: .74rem; font-weight: 650; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
   .sum { color: var(--muted); font-size: .78rem; flex: 1 1 12rem; min-width: 0; }
-  .sort { display: flex; background: color-mix(in srgb, var(--text) 7%, transparent); border-radius: 9px; padding: 2px; margin-left: auto; }
-  .sort button { border: 0; background: none; padding: 3px 10px; border-radius: 7px; color: var(--muted); font-size: .8rem; }
+  .sort { display: flex; background: color-mix(in srgb, var(--text) 7%, transparent); border-radius: calc(9px * var(--round)); padding: 2px; margin-left: auto; }
+  .sort button { border: 0; background: none; padding: 3px 10px; border-radius: calc(7px * var(--round)); color: var(--muted); font-size: .8rem; }
   .sort [aria-pressed='true'] { background: color-mix(in srgb, var(--text) 14%, transparent); color: var(--text); }
   .list { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 22px; }
   @container (min-width: 34rem) { .list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -157,9 +157,9 @@
     background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 7px 2px 8px; color: var(--text); font-size: .88rem; transition: background .15s; }
   .row:active, .row.chosen { background: color-mix(in srgb, var(--accent) 10%, transparent); }
   .row.hung .text { color: var(--warn); }
-  .row img, .letter { width: 1.6rem; height: 1.6rem; border-radius: 6px; object-fit: contain; }
+  .row img, .letter { width: 1.6rem; height: 1.6rem; border-radius: calc(6px * var(--round)); object-fit: contain; }
   .letter { display: grid; place-items: center; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--muted); font-size: .8rem; font-weight: 600; }
-  .letter.big, .face { width: 2.4rem; height: 2.4rem; border-radius: 10px; font-size: 1rem; }
+  .letter.big, .face { width: 2.4rem; height: 2.4rem; border-radius: calc(10px * var(--round)); font-size: 1rem; }
   .name { min-width: 0; display: flex; align-items: center; gap: 5px; }
   .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .name small { color: var(--muted); font-size: .72rem; flex: none; }
@@ -168,16 +168,16 @@
   .num small { display: block; color: var(--muted); font-size: .72rem; }
   /* How much it uses next to the biggest one in the list. */
   .bar { position: absolute; left: calc(1.6rem + 14px); bottom: -1px; height: 2px; border-radius: 1px; background: var(--accent); transition: width .6s ease; }
-  .more { align-self: center; background: none; border: 1px solid var(--line); border-radius: 9px; padding: 6px 12px; color: var(--text); }
+  .more { align-self: center; background: none; border: 1px solid var(--line); border-radius: calc(9px * var(--round)); padding: 6px 12px; color: var(--text); }
   .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .info b { font-size: 1.05rem; }
   .info small { color: var(--muted); font-size: .8rem; }
   .actions { display: flex; gap: 10px; justify-content: flex-end; }
-  .actions button { border-radius: 10px; padding: 8px 16px; font-size: .9rem; }
+  .actions button { border-radius: calc(10px * var(--round)); padding: 8px 16px; font-size: .9rem; }
   .soft { background: none; border: 1px solid var(--line); color: var(--text); }
   .soft:disabled { opacity: .6; }
   .force { background: color-mix(in srgb, var(--danger) 18%, transparent); border: 1px solid color-mix(in srgb, var(--danger) 55%, transparent); color: var(--danger); font-weight: 600; }
   .each { display: flex; flex-direction: column; }
   .each div { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); font-size: .85rem; }
-  .end { background: none; border: 1px solid color-mix(in srgb, var(--danger) 50%, transparent); color: var(--danger); border-radius: 8px; padding: 3px 8px; font-size: .8rem; }
+  .end { background: none; border: 1px solid color-mix(in srgb, var(--danger) 50%, transparent); color: var(--danger); border-radius: calc(8px * var(--round)); padding: 3px 8px; font-size: .8rem; }
 </style>

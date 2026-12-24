@@ -5,26 +5,30 @@
   import Pinned from '@tabler/icons-svelte/icons/pinned-filled';
   import { onMount, untrack } from 'svelte';
   import { AutoGroup } from '../../shared/autogroups.ts';
-  import type { PanelButton, PanelGroup, RunResult, Snapshot } from '../../shared/types.ts';
+  import type { Lang, PanelButton, PanelGroup, RunResult, Snapshot } from '../../shared/types.ts';
   import type { T } from './i18n.ts';
   import { iconOf } from './icons.ts';
   import Popup from './Popup.svelte';
+  import Plus from '@tabler/icons-svelte/icons/plus';
+  import type { SampleState } from './live.svelte.ts';
   import Setup from './Setup.svelte';
   import { tap } from './signal.ts';
-  import { longPress, moveTo, sortable } from './sortable.ts';
+  import ButtonsOrder from './ButtonsOrder.svelte';
+  import { longPress } from './sortable.ts';
+  import { logoOf, siteFor } from './sites.svelte.ts';
   import Tile from './Tile.svelte';
   import { fitTiles } from './tilefit.ts';
   import { colorFor, gradient } from './tiles.ts';
 
   /** One button, or the groups of buttons with a tab for each. */
   interface Props {
-    id: string; single: boolean; title: string; source: string; s: Snapshot; groups: PanelGroup[]; t: T; armed: string;
+    id: string; single: boolean; /** Of one or two cells. */ small: boolean; title: string; source: string; s: Snapshot; groups: PanelGroup[]; sample: SampleState | null; lang: Lang; t: T; armed: string;
     /** True on the second tap. The first one asks for it. */
     sure: (key: string) => boolean;
     act: <R = { ok: boolean }>(path: string, body: object) => Promise<R | null>;
     say: (text: string) => void;
   }
-  let { id, single, title, source, s, groups, t, armed, sure, act, say }: Props = $props();
+  let { id, single, small, title, source, s, groups, sample, lang, t, armed, sure, act, say }: Props = $props();
 
   // Every widget keeps the group someone left in it, and whether it stays there.
   const kept = (key: string) => { try { return localStorage[key] as string | undefined; } catch { return undefined; } };
@@ -39,7 +43,6 @@
   const automatic = $derived(tabs && groups.some((g) => g.apps?.length));
 
   function choose(to: string) {
-    if (arranging) void finish();
     chosen = to;
     folders = false;
     keep(`group:${id}`, to);
@@ -77,19 +80,8 @@
   });
   onMount(() => { const timer = setTimeout(measure, 300); return () => clearTimeout(timer); });
 
-  // Holding a button puts the group in order mode: drag, then Done.
-  let arranging = $state(false);
-  let order = $state.raw<PanelButton[] | null>(null);
-  const shown = $derived(order ?? group?.buttons ?? []);
-  // The saved order comes back from the PC; until then the new one stays on screen.
-  $effect(() => { void groups; untrack(() => { if (!arranging) order = null; }); });
-  async function finish() {
-    arranging = false;
-    if (!order || !group) return;
-    const r = await act('/api/order', { group: group.id, buttons: order.map((b) => b.id) });
-    if (r) say(`✓ ${t('orderSaved')}`);
-    else order = null;
-  }
+  // Holding a button opens them all with room to be put in order.
+  let arranging = $state(false), adding = $state(false);
 
   async function press(b: PanelButton) {
     if (arranging || busy || (b.confirm && !sure(b.id))) return;
@@ -102,11 +94,12 @@
 </script>
 
 {#snippet pad(b: PanelButton, name: string)}
-  <Tile {name} id={b.id} sort={b.id} color={b.color} image={picture(b)} icon={iconOf(b.icon)} busy={busy === b.id} armed={armed === b.id} onclick={() => press(b)} />
+  <Tile {name} id={b.id} color={b.color} image={picture(b)} site={siteFor(b.icon, b.site)} icon={iconOf(b.icon)} busy={busy === b.id} armed={armed === b.id} onclick={() => press(b)} />
 {/snippet}
 
 {#if single}
-  {#if one}<div class="keys one" style:--tile="5.5rem">{@render pad(one, title || one.name)}</div>
+  {#if one}<div class="keys one">{@render pad(one, title || one.name)}</div>
+  {:else if small}<div class="keys one"><Tile id="" name={title || t('w_button')} icon={Grid} onclick={() => say(t(source && groups.length ? 'otherSystem' : 'pickButton'))} /></div>
   {:else}<span class="label"><Grid size="1.1em" />{title || t('w_button')}</span><Setup text={t(source && groups.length ? 'otherSystem' : 'pickButton')} section="layout" {t} />{/if}
 {:else}
   {#if tabs}
@@ -124,14 +117,15 @@
     <span class="label split"><span class="label"><Grid size="1.1em" />{title || t('quick')}</span>{#if group}<span>{group.name}</span>{/if}</span>
   {/if}
   {#if group?.buttons.length}
-    {#if arranging}<div class="arrange"><span>{t('dragToSort')}</span><button onclick={finish}>{t('done')}</button></div>{/if}
-    <div class="keys home" class:arranging use:fitTiles use:longPress={() => (arranging = true)} use:sortable={{ move: (a, b) => (order = moveTo(shown, (x) => x.id, a, b)), touch: true, off: !arranging }}>
-      {#each shown as b (b.id)}
+    <div class="keys home" use:fitTiles use:longPress={() => (arranging = true)}>
+      {#each group.buttons as b (b.id)}
         {@render pad(b, b.name)}
       {/each}
     </div>
-  {:else}<Setup text={t('noButtons')} section="buttons" {t} />{/if}
+  {:else}<button class="empty" onclick={() => { tap(); adding = arranging = true; }}><span><Plus size="1.6em" /></span>{t('galAdd')}</button>{/if}
 {/if}
+
+{#if arranging}<ButtonsOrder {groups} {sample} start={group?.id ?? ''} {adding} {lang} {t} {say} onclose={() => (arranging = adding = false)} />{/if}
 
 {#if folders}
   <Popup wide title={t('allGroups')} closeLabel={t('close')} onclose={() => (folders = false)}>
@@ -141,7 +135,9 @@
           <span class="box" aria-hidden="true">
             {#each g.buttons.slice(0, 9) as b (b.id)}
               {@const Icon = iconOf(b.icon)}
-              <i style:background={b.image && !b.color ? 'color-mix(in srgb, var(--text) 10%, transparent)' : gradient(b.color ?? colorFor(b.id))}>{#if b.image}<img src={picture(b)} alt="" />{:else}<Icon />{/if}</i>
+              {@const site = b.image ? '' : siteFor(b.icon, b.site)}
+              {@const logo = site ? logoOf(site) : ''}
+              <i style:background={logo ? 'none' : b.image && !b.color ? 'color-mix(in srgb, var(--text) 10%, transparent)' : gradient(b.color ?? colorFor(b.id))}>{#if b.image}<img src={picture(b)} alt="" />{:else if logo}<img src={logo} alt="" />{:else}<Icon />{/if}</i>
             {/each}
           </span>
           <span class="name">{#if g.apps?.length}<Bolt size=".95em" />{/if}{g.name}</span>
@@ -157,16 +153,18 @@
   .tabs::-webkit-scrollbar { display: none; }
   /* Only a row that slides keeps the finger from turning the page. */
   .tabs.over { overscroll-behavior-x: contain; mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }
-  .tab { flex: none; display: flex; align-items: center; gap: 5px; border: 0; border-radius: 999px; padding: 6px 13px; background: none; color: var(--muted); font: inherit; font-size: .88rem; font-weight: 550; white-space: nowrap; touch-action: manipulation; }
+  .tab { flex: none; display: flex; align-items: center; gap: 5px; border: 0; border-radius: var(--pill); padding: 6px 13px; background: none; color: var(--muted); font: inherit; font-size: .88rem; font-weight: 550; white-space: nowrap; touch-action: manipulation; }
   .tab[aria-selected='true'] { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
-  .tool { flex: none; width: 42px; display: grid; place-items: center; border: 0; border-radius: 12px; padding: 6px 0; background: none; color: var(--muted); }
+  .tool { flex: none; width: 42px; display: grid; place-items: center; border: 0; border-radius: calc(12px * var(--round)); padding: 6px 0; background: none; color: var(--muted); }
   .tool.on { color: var(--accent); }
+  .empty { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; }
+  .empty span { width: 3.4rem; aspect-ratio: 1; display: grid; place-items: center; border: 2px dashed color-mix(in srgb, var(--accent) 65%, transparent); border-radius: var(--icon); }
   .folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: 14px 10px; padding: 4px 2px; }
   .folder { display: flex; flex-direction: column; align-items: center; gap: 7px; border: 0; background: none; color: var(--text); font: inherit; padding: 4px; min-width: 0; }
-  .box { width: 5.6rem; aspect-ratio: 1; border-radius: 24%; padding: 9px; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr; grid-template-rows: repeat(3, 1fr); gap: 5px; background: color-mix(in srgb, var(--text) 13%, transparent); }
+  .box { width: 5.6rem; aspect-ratio: 1; border-radius: var(--icon); padding: 9px; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr; grid-template-rows: repeat(3, 1fr); gap: 5px; background: color-mix(in srgb, var(--text) 13%, transparent); }
   .folder[aria-current] .box { outline: 2.5px solid var(--accent); outline-offset: 2px; }
   .folder[aria-current] .name { color: var(--accent); }
-  .box i { border-radius: 26%; display: grid; place-items: center; overflow: hidden; color: #fff; min-width: 0; min-height: 0; }
+  .box i { border-radius: var(--icon); display: grid; place-items: center; overflow: hidden; color: #fff; min-width: 0; min-height: 0; }
   .box img { width: 82%; height: 82%; object-fit: contain; }
   .box :global(svg) { width: 62%; height: 62%; }
   .folder .name { max-width: 100%; display: flex; align-items: center; gap: 4px; font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -177,13 +175,8 @@
   /* No room for names: hidden from sight (still read aloud), the icons bigger instead. */
   .keys.home:global(.bare) { gap: 6px; }
   .keys.home:global(.bare) :global(.name) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .keys.one { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; place-items: center; container-type: size; }
-  .arranging :global(.tile) { touch-action: none; animation: wiggle .3s ease-in-out infinite alternate; }
-  .arranging :global(.tile:nth-child(2n)) { animation-delay: -.15s; }
-  .arranging :global(.held) { animation: none; transform: scale(1.1); }
-  @keyframes wiggle { from { transform: rotate(-1.2deg); } to { transform: rotate(1.2deg); } }
-  @media (prefers-reduced-motion: reduce) { .arranging :global(.tile) { animation: none; } }
-  .arrange { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: color-mix(in srgb, var(--accent) 16%, transparent);
-    color: var(--accent); border-radius: calc(var(--radius) * .6); padding: 4px 6px 4px 10px; font-size: .85rem; }
-  .arrange button { background: var(--accent); color: var(--bg); border: 0; border-radius: calc(var(--radius) * .5); padding: 6px 14px; font-weight: 600; }
+  .keys.one { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; place-items: center; container-type: size; overflow: hidden; }
+  .one > :global(.tile) { --tile: min(5.5rem, 58cqh, 78cqw); --name: clamp(.66rem, 15cqmin, .95rem); gap: 3px; }
+  :global(.cell.cell.cell:has(> .keys.one)), :global(.cell.cell.cell:has(> .inside > .keys.one)) { padding: 4px; min-height: 0; }
+  @container cell (max-width: 13rem) { .tool:first-of-type:not(:last-of-type) { display: none; } }
 </style>

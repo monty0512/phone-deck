@@ -41,7 +41,7 @@ export class UnixDesktop implements Desktop {
     return { watch: r?.watch ?? null, game: r?.game ?? null, discord: null, levels: r?.levels ?? null };
   }
   async games(): Promise<Game[] | null> { return (await this.later({ do: 'games' }))?.list ?? null; }
-  async gameCover(app: string): Promise<Buffer | null> { const r = await this.later({ do: 'game-cover', app }); return r?.data ? Buffer.from(r.data, 'base64') : null; }
+  async gameCover(id: string): Promise<Buffer | null> { const r = await this.later({ do: 'game-cover', id }); return r?.data ? Buffer.from(r.data, 'base64') : null; }
   async launchGame(id: string) { return (await this.later({ do: 'game-launch', id }))?.ok === true; }
   async findFiles(query: string): Promise<FoundFile[] | null> { return (await this.later({ do: 'find', query }))?.list ?? null; }
   async openFound(file: string, folder: boolean) { return (await this.later({ do: 'open-found', path: file, folder }))?.ok === true; }

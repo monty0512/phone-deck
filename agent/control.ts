@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { maxGroupApps, type Button, type Control, type Group, type GroupApp, type Lang, type MediaAction, type PanelGroup, type RunResult, type Step } from '../shared/types.ts';
+import { builtInThemes, maxGroupApps, type Button, type Control, type Group, type GroupApp, type Lang, type MediaAction, type PanelGroup, type RunResult, type Step } from '../shared/types.ts';
 import { withGroups, type System } from '../shared/systems.ts';
+import { siteOf } from '../shared/actions.ts';
 import type { Desktop } from './desktop.ts';
 import { parseKeys } from './keys.ts';
 import type { Obs } from './obs.ts';
@@ -36,7 +37,7 @@ const stepRules: { [T in Step['type']]: { [K in Exclude<keyof Extract<Step, { ty
   output: { id: text(500), name: text(200, 0) },
   brightness: { value: isVolume, screen: (v) => v === undefined || text(100, 0)(v) },
   display: { mode: oneOf('extend', 'clone', 'internal', 'external') },
-  theme: { theme: (v) => typeof v === 'string' && /^(auto|midnight|light|amber|oled|graphite|ocean|neon|arcade|cream|pastel|aurora|cover|c-[\w-]{1,40})$/.test(v) },
+  theme: { theme: (v) => typeof v === 'string' && (v === 'auto' || (builtInThemes as readonly string[]).includes(v) || /^c-[\w-]{1,40}$/.test(v)) },
   page: { page: text(40) },
 };
 
@@ -59,12 +60,19 @@ export const readSteps = (v: unknown, at = 'steps'): Step[] => items(v, 20, at, 
   return { type: s.type, ...shape<object>(s, stepRules[s.type as Step['type']] as Record<string, Check>, where) } as Step;
 });
 
+/** How a button looks, without what it does. */
+export const buttonLook = (b: any, at = 'button') => ({
+  ...shape<Pick<Button, 'name' | 'icon' | 'confirm'>>(b, { name: text(40), icon: (i) => typeof i === 'string' && /^[a-z0-9-]{1,40}$/.test(i), confirm: isBool }, at),
+  ...(b.color === undefined ? {} : shape<Pick<Button, 'color'>>(b, { color: (c) => typeof c === 'string' && /^[a-z]{1,12}$/.test(c) }, at)),
+});
+/** An address a phone may give a button: a page of the web, nothing that opens a program. */
+export const isWeb = webUrl;
+
 function readGroups(v: any, name: string): Group[] {
   const groups = items<Group>(v, 20, name, (g, at) => ({
     ...shape<Pick<Group, 'id' | 'name'>>(g, { id, name: text(40) }, at),
     buttons: items<Button>(g.buttons, 60, `${at}.buttons`, (b, where) => ({
-      ...shape<PanelGroup['buttons'][number]>(b, { id, name: text(40), icon: (i) => typeof i === 'string' && /^[a-z0-9-]{1,40}$/.test(i), confirm: isBool }, where),
-      ...(b.color === undefined ? {} : shape<Pick<Button, 'color'>>(b, { color: (c) => typeof c === 'string' && /^[a-z]{1,12}$/.test(c) }, where)),
+      ...shape<Pick<Button, 'id'>>(b, { id }, where), ...buttonLook(b, where),
       steps: readSteps(b.steps, `${where}.steps`),
     })),
     ...(g.apps === undefined ? {} : { apps: items<GroupApp>(g.apps, maxGroupApps, `${at}.apps`, (a, where) => shape<GroupApp>(a, { app: text(300), name: text(200, 0) }, where)) }),
@@ -83,7 +91,7 @@ export function readControl(v: any): Control {
 
 /** `image` names the picture a button shows instead of its icon, or ''. */
 export const forPanel = (groups: Group[], image: (b: Button) => string = () => ''): PanelGroup[] =>
-  groups.map((g) => ({ id: g.id, name: g.name, buttons: g.buttons.map((b) => ({ id: b.id, name: b.name, icon: b.icon, ...(b.color ? { color: b.color } : {}), confirm: b.confirm, image: image(b) })), ...(g.apps?.length ? { apps: g.apps.map((a) => a.app) } : {}) }));
+  groups.map((g) => ({ id: g.id, name: g.name, buttons: g.buttons.map((b) => ({ id: b.id, name: b.name, icon: b.icon, ...(b.color ? { color: b.color } : {}), confirm: b.confirm, image: image(b), ...(siteOf(b.steps) && { site: siteOf(b.steps) }) })), ...(g.apps?.length ? { apps: g.apps.map((a) => a.app) } : {}) }));
 
 /** What this PC runs, as the lists of buttons call it. */
 export const thisSystem: System = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'mac' : 'linux';
@@ -161,10 +169,10 @@ async function runStep(s: Step, { desktop, obs, media, pomodoro, theme }: Tools,
   }
 }
 
-/** Every step, even after one fails: for profiles, where each change stands on its own. Returns how many failed. */
-export async function runAll(steps: Step[], tools: Tools): Promise<number> {
-  let failed = 0;
-  for (const s of steps) if (!(await runStep(s, tools, { ok: true, step: 0 }).catch(() => false))) failed++;
+/** Every step, even after one fails: for profiles, where each change stands on its own. Returns which failed; a program that was not open is as good as closed. */
+export async function runAll(steps: Step[], tools: Tools): Promise<number[]> {
+  const failed: number[] = [];
+  for (const [i, s] of steps.entries()) if (!(await runStep(s, tools, { ok: true, step: 0 }).catch(() => false)) && s.type !== 'close') failed.push(i);
   return failed;
 }
 

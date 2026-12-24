@@ -40,5 +40,5 @@
   .event { display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 0; }
   .event b { font-weight: 600; font-size: clamp(.95rem, 9cqmin, 1.4rem); line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   .date::first-letter { text-transform: uppercase; }
-  button { align-self: flex-start; display: flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 6px 14px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: .85rem; font-weight: 600; }
+  button { align-self: flex-start; display: flex; align-items: center; gap: 6px; border: 0; border-radius: var(--pill); padding: 6px 14px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: .85rem; font-weight: 600; }
 </style>

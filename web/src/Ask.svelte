@@ -28,6 +28,6 @@
   .note { color: var(--muted); font-size: .88rem; }
   .one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
   .grow { flex: 1; min-height: 0; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; mask-image: linear-gradient(#000 80%, transparent); }
-  .box { flex: none; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--muted); padding: 9px 16px; font-size: .92rem; }
+  .box { flex: none; border: 1px solid var(--line); border-radius: var(--pill); background: var(--bg); color: var(--muted); padding: 9px 16px; font-size: .92rem; }
   @container cell (max-height: 8rem) { .one, .box { display: none; } }
 </style>

@@ -87,16 +87,16 @@
   .ask { margin: 0; font-size: 1.12rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
   .note { color: var(--muted); font-size: .85rem; }
   .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 8px; flex: none; }
-  .option { text-align: left; border: 2px solid var(--line); border-radius: 14px; padding: 10px 14px; min-height: 52px; background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); font: inherit; touch-action: manipulation; }
+  .option { text-align: left; border: 2px solid var(--line); border-radius: calc(14px * var(--round)); padding: 10px 14px; min-height: 52px; background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); font: inherit; touch-action: manipulation; }
   .option[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
   .option b { display: flex; align-items: center; gap: 6px; font-weight: 600; overflow-wrap: anywhere; }
   .option b > :global(svg) { flex: none; color: var(--accent); }
   .option small { display: block; color: var(--muted); font-size: .8rem; line-height: 1.35; margin-top: 2px; }
   .plan { flex: 1 0 auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; user-select: text; -webkit-user-select: text; }
   .foot { position: sticky; bottom: 0; z-index: 1; margin-top: auto; flex: none; display: flex; align-items: flex-end; gap: 8px; padding-top: 8px; background: linear-gradient(var(--card), var(--card)), var(--bg); }
-  textarea { flex: 1; min-width: 0; resize: none; field-sizing: content; max-height: 6rem; border: 1px solid var(--line); border-radius: 22px; background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; line-height: 1.35; padding: 10px 16px; outline: 0; }
+  textarea { flex: 1; min-width: 0; resize: none; field-sizing: content; max-height: 6rem; border: 1px solid var(--line); border-radius: calc(22px * var(--round)); background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; line-height: 1.35; padding: 10px 16px; outline: 0; }
   textarea:focus { border-color: var(--accent); }
-  .mic, .go, .no { flex: none; height: 44px; border: 0; border-radius: 999px; font: inherit; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--accent); }
+  .mic, .go, .no { flex: none; height: 44px; border: 0; border-radius: var(--pill); font: inherit; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--accent); }
   .mic { width: 44px; display: grid; place-items: center; padding: 0; }
   .on { background: var(--danger); color: #fff; }
   .go, .no { padding: 0 20px; font-weight: 600; }

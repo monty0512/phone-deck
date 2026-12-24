@@ -89,6 +89,10 @@ const list: ReadyGroup[] = [
 /** The ready groups that system has something for. */
 export const readyFor = (system: System): { id: ReadyId; es: string; en: string; icon: string }[] => list.filter((g) => g.buttons.some((b) => b.keys[system])).map(({ id, es, en, icon }) => ({ id, es, en, icon }));
 
+/** The buttons of one of them, by their place in it (`n`), which stays the same on every system. */
+export const readyParts = (which: ReadyId, system: System): { n: number; es: string; en: string; icon: string; color?: string; step: Step }[] =>
+  list.find((x) => x.id === which)!.buttons.flatMap(({ es, en, icon, color, keys }, n) => { const k = keys[system]; return k ? [{ n, es, en, icon, ...(color && { color }), step: typeof k === 'string' ? { type: 'keys' as const, keys: k } : k }] : []; });
+
 /** One of them as a group of that system; `newId` gives each button an id of its own, so it can be added twice. */
 export function readyGroup(which: ReadyId, system: System, lang: Lang, newId: () => string): Group {
   const g = list.find((x) => x.id === which)!;

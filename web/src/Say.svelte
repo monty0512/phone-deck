@@ -34,7 +34,7 @@
 
 <style>
   form { display: flex; align-items: flex-end; gap: 6px; flex: none; }
-  textarea { flex: 1; min-width: 0; resize: none; field-sizing: content; max-height: 7rem; border: 1px solid var(--line); border-radius: 22px; background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; line-height: 1.35; padding: 10px 16px; outline: 0; }
+  textarea { flex: 1; min-width: 0; resize: none; field-sizing: content; max-height: 7rem; border: 1px solid var(--line); border-radius: calc(22px * var(--round)); background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; line-height: 1.35; padding: 10px 16px; outline: 0; }
   textarea:focus { border-color: var(--accent); }
   button { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--accent); padding: 0; }
   .on { background: var(--danger); color: #fff; }

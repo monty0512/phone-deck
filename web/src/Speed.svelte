@@ -51,7 +51,7 @@
   .box { flex: 1; min-height: 0; display: flex; container: speed / size; }
   .speed { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex: none; }
-  .go.go { min-height: 0; border: 0; border-radius: 999px; padding: 3px 12px; font: inherit; font-size: .8rem; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+  .go.go { min-height: 0; border: 0; border-radius: var(--pill); padding: 3px 12px; font: inherit; font-size: .8rem; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
   .go:disabled { opacity: .6; }
   .nums { display: flex; gap: clamp(10px, 5cqw, 28px); align-items: flex-end; flex: none; }
   .nums span { display: flex; align-items: baseline; gap: 4px; }

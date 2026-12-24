@@ -1,5 +1,7 @@
 <script lang="ts">
   import Wave from '@tabler/icons-svelte/icons/wave-sine';
+  import type { Look } from '../../shared/layout.ts';
+  import { drawSound } from './spectrum.ts';
   import type { Snapshot } from '../../shared/types.ts';
   import type { T } from './i18n.ts';
 
@@ -7,10 +9,13 @@
    * A vintage equalizer: one column of LED blocks per pitch band of what the PC plays (lows left, highs right),
    * green, then yellow, then red, with a peak block that holds a moment and falls.
    */
-  interface Props { title: string; s: Snapshot; t: T; /** Only the columns, for where the song is already named. */ bare?: boolean; /** A few plain grey bars, for the rest screen. */ soft?: boolean }
-  let { title, s, t, bare = false, soft = false }: Props = $props();
+  interface Props { look?: Look; title: string; s: Snapshot; t: T; /** Only the columns, for where the song is already named. */ bare?: boolean; /** A few plain grey bars, for the rest screen. */ soft?: boolean }
+  let { title, s, t, bare = false, soft = false, look }: Props = $props();
 
   const song = $derived(s.media?.title ? `${s.media.title}${s.media.artist ? ' · ' + s.media.artist : ''}` : '');
+  /** The song's picture, for the style that goes around it. */
+  let picture: HTMLImageElement | null = null;
+  $effect(() => { const c = look === 'cover' ? s.media?.cover : undefined; picture = null; if (c) { picture = new Image(); picture.src = `/api/cover?v=${c}`; } });
   let canvas = $state<HTMLCanvasElement>();
 
   // Band frames arrive about ten at a time once a second; they are played back one every 100 ms.
@@ -45,7 +50,7 @@
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     };
     const watch = new ResizeObserver(size); watch.observe(c); size();
-    const ink = () => getComputedStyle(c).getPropertyValue('--text').trim() || '#fff';
+    const css = getComputedStyle(c), ink = () => css.getPropertyValue('--text').trim() || '#fff';
 
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
@@ -75,6 +80,7 @@
         for (let i = 0; i < few; i++) { const tall = Math.max(bar / 2, Math.max(shown[i * 2], shown[i * 2 + 1] ?? 0) * h); g.fillRect(Math.round(i * wide), h - tall, bar, tall); }
         return;
       }
+      if (drawSound(g, look, { w, h, d, bands: shown.slice(0, n), peaks: peak, accent: css.getPropertyValue('--accent').trim() || '#5b8cff', ink: ink(), cover: picture })) return;
       const gap = Math.max(2, Math.round(3 * d)), segH = Math.max(3, Math.round(6 * d));
       const rows = Math.max(6, Math.min(28, Math.floor((h + gap) / (segH + gap))));
       const rowH = (h + gap) / rows - gap, colW = (w + gap) / n - gap;
@@ -108,5 +114,6 @@
   .viz { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; container: viz / size; }
   .song { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85em; }
   canvas { flex: 1; min-height: 0; width: 100%; display: block; }
+  @container viz (max-width: 15rem) { .song { display: none; } }
   @container viz (max-height: 6rem) { .label { display: none; } }
 </style>

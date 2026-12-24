@@ -45,7 +45,6 @@
     <string name="forget">Forget this PC</string>
     <string name="home_connect">Connect a PC</string>
     <string name="home_connect_help">Nothing to install</string>
-    <string name="just_now">Just now</string>
     <string name="home_edit">Edit my panel</string>
     <string name="home_edit_help">Without connecting a PC</string>
     <string name="link_title">On the PC, open PowerShell</string>
@@ -63,7 +62,7 @@
     <string name="link_busy">Another app on the phone is using the ports Phone Deck needs.</string>
     <string name="link_by_command">by command</string>
     <string name="link_ended">The PC disconnected</string>
-    <string name="link_ended_help">Its window was closed or lost the connection. To come back, paste the command again.</string>
+    <string name="link_ended_help">Its window was closed or lost the connection. If it is still open it comes back by itself; if not, paste the command again.</string>
     <string name="link_disconnect">Disconnect</string>
     <string name="link_connected">Connected to %1$s</string>
     <string name="link_channel">Connected PC</string>
@@ -130,4 +129,27 @@
     <string name="send_copied">Copied on %1$s: paste it there</string>
     <string name="send_failed">Couldn\'t send to %1$s</string>
     <string name="send_some">%1$d of %2$d arrived at %3$s</string>
+    <string name="forget_ask">Delete %1$s?</string>
+    <string name="forget_help">It goes from this phone, with the list of its apps. If it was remembered, its small program is removed too. Nothing else is deleted on the computer, and you can connect it again whenever you want.</string>
+    <string name="forget_design">Delete its own design too</string>
+    <string name="forget_yes">Delete</string>
+    <string name="forget_pc">Delete %1$s</string>
+    <string name="pc_connected">Connected</string>
+    <string name="pc_by_command">Not remembered, use the command</string>
+    <string name="pc_pair">Pair</string>
+    <string name="pc_calling">Connecting…</string>
+    <string name="pc_ready">Ready to connect</string>
+    <string name="pc_away">Off or on another Wi-Fi</string>
+    <string name="pc_connect">Connect</string>
+    <string name="pc_away_help">%1$s does not answer. Check that it is on, on this Wi-Fi.</string>
+    <string name="pc_call_failed">%1$s did not answer. Try again or use the command.</string>
+    <string name="keep_ask">Remember %1$s?</string>
+    <string name="keep_help">Next time you only tap Connect in the app, without typing the command.</string>
+    <string name="keep_note">It leaves a small program on the computer that waits for you to call it. You take it away from here, by deleting the computer.</string>
+    <string name="keep_no">Not now</string>
+    <string name="keep_yes">Remember</string>
+    <string name="keep_doing">Remembering…</string>
+    <string name="keep_done">%1$s is remembered: next time, tap Connect.</string>
+    <string name="keep_failed">%1$s did not let it stay. You can go on using the command.</string>
+    <string name="link_ended_kept">Its window was closed or lost the connection. If it is still open it comes back by itself.</string>
 </resources>

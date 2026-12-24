@@ -32,13 +32,13 @@
 {/if}
 
 <style>
-  .line { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border-radius: 14px; background: color-mix(in srgb, var(--warn) 17%, transparent); font-size: .84rem; line-height: 1.25; }
+  .line { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border-radius: calc(14px * var(--round)); background: color-mix(in srgb, var(--warn) 17%, transparent); font-size: .84rem; line-height: 1.25; }
   .line > :global(svg) { color: var(--warn); flex: none; }
   .line span { flex: 1; min-width: 0; }
-  .line button { flex: none; min-height: 40px; padding: 6px 14px; border: 0; border-radius: 999px; background: var(--warn); color: var(--bg); font: inherit; font-weight: 650; }
-  .pill { flex: none; display: flex; align-items: center; gap: 5px; min-height: 0; margin: -6px 0; padding: 6px 10px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); font: inherit; font-size: .78rem; font-weight: 600; }
+  .line button { flex: none; min-height: 40px; padding: 6px 14px; border: 0; border-radius: var(--pill); background: var(--warn); color: var(--bg); font: inherit; font-weight: 650; }
+  .pill { flex: none; display: flex; align-items: center; gap: 5px; min-height: 0; margin: -6px 0; padding: 6px 10px; border: 0; border-radius: var(--pill); background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); font: inherit; font-size: .78rem; font-weight: 600; }
   @container cell (max-width: 24rem) { .pill span { display: none; } .pill { padding: 6px 12px; } }
   p { margin: 0; }
   ol { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 6px; color: var(--text); line-height: 1.35; }
-  .go { align-self: flex-end; min-height: 44px; padding: 8px 20px; border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; }
+  .go { align-self: flex-end; min-height: 44px; padding: 8px 20px; border: 0; border-radius: var(--pill); background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; }
 </style>

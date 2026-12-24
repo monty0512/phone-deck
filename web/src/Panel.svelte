@@ -19,7 +19,7 @@
   import Cell from './Cell.svelte';
   import Notices from './Notices.svelte';
   import { translator, type Key } from './i18n.ts';
-  import { formOf, isUpright, pageName, spanOf } from './layout.ts';
+  import { formOf, isUpright, pageName } from './layout.ts';
   import { Live } from './live.svelte.ts';
   import Overview from './Overview.svelte';
   import PcList from './PcList.svelte';
@@ -29,12 +29,14 @@
   import { fitScreen, longPress, moveTo } from './sortable.ts';
   import { applyTheme, cardStyle, dressAs, themeNow } from './theme.ts';
   import { feel } from './signal.ts';
-  import { fillScreen, rowsFor, screensOf, type Spot } from './screens.ts';
+  import { drawn, rowsFor, type Spot } from './screens.ts';
   import Setup from './Setup.svelte';
-  import Guide from './Guide.svelte';
+  import Tip from './Tip.svelte';
+  import { againTips, openTips, teach, tips } from './tips.svelte.ts';
   import UpdateStrip from './UpdateStrip.svelte';
   import Configure from './Configure.svelte';
-  import { configure, lyricsOn, setLyrics } from './edits.ts';
+  import { clearUndo, offerUndo } from './bin.svelte.ts';
+  import { configure, lyricsOn, savePages, setLyrics } from './edits.ts';
   import { heroOf, showsMusic } from './hero.ts';
   import MiniPlayer from './MiniPlayer.svelte';
   import MusicFull from './MusicFull.svelte';
@@ -66,10 +68,9 @@
   let choosing = $state(false);
   /** Opens the list of computers ready to add one. */
   let addingPc = $state(false);
-  let guide = $state((() => { try { return !localStorage.guide; } catch { return false; } })());
-  function endGuide() {
-    guide = false;
-    // The first time, right after how it is used: what it is for.
+  /** The first time, right after how the pages are changed: what the panel is for. */
+  function taught(id: string) {
+    if (id !== 'pages') return;
     let first = false;
     try { first = !localStorage.guide; localStorage.guide = '1'; } catch { /* private browsing */ }
     if (first && fresh7) configure('designs');
@@ -92,9 +93,16 @@
   async function finishPages() {
     arranging = false;
     if (!order) return;
-    const r = await act('/api/order', { pages: order.map((p) => p.id) });
+    clearUndo();
+    // One taken out is a change to the design; only another order is not.
+    const r = order.length < live.pages.length ? await savePages(order) : await act('/api/order', { pages: order.map((p) => p.id) });
     if (r) say(`✓ ${t('orderSaved')}`);
-    else order = null;
+    else { order = null; if (r === false) say(t('actionFailed')); }
+  }
+  function dropPage(id: string) {
+    const was = order, all = order ?? live.pages, gone = all.find((p) => p.id === id)!;
+    order = all.filter((p) => p !== gone);
+    offerUndo(t('binGone', { name: pageName(gone, t) }), t('undo'), () => (order = was));
   }
   /** Moves one shown page to another's place; pages this device does not show keep theirs. */
   function movePage(from: string, to: string) {
@@ -111,13 +119,11 @@
   let boxH = $state(0);
   let rem = $state(17.5);
   const rows = $derived(rowsFor(boxH - 14, rem));
-  type Slide = { page: Page; at: number; of: number; screen: Spot[] | null; rows: number };
+  type Slide = { page: Page; at: number; of: number; screen: Spot[]; rows: number };
   const slides = $derived<Slide[]>(pages.flatMap((p): Slide[] => {
-    if (form !== 'phone' || !boxW) return [{ page: p, at: 0, of: 1, screen: null, rows }];
-    const all = screensOf(p.phone, layout, rows);
-    // Upright, each screen is filled edge to edge: widgets stretch into free space and the rows share the height.
-    const upright = isUpright(layout);
-    return all.map((screen, at) => ({ page: p, at, of: all.length, ...(upright ? (({ spots, rows: used }) => ({ screen: spots, rows: used }))(fillScreen(screen, layout.columns)) : { screen, rows }) }));
+    if (!boxW) return [];
+    const all = drawn(p[form], layout, rows);
+    return all.map((o, at) => ({ page: p, at, of: all.length, screen: o.spots, rows: o.rows }));
   }));
   const slide = $derived(slides[Math.min(page, slides.length - 1)]);
   const current = $derived(slide?.page);
@@ -130,7 +136,17 @@
   $effect(() => { if (!pager) return; measureBox(); const o = new ResizeObserver(measureBox); o.observe(pager); return () => o.disconnect(); });
   $effect(() => { void form; void width; void height; void live.settings?.textSize; measureBox(); requestAnimationFrame(measureBox); });
   const agents = $derived(pages.findIndex((p) => inside(p[form]).some((w) => w.type === 'agents')));
-  const fresh = $derived(now - live.received < 5000);
+  // A hiccup of the Wi-Fi is not a PC that went away.
+  const fresh = $derived(now - live.received < 10_000);
+  // Each time it went away and came back is noted in the phone, for a report of a problem.
+  let awayFrom = 0;
+  $effect(() => {
+    const here = fresh;
+    untrack(() => {
+      if (!here && live.received && !live.sample) awayFrom ||= live.received;
+      else if (here && awayFrom) { const s = Math.round((Date.now() - awayFrom) / 1000); awayFrom = 0; void api('POST', '/api/cuts', { what: `${s}s` }).catch(() => {}); }
+    });
+  });
 
   async function measure() {
     if (pairing || !live.settings || document.hidden) return;
@@ -158,7 +174,7 @@
     if (i >= 0) goTo(i); else music = true;
   }
   // The theme that takes its colours from the cover.
-  const songCover = $derived(live.settings && (trial.theme || themeNow(live.settings, new Date(now).getHours())) === 'cover' ? live.snap?.media?.cover ?? '' : '');
+  const songCover = $derived(live.settings && (trial.draft?.id || trial.theme || themeNow(live.settings, new Date(now).getHours())) === 'cover' ? live.snap?.media?.cover ?? '' : '');
   $effect(() => {
     if (!songCover) { dressAs(null); return; }
     let last = true;
@@ -172,7 +188,7 @@
   let touched = $state(Date.now()), configuring = $state(false);
   const holdToEdit = { fire: () => configure('editor'), on: (x: HTMLElement) => !x.closest('button, a, input, select, textarea, label, [role="slider"], [role="button"], .cover, .keys, .lines') };
   const wake = () => { touched = Date.now(); };
-  const resting = $derived(!!live.settings?.rest && !!live.snap && now - touched > live.settings.rest * 60_000 && !configuring && !guide && !claude && !live.ai?.permissions.length && !live.notices.length);
+  const resting = $derived(!!live.settings?.rest && !!live.snap && now - touched > live.settings.rest * 60_000 && !configuring && !tips.now && !claude && !live.ai?.permissions.length && !live.notices.length);
   $effect(() => { if (live.ai?.permissions.length || live.notices.length) wake(); });
 
   onMount(() => {
@@ -201,16 +217,21 @@
     // The app asks for it with its Back button.
     const menu = (e: Event) => { if (!pcs.options()) return; e.preventDefault(); wake(); pcs.sync(); addingPc = false; choosing = true; };
     addEventListener('phonedeck-menu', menu);
-    const again = () => { guide = true; };
+    const again = () => { againTips(); choosing = false; dispatchEvent(new CustomEvent('config-open', { detail: '' })); teach('pages'); };
+    const untaught = openTips(taught);
     addEventListener('phonedeck-guide', again);
     const opened = onOpening(() => live.ai, (v) => { claude = v; });
-    return () => { removeEventListener('pointerdown', touch, true); removeEventListener('phonedeck-menu', menu); removeEventListener('music-open', full); clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); removeEventListener('phonedeck-say', told); removeEventListener('phonedeck-pcs', moreOfThem); removeEventListener('phonedeck-guide', again); opened(); };
+    return () => { untaught(); removeEventListener('pointerdown', touch, true); removeEventListener('phonedeck-menu', menu); removeEventListener('music-open', full); clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); removeEventListener('phonedeck-say', told); removeEventListener('phonedeck-pcs', moreOfThem); removeEventListener('phonedeck-guide', again); opened(); };
   });
 
+  // What is explained when it first happens: the panel itself, the lock and the first notice.
+  $effect(() => { if (live.snap && live.settings && !live.sample && !configuring && !choosing) teach('pages'); });
+  $effect(() => { if (screenLock.on) teach('lock'); });
+  $effect(() => { if (live.notices.length) teach('notice'); });
   $effect(() => { feel.on = live.settings?.vibrate !== false; });
   $effect(() => { if (!live.sample) leaveEvents(live.calendar); });
   const minute = $derived(Math.floor(now / 60_000));
-  $effect(() => { void minute; if (live.settings) applyTheme(trial.theme ? { ...live.settings, theme: trial.theme, autoTheme: false, accent: '' } : live.settings); });
+  $effect(() => { void minute; if (live.settings) applyTheme(trial.draft ? { ...live.settings, themes: [...live.settings.themes.filter((x) => x.id !== trial.draft!.id), trial.draft], theme: trial.draft.id, autoTheme: false } : trial.theme ? { ...live.settings, theme: trial.theme, autoTheme: false, accent: '' } : live.settings); });
   // Readings arrive between two ticks of the clock.
   $effect(() => { now = Math.max(untrack(() => now), live.received); });
   // Turning the device changes the page width, and how many screens each page takes; stay on the same page.
@@ -331,7 +352,7 @@
     <div class="pager" bind:this={pager} onscroll={scrolled} role="presentation" use:longPress={holdToEdit}>
       {#each slides as s (s.page.id + s.at)}
         {@const p = s.page}
-        {#if s.screen}
+        {#if form === 'phone'}
           <section class="grid split" class:stale={!fresh} style:grid-template-columns="repeat({layout.columns}, minmax(0, 1fr))"
             style:grid-template-rows="repeat({s.rows}, minmax(0, 1fr))" aria-label="{pageName(p, t)}{s.of > 1 ? ` ${s.at + 1}/${s.of}` : ''}">
             {#each s.screen as { w, col, row, cols, rows: h } (w.id)}
@@ -341,9 +362,9 @@
             {/each}
           </section>
         {:else}
-        <section class="grid" use:fitScreen={p.fit !== false && form !== 'phone'} class:stale={!fresh} style:grid-template-columns="repeat({layout.columns}, minmax(0, 1fr))" aria-label={pageName(p, t)}>
-          {#each p[form] as w (w.id)}
-            <article class="cell" class:plain={w.plain} style:grid-column="span {spanOf(w, layout)}" style:grid-row="span {w.h}" style={cardStyle(w)}>
+        <section class="grid" use:fitScreen={p.fit !== false} class:stale={!fresh} style:grid-template-columns="repeat({layout.columns}, minmax(0, 1fr))" aria-label={pageName(p, t)}>
+          {#each s.screen as { w, col, row, cols, rows: h } (w.id)}
+            <article class="cell" class:plain={w.plain} style:grid-column="{col} / span {cols}" style:grid-row="{row} / span {h}" style={cardStyle(w)}>
               <Cell {w} shape={layout} {live} {t} {now} {armed} {sure} {act} {say} onkill={(p) => (asking = p)} />
             </article>
           {/each}
@@ -356,16 +377,16 @@
 {/if}
 
 {#if overview && live.settings}
-  <Overview {pages} shape={layout} {rows} current={current?.id ?? ''} {arranging} {t} pick={(i) => { overview = false; goTo(i, 0, true); }} move={movePage}
+  <Overview {pages} shape={layout} {rows} current={current?.id ?? ''} {arranging} {t} pick={(i) => { overview = false; goTo(i, 0, true); }} move={movePage} drop={dropPage}
     arrange={() => (arranging = true)} done={finishPages} onclose={() => { overview = false; if (arranging) void finishPages(); }} setup={() => { overview = false; configure('home'); }} />
 {/if}
 {#if choosing && live.settings}<PcList {t} {now} {say} adding={addingPc} onclose={() => { choosing = addingPc = false; }} />{/if}
 {#if live.settings && live.snap}
-  <Configure {live} shape={layout} current={current?.id ?? ''} fresh={fresh7} {now} {t} {armed} {sure} {say} bind:open={configuring} />
+  <Configure {live} shape={layout} {rows} current={current?.id ?? ''} fresh={fresh7} {now} {t} {armed} {sure} {say} bind:open={configuring} />
   {#if music}<MusicFull s={live.snap} lyrics={lyricsOn(live.pages)} {now} {t} {act} enable={() => void setLyrics(live.pages, true)} onclose={() => (music = false)} />{/if}
   {#if resting}<Rest s={live.snap} view={live.calendar} lang={live.settings.lang} {t} {now} onclose={wake} />{/if}
 {/if}
-{#if guide && !live.sample && live.settings && live.snap}<Guide {t} lock={canLock} onclose={endGuide} />{/if}
+{#if live.settings}<Tip {t} />{/if}
 {#if searching && live.settings}<Search lang={live.settings.lang} {t} {say} onclose={() => (searching = false)} />{/if}
 {#if claude && live.settings}<AiDesk view={claude} ai={live.ai} settings={live.settings} {now} {t} {act} {say} go={(v) => (claude = v)} />{/if}
 {#if asking}

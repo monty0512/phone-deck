@@ -7,16 +7,16 @@ import { Store } from '../agent/config.ts';
 import { canAnswer, readPages } from '../agent/pages.ts';
 import { defaultPages, inside, maxStack, oldPages, place } from '../shared/layout.ts';
 
-const page = (patch: object = {}) => ({ id: 'p', name: 'Mine', phone: [place('a', 'cpu')], tablet: [], ...patch });
+const page = (patch: object = {}) => ({ id: 'p', name: 'Mine', phone: [place('a', 'cpu')], tablet: [], fine: true, ...patch });
 const bad = (widget: object) => () => readPages([page({ phone: [{ ...place('a', 'cpu'), ...widget }] })]);
 
 test('a layout is checked field by field', () => {
   assert.deepEqual(readPages(defaultPages()), defaultPages());
   assert.deepEqual(readPages([page({ extra: 1 })]), [page()]);
   assert.throws(bad({ type: 'nope' }), /pages\.0\.phone\.0\.type/);
-  assert.throws(bad({ w: 5 }), /\.w/);
+  assert.throws(bad({ w: 9 }), /\.w/);
   assert.throws(bad({ h: 0 }), /\.h/);
-  assert.throws(bad({ narrow: 3 }), /\.narrow/);
+  assert.throws(bad({ narrow: 5 }), /\.narrow/);
   assert.throws(bad({ accent: 'red;x' }), /\.accent/);
   assert.throws(() => readPages([page({ phone: [place('a', 'cpu'), place('a', 'mem')] })]), /phone\.id/);
   assert.throws(() => readPages([page(), page()]));
@@ -163,8 +163,8 @@ test('a profile goes on and off: what it changed comes back, and what the next o
 test('a phone page keeps the editor\'s sizes and goes on to another screen when it no longer fits', async () => {
   const { rowsFor, screensOf } = await import('../web/src/screens.ts');
   const shape = { form: 'phone' as const, columns: 4 };
-  assert.equal(rowsFor(309, 17.5), 2);
-  assert.equal(rowsFor(760, 17.5), 6);
+  assert.equal(rowsFor(309, 17.5), 4);
+  assert.equal(rowsFor(760, 17.5), 12);
   const w = (type: string, cols: number, h: number, i: number) => ({ id: `w${i}`, type, w: cols, h }) as any;
   const home = [w('clock', 1, 2, 0), w('weather', 1, 1, 1), w('media', 2, 2, 2), w('cpu', 1, 1, 3), w('gpu', 2, 1, 4), w('mem', 1, 1, 5)];
   const at = (s: any[]) => s.map((x) => `${x.w.type}@${x.row},${x.col}+${x.cols}x${x.rows}`);
@@ -183,6 +183,7 @@ test('a phone page keeps the editor\'s sizes and goes on to another screen when 
 
 test('an upright phone screen is filled edge to edge, with no holes or empty rows', async () => {
   const { fillScreen, screensOf } = await import('../web/src/screens.ts');
+  // As wide as two of these: the grid's own number of columns does not matter here.
   const shape = { form: 'phone' as const, columns: 2 };
   const w = (type: string, cols: number, h: number, i: number) => ({ id: `w${i}`, type, w: cols, h }) as any;
   const at = (s: any[]) => s.map((x) => `${x.w.type}@${x.row},${x.col}+${x.cols}x${x.rows}`);
@@ -202,12 +203,32 @@ test('an upright phone screen is filled edge to edge, with no holes or empty row
 
 test('the AI page gets its new widgets once, without losing what was arranged', async () => {
   const { growAi, morePages } = await import('../shared/layout.ts');
-  const w = (type: string, width = 1) => ({ id: type, type, title: '', accent: '', background: '', plain: false, w: width, h: 1 });
+  const w = (type: string, width = 1) => ({ id: type, type, title: '', accent: '', background: '', plain: false, w: width * 2, h: 2 });
   const page = (phone: any[]) => [{ ...morePages().find((p) => p.id === 'ai')!, phone, tablet: [] }] as any;
   const first = growAi(page([w('claude'), w('copilot'), w('codex'), w('github'), w('agents', 4)]));
   assert.deepEqual(first[0].phone.map((x) => x.type), morePages().find((p) => p.id === 'ai')!.phone.map((x) => x.type));
   assert.deepEqual(growAi(page([w('claude', 2), w('github')]))[0].phone.map((x) => x.type), ['ask', 'claude', 'github', 'usage']);
   assert.deepEqual(growAi(first), first);
+});
+
+test('a page saved with the first grid comes out the same size in the fine one, once', () => {
+  const old = { id: 'p', name: 'Mine', phone: [{ ...place('a', 'cpu', 2, 1), h: 1 }, { ...place('s', 'stack', 4, 2), h: 2, stack: [{ ...place('b', 'mem', 1), h: 1 }] }], tablet: [{ ...place('a', 'cpu', 6, 4), h: 3 }] };
+  const [now] = readPages([old]);
+  assert.deepEqual([...now.phone, ...now.phone[1].stack!, ...now.tablet].map((w) => [w.w, w.h, w.narrow]), [[4, 2, 2], [8, 4, 4], [2, 2, 0], [12, 6, 8]]);
+  assert.equal(now.fine, true);
+  assert.deepEqual(readPages([now]), [now]);
+  assert.throws(() => readPages([{ ...old, phone: [{ ...place('a', 'cpu', 5), h: 1 }] }]), /\.w/);
+});
+
+test('the place of a widget is kept, checked, and not taken inside a stack', () => {
+  const at = { x: 3, y: 1, s: 0, r: 4 }, up = { x: 0, y: 2, s: 1, r: 10, w: 4, h: 3 };
+  const [kept] = readPages([page({ phone: [{ ...place('a', 'cpu'), at: { ...at, extra: 1 }, up }] })]);
+  assert.deepEqual([kept.phone[0].at, kept.phone[0].up], [at, up]);
+  assert.throws(bad({ at: { ...at, x: 8 } }), /\.at\.x/);
+  assert.throws(bad({ at: { ...at, y: -1 } }), /\.at\.y/);
+  assert.throws(bad({ up: { ...up, w: 5 } }), /\.up\.w/);
+  assert.throws(bad({ up: at }), /\.up\.w/);
+  assert.equal('at' in readPages([page({ phone: [{ ...place('s', 'stack'), stack: [{ ...place('b', 'cpu'), at }] }] })])[0].phone[0].stack![0], false);
 });
 
 test('there can be as many pages as wanted', () => {

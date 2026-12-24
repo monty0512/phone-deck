@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import BeforeSheet from './BeforeSheet.svelte';
-  import ButtonsSheet from './ButtonsSheet.svelte';
+  import ButtonsOrder from './ButtonsOrder.svelte';
   import ConfigHome from './ConfigHome.svelte';
   import DesignChooser from './DesignChooser.svelte';
   import DesignRow from './DesignRow.svelte';
@@ -19,8 +19,8 @@
   import { trial } from './trial.svelte.ts';
 
   /** Whatever is being set up on the phone, over the panel. */
-  interface Props { live: Live; shape: Shape; current: string; fresh: boolean; now: number; t: T; armed: string; sure: (key: string) => boolean; say: (text: string) => void; open: boolean }
-  let { live, shape, current, fresh, now, t, armed, sure, say, open = $bindable() }: Props = $props();
+  interface Props { live: Live; shape: Shape; rows: number; current: string; fresh: boolean; now: number; t: T; armed: string; sure: (key: string) => boolean; say: (text: string) => void; open: boolean }
+  let { live, shape, rows, current, fresh, now, t, armed, sure, say, open = $bindable() }: Props = $props();
   let tool = $state<Tool | ''>('');
   /** Without a PC there is no panel to go back to: everything returns to the first screen, and that one leaves. */
   const alone = $derived(!!live.sample);
@@ -32,7 +32,7 @@
     for (let i = 0; i < 30 && was && live.pages === was; i++) await new Promise((r) => setTimeout(r, 100));
     from = id; tool = 'editor';
   }
-  const close = () => { tool = from ? 'pages' : alone ? 'home' : ''; from = ''; trial.theme = ''; };
+  const close = () => { tool = from ? 'pages' : alone ? 'home' : ''; from = ''; trial.theme = ''; trial.draft = null; };
   $effect(() => { open = !!tool; });
   onMount(() => {
     const go = (e: Event) => { from = ''; tool = (e as CustomEvent<Tool>).detail; };
@@ -51,15 +51,15 @@
     <div class="tall low"><ConfigHome {settings} pages={live.pages.length} alone {t} /></div>
   </Sheet>
 {:else if tool === 'home'}<Sheet title={t('config')} {t} onclose={close}><div class="tall"><ConfigHome {settings} pages={live.pages.length} {t} /></div></Sheet>
-{:else if tool === 'editor'}<Editor {live} {shape} start={from || current} {now} {t} {say} onclose={close} />
+{:else if tool === 'editor'}<Editor {live} {shape} panelRows={rows} start={from || current} {now} {t} {say} onclose={close} />
 {:else if tool === 'themes'}<ThemeGallery {settings} {page} {shape} {t} {say} onclose={close} />
 {:else if tool === 'pages'}<PagesSheet saved={live.pages} {shape} {t} {say} {edit} cover={live.snap?.media?.cover ? `/api/cover?v=${live.snap.media.cover}` : ''} onclose={close} />
 {:else if tool === 'designs'}<DesignChooser {fresh} {t} {say} onclose={close} />
 {:else if tool === 'before'}<BeforeSheet {shape} lang={settings.lang} {t} {say} onclose={close} />
-{:else if tool === 'buttons'}<ButtonsSheet groups={live.groups} sample={live.sample} lang={settings.lang} {t} {say} {sure} {armed} onclose={close} />
+{:else if tool === 'buttons'}<ButtonsOrder groups={live.groups} start="" sample={live.sample} lang={settings.lang} {t} {say} onclose={close} />
 {:else if tool === 'report'}<Report snap={live.snap} {settings} {shape} widgets={behind} {t} {say} onclose={close} />
 {:else if tool === 'settings'}<SettingsSheet {settings} lyrics={lyricsOn(live.pages)} {t} {say} setLyrics={(on) => setLyrics(live.pages, on)} onclose={close} />{/if}
 
-<style>.alone { order: -1; flex: none; padding: 6px 14px; border-radius: 999px; background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); font-size: .88rem; font-weight: 600; white-space: nowrap; }
+<style>.alone { order: -1; flex: none; padding: 6px 14px; border-radius: var(--pill); background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); font-size: .88rem; font-weight: 600; white-space: nowrap; }
   .tall { flex: 1; min-height: 15rem; display: flex; }
   .low { min-height: 11.5rem; }</style>

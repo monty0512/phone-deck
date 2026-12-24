@@ -5,7 +5,12 @@
   --backdrop: initial; --glass: initial;
   color-scheme: dark;
 }
-:root { --radius: 14px; --scale: 1; }
+/* --round: how much of its curve everything else keeps, from 0 to 1; --pill: what is round to the end; --icon: the apps' icons. */
+/* Holding a finger on a picture must not make Android drag the picture: that takes the touch away from whoever was waiting for it. */
+img, a { -webkit-user-drag: none; }
+/* Around a window in the middle of the screen: the same on both sides, even with the camera on only one of them. */
+:root { --around: max(10px, env(safe-area-inset-top), env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left), env(safe-area-inset-right)); }
+:root { --radius: 14px; --round: 1; --pill: 999px; --icon: 23%; --scale: 1; }
 [data-theme='oled'] {
   --bg: #000000; --card: #0d0d0f; --line: #26262b; --text: #f5f5f7; --muted: #9a9aa3;
   --accent: #e9e9ee; --on-accent: #0b0b0d;
@@ -51,7 +56,8 @@
   --accent: #ffc27a; --on-accent: #2b1500; --backdrop: linear-gradient(125deg, #552040, #92453d 58%, #392a66); --glass: rgb(20 10 24 / .42);
 }
 * { box-sizing: border-box; }
-html { font-size: calc(16px * var(--scale)); -webkit-text-size-adjust: 100%; touch-action: pan-x pan-y; }
+/* Without the browser's blue square over what is touched: it stayed painted over the window that opened. */
+html { -webkit-tap-highlight-color: transparent; font-size: calc(16px * var(--scale)); -webkit-text-size-adjust: 100%; touch-action: pan-x pan-y; }
 /* No double-tap zoom on the panel. */
 body, button, input, a { touch-action: manipulation; }
 body { margin: 0; background: var(--backdrop, var(--bg)) fixed; color: var(--text); font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; line-height: 1.35; }

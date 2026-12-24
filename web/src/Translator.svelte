@@ -67,7 +67,7 @@
   .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex: none; }
   .langs { display: flex; align-items: center; gap: 4px; font-size: .8rem; }
   .langs b { font-weight: 600; }
-  .swap.swap { min-height: 0; border: 0; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); border-radius: 999px; padding: 3px 7px; display: flex; }
+  .swap.swap { min-height: 0; border: 0; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); border-radius: var(--pill); padding: 3px 7px; display: flex; }
   .out { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; justify-content: center; }
   .said { color: var(--muted); font-size: .8rem; }
   .result.result { min-height: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; padding: 0; display: flex; gap: 8px; align-items: flex-start; }
@@ -78,7 +78,7 @@
   .mic.on { background: var(--danger); animation: pulse 1s ease-in-out infinite; }
   @keyframes pulse { 50% { transform: scale(1.08); } }
   .type { flex: 1; min-width: 0; display: flex; }
-  .type input { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; color: var(--text); font: inherit; font-size: .85rem; }
+  .type input { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--pill); padding: 7px 12px; color: var(--text); font: inherit; font-size: .85rem; }
   @container tr (max-height: 9rem) { .said { display: none; } }
   @container tr (max-width: 14rem) { .type { display: none; } .langs { font-size: .7rem; } .name-text { display: none; } }
 </style>

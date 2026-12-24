@@ -4,6 +4,7 @@
   import X from '@tabler/icons-svelte/icons/x';
   import type { Notice, ReplyResult } from '../../shared/notices.ts';
   import type { Lang } from '../../shared/types.ts';
+  import { swipeAway } from './swipe.ts';
   import Popup from './Popup.svelte';
   import { colorFor, gradient } from './tiles.ts';
   import { canListen, listen as dictate } from './dictation.ts';
@@ -57,7 +58,7 @@
 {#if list.length && !answering}
   <div class="stack" role="log" aria-live="polite">
     {#each list.slice(0, 3) as n (n.id)}
-      <div class="notice">
+      <div class="notice" use:swipeAway={() => dismiss(n.id)}>
         <span class="app" style:background={gradient(colorFor(n.app))}>{n.app.slice(0, 1)}</span>
         <span class="body">
           <small>{n.app} · {time(n.time)}</small>
@@ -92,22 +93,22 @@
 
 <style>
   .stack { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(30rem, calc(100vw - 20px)); z-index: 30; display: flex; flex-direction: column; gap: 8px; }
-  .notice { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 18px; border: 1px solid var(--line);
+  .notice { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: calc(18px * var(--round)); border: 1px solid var(--line);
     background: linear-gradient(var(--card), var(--card)), var(--bg); box-shadow: 0 10px 30px rgb(0 0 0 / .45); animation: drop .28s cubic-bezier(.2, .9, .3, 1.2); }
   @keyframes drop { from { transform: translateY(-18px); opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .notice { animation: none; } }
-  .app { width: 2.3rem; height: 2.3rem; flex: none; border-radius: 23%; display: grid; place-items: center; font-weight: 700; color: #fff; }
+  .app { width: 2.3rem; height: 2.3rem; flex: none; border-radius: var(--icon); display: grid; place-items: center; font-weight: 700; color: #fff; }
   .body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .body small { color: var(--muted); font-size: .72rem; }
   .body b { font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .text { font-size: .85rem; color: var(--text); opacity: .85; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .actions { display: flex; align-items: center; gap: 4px; }
-  .reply { border: 0; border-radius: 999px; padding: 7px 14px; background: var(--accent); color: #fff; font-weight: 600; font-size: .85rem; }
+  .reply { border: 0; border-radius: var(--pill); padding: 7px 14px; background: var(--accent); color: #fff; font-weight: 600; font-size: .85rem; }
   .x { border: 0; background: none; color: var(--muted); padding: 6px; display: grid; }
   .quote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--line); color: var(--muted); font-size: .88rem; white-space: pre-wrap; max-height: 5.5em; overflow-y: auto; }
-  textarea { width: 100%; resize: none; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text); padding: 10px 12px; font: inherit; }
+  textarea { width: 100%; resize: none; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); background: var(--bg); color: var(--text); padding: 10px 12px; font: inherit; }
   .row { display: flex; gap: 8px; }
-  .row button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 12px; padding: 11px; font-weight: 600; }
+  .row button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: calc(12px * var(--round)); padding: 11px; font-weight: 600; }
   .mic { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
   .mic.on { background: color-mix(in srgb, var(--danger) 25%, transparent); color: var(--danger); animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .6; } }

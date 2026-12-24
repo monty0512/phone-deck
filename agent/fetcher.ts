@@ -49,8 +49,8 @@ export function fetchPublic(raw: string, want: 'text' | 'image', max = 3_000_000
       const type = String(res.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
       // Some picture servers say only "binary data": allowed for images, then told apart by their first bytes.
       const unnamed = want === 'image' && /^(application|binary)\/octet-stream$/.test(type);
-      const fits = want === 'image' ? /^image\/(jpeg|png|gif|webp|avif|svg\+xml)$/.test(type) || unnamed
-        : /^(text\/|application\/(json|xml|rss\+xml|atom\+xml|xhtml\+xml|javascript)$)/.test(type) || type === '';
+      const fits = want === 'image' ? /^image\/(jpeg|png|gif|webp|avif|svg\+xml|x-icon|vnd\.microsoft\.icon)$/.test(type) || unnamed
+        : /^(text\/|application\/(json|xml|rss\+xml|atom\+xml|xhtml\+xml|manifest\+json|javascript)$)/.test(type) || type === '';
       if (!fits) { res.resume(); return reject(new Error('bad-type')); }
       const parts: Buffer[] = []; let size = 0;
       res.on('data', (c: Buffer) => { size += c.length; if (size > max) { req.destroy(); reject(new Error('too-big')); } else parts.push(c); });

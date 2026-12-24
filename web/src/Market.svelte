@@ -98,7 +98,7 @@
 <style>
   .market { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; contain: size; container-type: inline-size; }
   .tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: none; }
-  .tabs button { background: color-mix(in srgb, var(--text) 7%, transparent); border: 0; border-radius: 999px; padding: 5px 12px; color: var(--muted); font-size: .82rem; white-space: nowrap; }
+  .tabs button { background: color-mix(in srgb, var(--text) 7%, transparent); border: 0; border-radius: var(--pill); padding: 5px 12px; color: var(--muted); font-size: .82rem; white-space: nowrap; }
   .tabs [aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
   /* Every symbol in the space the widget has: the rows share the height, in more columns when it is wide;
      only a very long list slides, inside the widget. */
@@ -109,7 +109,7 @@
   .row { display: grid; grid-template-columns: 2.1rem minmax(0, 1fr) 3.6rem auto; gap: 10px; align-items: center; width: 100%; text-align: left;
     background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 2px; color: var(--text); min-height: 0; }
   .row:active { background: color-mix(in srgb, var(--accent) 10%, transparent); }
-  .badge { width: 2.1rem; height: 2.1rem; border-radius: 9px; display: grid; place-items: center; font-size: .6rem; font-weight: 700; letter-spacing: .02em;
+  .badge { width: 2.1rem; height: 2.1rem; border-radius: calc(9px * var(--round)); display: grid; place-items: center; font-size: .6rem; font-weight: 700; letter-spacing: .02em;
     background: hsl(var(--h) 55% 30%); color: hsl(var(--h) 80% 88%); }
   .badge.large { width: 2.6rem; height: 2.6rem; font-size: .72rem; }
   .name { min-width: 0; display: flex; flex-direction: column; }
@@ -128,6 +128,6 @@
   .now b { font-size: 1.8rem; font-weight: 600; }
   .chart { height: 8rem; display: flex; }
   .ranges { display: flex; gap: 6px; }
-  .ranges button { flex: 1; background: color-mix(in srgb, var(--text) 7%, transparent); border: 0; border-radius: 8px; padding: 6px; color: var(--muted); font-size: .82rem; }
+  .ranges button { flex: 1; background: color-mix(in srgb, var(--text) 7%, transparent); border: 0; border-radius: calc(8px * var(--round)); padding: 6px; color: var(--muted); font-size: .82rem; }
   .ranges [aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
 </style>

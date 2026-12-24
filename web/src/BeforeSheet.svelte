@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { Page } from '../../shared/layout.ts';
+  import { finePages, type Page } from '../../shared/layout.ts';
   import type { Lang } from '../../shared/types.ts';
   import { api } from './api.ts';
   import { savePages } from './edits.ts';
@@ -14,7 +14,7 @@
   let { shape, lang, t, say, onclose }: Props = $props();
   let list = $state.raw<{ at: number; pages: Page[] }[] | null>(null);
   let failed = $state(false), busy = $state(false);
-  onMount(() => void api<{ list: { at: number; pages: Page[] }[] }>('GET', '/api/edit/before').then((r) => (list = r.list), () => (failed = true)));
+  onMount(() => void api<{ list: { at: number; pages: Page[] }[] }>('GET', '/api/edit/before').then((r) => (list = r.list.map((b) => ({ ...b, pages: finePages(b.pages) }))), () => (failed = true)));
   async function use(pages: Page[]) {
     busy = true;
     const ok = await savePages(pages);

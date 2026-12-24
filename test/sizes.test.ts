@@ -13,8 +13,7 @@ const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build
 const font = process.env.DESKPILOT_FONT;
 const keep = process.env.DESKPILOT_LOOK, only = process.env.DESKPILOT_ONLY?.split(',');
 const phones: [number, number][] = [[800, 360], [640, 360], [360, 740]];
-const spans: [number, number][] = [[1, 1], [2, 1], [1, 2], [2, 2], [4, 2]];
-/** Lists, months and players start two rows tall, and one column is not offered for them; anybody can still make them smaller. */
+const spans: [number, number][] = [[2, 2], [4, 2], [2, 4], [4, 4], [8, 4], [3, 2], [2, 3], [3, 3], [5, 2], [4, 3], [3, 4], [6, 4], [1, 1], [2, 1], [1, 2], [4, 1], [1, 4], [8, 1]];
 const types = widgetTypes.filter((t) => t !== 'stack' && (!only || only.includes(t)));
 
 /** Runs in the page. */
@@ -54,7 +53,7 @@ const look = `(() => {
 
 test('nothing to touch is cut or covered, at any size', { skip, timeout: 240_000 }, async () => {
   const pc = await demo();
-  const page = await openPage(`try{localStorage.guide='1'}catch{}${font ? `addEventListener('DOMContentLoaded',()=>document.head.insertAdjacentHTML('beforeend','<style>*{font-family:${font}!important}</style>'))` : ''}`);
+  const page = await openPage(`try{localStorage.tips='off'}catch{}${font ? `addEventListener('DOMContentLoaded',()=>document.head.insertAdjacentHTML('beforeend','<style>*{font-family:${font}!important}</style>'))` : ''}`);
   const wrong = new Map<string, string[]>();
   try {
     await page.size(...phones[0]);
@@ -65,11 +64,12 @@ test('nothing to touch is cut or covered, at any size', { skip, timeout: 240_000
     for (const [width, height] of phones) {
       await page.size(width, height);
       for (const [w, h] of spans) {
-        if (width < height && w > 2) continue;
+        if (width < height && w > 4) continue;
         // Each its own page of the same widget repeated to fill it, so that no widget is stretched over the room of others.
-        const cols = width < height ? 2 : 4, rows = width < height ? 4 : 2, id = `t${++round}`;
+        const some = types;
+        const cols = width < height ? 4 : 8, rows = width < height ? 8 : 4, id = `t${++round}`;
         const fills = Math.max(1, Math.floor(cols / w) * Math.floor(rows / h)), pages: Page[] = [];
-        for (let i = 0; i < types.length; i += fills) pages.push({ id: `${id}-${i}`, name: '', tablet: [], phone: Array.from({ length: fills }, (_, k) => types[(i + k) % types.length]).map((type: WidgetType, k) => ({ ...place(`${id}-${i}-${k}`, type, w, w), h, source: type === 'player' ? 'on' : '' })) });
+        for (let i = 0; i < some.length; i += fills) pages.push({ id: `${id}-${i}`, name: '', fine: true, tablet: [], phone: Array.from({ length: fills }, (_, k) => some[(i + k) % some.length]).map((type: WidgetType, k) => ({ ...place(`${id}-${i}-${k}`, type, w, w), h, source: type === 'player' ? 'on' : '' })) });
         pc.show(pages);
         await page.wait(1500);
         for (const line of await page.run<string[]>(look)) {

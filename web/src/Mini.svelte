@@ -4,7 +4,7 @@
   import type { T } from './i18n.ts';
   import { widgetName } from './library.ts';
   import { ofWidget } from './pageicons.ts';
-  import { fillScreen, screensOf } from './screens.ts';
+  import { drawn } from './screens.ts';
 
   const sings = ['player', 'media', 'now'];
 
@@ -12,8 +12,7 @@
   interface Props { page: Page; shape: Shape; theme?: string; vars?: string; /** Writes what each widget is. */ t?: T; /** The cover of what plays, for the widgets that show it. */ cover?: string }
   let { page, shape, theme = '', vars = '', t, cover = '' }: Props = $props();
   const first = $derived.by(() => {
-    const spots = screensOf(page[shape.form], shape, shape.form === 'phone' ? (isUpright(shape) ? 5 : 2) : 60)[0] ?? [];
-    return fillScreen(spots, shape.columns);
+    return drawn(page[shape.form], shape, isUpright(shape) ? 10 : 4)[0] ?? { spots: [], rows: 1 };
   });
 </script>
 
@@ -26,8 +25,8 @@
 </span>
 
 <style>
-  .mini { display: grid; gap: 4px; padding: 6px; border-radius: 10px; background: var(--backdrop, var(--bg)); color: var(--text); font-size: .8rem; min-height: 0; overflow: hidden; }
-  i { min-width: 0; min-height: 0; overflow: hidden; border-radius: 6px; background: var(--glass, var(--card)); border: 1px solid var(--line); padding: 4px 5px; display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; }
+  .mini { display: grid; gap: 4px; padding: 6px; border-radius: calc(10px * var(--round)); background: var(--backdrop, var(--bg)); color: var(--text); font-size: .8rem; min-height: 0; overflow: hidden; }
+  i { min-width: 0; min-height: 0; overflow: hidden; border-radius: calc(6px * var(--round)); background: var(--glass, var(--card)); border: 1px solid var(--line); padding: 4px 5px; display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; }
   i > :global(svg) { color: var(--accent); margin-bottom: auto; flex: none; }
   .named { text-align: left; padding: 5px 6px; gap: 2px; justify-content: flex-start; }
   .named > :global(svg) { margin: 0; }

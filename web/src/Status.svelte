@@ -1,8 +1,8 @@
 <script lang="ts">
   import Heartbeat from '@tabler/icons-svelte/icons/heartbeat';
   import type { T } from './i18n.ts';
-  import { every, fetchJson, fetchText } from './net.ts';
-  import { chosenServices, type Health, type Service } from './services.ts';
+  import { every } from './net.ts';
+  import { chosenServices, healthOf, type Health } from './services.ts';
 
   /** Whether the services someone uses are working, from their official status pages (or whether they answer). */
   interface Props { title: string; text: string; t: T }
@@ -11,33 +11,10 @@
   const list = $derived(chosenServices(text));
   let health = $state<Record<string, Health>>({});
 
-  async function check(s: Service): Promise<Health> {
-    try {
-      if (s.kind === 'statuspage') {
-        const { data } = await fetchJson<{ status?: { indicator?: string } }>(s.url);
-        const i = data.status?.indicator;
-        return i === 'none' ? 'ok' : i === 'minor' || i === 'maintenance' ? 'minor' : i ? 'major' : 'unknown';
-      }
-      if (s.kind === 'riot') {
-        // Only what touches Windows: a Mac-only incident isn't this PC's problem.
-        type Note = { incident_severity?: string; maintenance_status?: string; platforms?: string[] };
-        const { data } = await fetchJson<{ incidents?: Note[]; maintenances?: Note[] }>(s.url);
-        const here = (n: Note) => !n.platforms?.length || n.platforms.includes('windows');
-        const incidents = (data.incidents ?? []).filter(here);
-        if (incidents.some((i) => i.incident_severity === 'critical')) return 'major';
-        if (incidents.length || (data.maintenances ?? []).filter(here).some((m) => m.maintenance_status === 'in_progress')) return 'minor';
-        return 'ok';
-      }
-      const started = performance.now();
-      const { status } = await fetchText(s.url);
-      return status >= 500 ? 'major' : performance.now() - started > 4000 ? 'minor' : 'ok';
-    } catch { return s.kind === 'reach' ? 'major' : 'unknown'; }
-  }
-
   $effect(() => {
     const services = list;
     return every(async () => {
-      const results = await Promise.all(services.map(async (s) => [s.id, await check(s)] as const));
+      const results = await Promise.all(services.map(async (s) => [s.id, await healthOf(s)] as const));
       health = Object.fromEntries(results);
     }, () => 3 * 60_000);
   });

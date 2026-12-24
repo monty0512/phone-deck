@@ -37,20 +37,18 @@
 </div>
 
 <style>
-  .music { position: fixed; inset: 0; z-index: 30; background: var(--backdrop, var(--bg)); color: var(--text); --play: #15121a; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 4vw; animation: up .28s ease; overflow: hidden;
+  .music { position: fixed; inset: 0; z-index: 30; background: var(--backdrop, var(--bg)); color: var(--text); --play: #15121a; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 4vw; overflow: hidden;
     padding: calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 24px) calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 24px); }
   .out { position: absolute; z-index: 1; top: calc(env(safe-area-inset-top) + 8px); right: calc(env(safe-area-inset-right) + 10px); }
   .left { min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
   .left :global(.transport) { justify-content: center; }
   .left :global(.volume) { flex: none; }
   .cover { flex: 0 1 26rem; min-height: 5rem; display: grid; place-items: center; }
-  .cover img { max-width: 100%; max-height: 100%; min-height: 0; height: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 14px; box-shadow: 0 14px 40px rgb(0 0 0 / .45); }
+  .cover img { max-width: 100%; max-height: 100%; min-height: 0; height: 100%; aspect-ratio: 1; object-fit: cover; border-radius: calc(14px * var(--round)); box-shadow: 0 14px 40px rgb(0 0 0 / .45); }
   .song { flex: none; display: flex; flex-direction: column; text-align: center; min-width: 0; }
   .song b { font-size: 1.25rem; font-weight: 650; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .song span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .right { container: cell / size; min-height: 0; display: flex; flex-direction: column; padding: 44px 0 4px; }
   .none { grid-column: 1 / -1; place-self: center; color: var(--muted); }
   @media (orientation: portrait) { .music { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 6fr) minmax(0, 5fr); gap: 10px; } .right { padding: 0; } .cover { margin-top: 36px; } }
-  @keyframes up { from { transform: translateY(24px); opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .music { animation: none; } }
 </style>

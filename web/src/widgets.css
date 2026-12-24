@@ -20,7 +20,7 @@
 :where(.screen) .ringline svg + svg, :where(.screen) .ringline > svg { height: 70%; align-self: center; }
 :where(.screen) .area { position: absolute; left: 0; right: 0; bottom: 0; height: 55%; display: flex; pointer-events: none; }
 :where(.screen) .area ~ .label { position: relative; }
-:where(.screen) .heat { position: relative; height: 12px; border-radius: 6px; background: linear-gradient(90deg, #3ecf8e, #f5b942 65%, #ff6b6b); overflow: hidden; flex: none; }
+:where(.screen) .heat { position: relative; height: 12px; border-radius: calc(6px * var(--round)); background: linear-gradient(90deg, #3ecf8e, #f5b942 65%, #ff6b6b); overflow: hidden; flex: none; }
 :where(.screen) .heat i { position: absolute; right: 0; top: 0; bottom: 0; background: var(--line); transition: width .5s; }
 :where(.screen) .ring { position: relative; flex: 1 1 0; min-height: 3.6rem; display: grid; place-items: center; }
 :where(.screen) .ring svg { position: absolute; height: 100%; max-width: 100%; aspect-ratio: 1; transform: rotate(-90deg); }
@@ -45,7 +45,7 @@
 :where(.screen) .song b { font-weight: 500; }
 :where(.screen) .song span { color: var(--muted); font-size: .85rem; }
 :where(.screen) .transport { display: flex; justify-content: space-around; margin: -4px 0 -6px; }
-:where(.screen) .transport button, :where(.screen) .proc button { background: none; border: 0; padding: 8px; display: flex; border-radius: 8px; }
+:where(.screen) .transport button, :where(.screen) .proc button { background: none; border: 0; padding: 8px; display: flex; border-radius: calc(8px * var(--round)); }
 :where(.screen) .transport button:active, :where(.screen) .proc button:active { background: var(--line); }
 :where(.screen) .actions { display: flex; gap: 8px; }
 :where(.screen) .actions button { background: var(--bg); border: 1px solid var(--line); border-radius: calc(var(--radius) * .6); padding: 8px 14px; font-size: .85rem; }
@@ -86,7 +86,7 @@
    text is larger, and what can be tapped is at least 44 px. */
 html.phone { font-size: calc(17.5px * var(--scale)); }
 html.phone :where(.screen) .grid.split { gap: 12px; padding: 6px 14px 8px; overflow: hidden; }
-html.phone :where(.screen) .cell { min-height: 0; padding: 12px 16px; gap: 8px; border-radius: max(var(--radius), 20px); }
+html.phone :where(.screen) .cell { min-height: 0; padding: 12px 16px; gap: 8px; border-radius: max(var(--radius), calc(20px * var(--round))); }
 html.phone :where(.screen) .cell button { min-height: 44px; }
 html.phone :where(.screen) .cell input[type='range'] { min-height: 44px; }
 html.phone :where(.screen) .desk .chip { min-height: 44px; padding: 10px 16px; font-size: .95rem; }
@@ -141,3 +141,5 @@ html.phone :where(.grid.split .cell) .procs { flex: 1; min-height: 0; overflow-y
 }
 @container cell (min-width: 13.01rem) { .actions .short { display: none; } }
 @container cell (max-height: 8.5rem) { .cell > .bar:has(+ .actions), .cell > .label:has(~ .actions) { display: none; } .cell .actions button { padding-block: 4px; } }
+/* One column: how much and how hot; the rest is there when it is wider. */
+@container cell (max-width: 13rem) { .fan.fan, .trio.gpu > :nth-child(3) { display: none; } }

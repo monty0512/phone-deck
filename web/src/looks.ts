@@ -1,5 +1,6 @@
-import type { Look, WidgetType } from '../../shared/layout.ts';
+import type { Look, Placed, WidgetType } from '../../shared/layout.ts';
 import type { Key } from './i18n.ts';
+import { readNews, writeNews } from './newsfeed.ts';
 
 type Option = readonly [Look, Key];
 const bar: Option = ['bar', 'look_bar'], ring: Option = ['ring', 'look_ring'], line: Option = ['line', 'look_line'], number: Option = ['number', 'look_number'],
@@ -13,15 +14,22 @@ const chart = [first(line), area, ring, ringLine, bar, number, heat, map];
 const still = [first(bar), ring, number, heat];
 const limit = [first(bar), ring, line, number, ringLine, area, heat];
 
+/** How the music is drawn, wherever it is. */
+const sound: Option[] = [['', 'eqClassic'], ['columns', 'eqColumns'], ['mirror', 'eqMirror'], ['wave', 'eqWave'], ['filled', 'eqFilled'], ['round', 'eqRound'], ['dots', 'eqDots'], ['cover', 'eqCover']];
+
 const looks: Partial<Record<WidgetType, Option[]>> = {
   cpu: share, gpu: share, mem: share, memDetail: share, vitals: share, cpuChart: chart, gpuChart: chart, disk: still, disks: still,
   net: [first(number), line, area], netChart: [first(line), area, number],
   claude: limit, copilot: limit, codex: limit, usage: [['', 'look_bars'], line, area, number, map],
   clock: [['', 'clockBig'], ['full', 'clockFull'], ['sky', 'clockSky']],
+  news: [['', 'newsCover'], ['cards', 'newsCards'], ['mosaic', 'newsMosaic']],
+  visualizer: sound, player: sound, lyrics: sound,
   calendar: [['', 'calAuto'], ['number', 'calDate'], ['full', 'calMonth'], ['line', 'calAgenda']],
 };
 export const looksOf = (type: WidgetType): Option[] => looks[type] ?? [];
-/** The clock and the calendar have styles, not charts. */
-export const isChart = (type: WidgetType) => type in looks && type !== 'clock' && type !== 'calendar';
+/** The clock, the calendar and the news have styles, not charts. */
+export const isChart = (type: WidgetType) => type in looks && type !== 'clock' && type !== 'calendar' && type !== 'news';
+/** A widget with another look. News used to keep in it that they open on the phone. */
+export const restyled = <W extends Placed>(w: W, look: Look): W => ({ ...w, look, ...(w.type === 'news' && w.look === 'here' && { source: writeNews({ ...readNews(w), here: true }) }) });
 /** The one in use; what the widget cannot draw shows as its usual one. */
 export const lookOf = (type: WidgetType, look: Look): Look => (looksOf(type).some(([x]) => x === look) ? look : '');

@@ -1,5 +1,6 @@
 # Phone Deck for a PC without Phone Deck installed. The phone hands this out after `irm <phone>/<code> | iex`.
-# It installs nothing and writes nothing to disk: it lives in this PowerShell window and ends with it.
+# It installs nothing: it lives in this PowerShell window and ends with it. Only if someone taps "Remember" on the phone
+# does it leave a small starter on this PC (Save-Starter); deleting the PC in the app takes it away.
 # The phone fills in the @@...@@ values for this one connection.
 $ErrorActionPreference = 'Stop'
 $dpHost = '@@HOST@@'
@@ -43,8 +44,46 @@ public static class DpLink {
         }
     }
 
+    static long posted;
+    static volatile bool beating;
+    /*
+     * While this window is busy with an order (opening the browser, reading the list of apps) or a slow reading, it sends no
+     * readings; this tells the phone it is still there. Not for ever: a window that hangs is one that is gone.
+     */
+    public static void Beat(bool on) {
+        beating = on;
+        if (!on) return;
+        Interlocked.Exchange(ref posted, DateTime.UtcNow.Ticks);
+        Thread t = new Thread(delegate () {
+            while (beating) {
+                Thread.Sleep(1000);
+                double quiet = new TimeSpan(DateTime.UtcNow.Ticks - Interlocked.Read(ref posted)).TotalSeconds;
+                if (!beating || quiet < 2.5 || quiet > 60) continue;
+                try { Send("/pc/alive", "{}", 3000, "alive"); } catch { }
+                Thread.Sleep(1000);
+            }
+        });
+        t.IsBackground = true;
+        t.Start();
+    }
+
     public static string Post(string path, string body, int timeout) {
+        try { return Send(path, body, timeout, null); } finally { Interlocked.Exchange(ref posted, DateTime.UtcNow.Ticks); }
+    }
+
+    /* Beside the readings: Windows may take seconds to bring the browser up. */
+    public static void Open(string address) {
+        Thread t = new Thread(delegate () { try { System.Diagnostics.Process.Start(address); } catch { } });
+        t.SetApartmentState(ApartmentState.STA);
+        t.IsBackground = true;
+        t.Start();
+    }
+
+    static string Send(string path, string body, int timeout, string line) {
         HttpWebRequest r = (HttpWebRequest)WebRequest.Create(root + path);
+        // Straight to the phone, and on connections of its own: one that got stuck or died with the settings page is not used here.
+        r.Proxy = null;
+        r.ConnectionGroupName = line;
         r.Method = "POST";
         r.ContentType = "application/json; charset=utf-8";
         r.Headers["X-DeskPilot-Key"] = key;
@@ -144,6 +183,8 @@ public static class DpBridge {
 
                 HttpWebRequest r = (HttpWebRequest)WebRequest.Create(DpLink.root + target);
                 r.Method = method;
+                r.Proxy = null;
+                r.ConnectionGroupName = "page";
                 r.Headers["X-DeskPilot-Key"] = DpLink.key;
                 r.ServerCertificateValidationCallback = DpLink.Check;
                 r.AllowAutoRedirect = false;
@@ -167,11 +208,12 @@ public static class DpBridge {
                     if (!events && res.ContentLength >= 0) h += "Content-Length: " + res.ContentLength + "\r\n";
                     byte[] hb = Encoding.ASCII.GetBytes(h + "\r\n");
                     s.Write(hb, 0, hb.Length);
-                    using (Stream from = res.GetResponseStream()) {
-                        byte[] buf = new byte[16384];
-                        int n;
-                        while ((n = from.Read(buf, 0, buf.Length)) > 0) { s.Write(buf, 0, n); s.Flush(); }
-                    }
+                    Stream from = res.GetResponseStream();
+                    byte[] buf = new byte[16384];
+                    int n;
+                    // A page that was closed lets go of its connection to the phone at once.
+                    try { while ((n = from.Read(buf, 0, buf.Length)) > 0) { s.Write(buf, 0, n); s.Flush(); } }
+                    catch { r.Abort(); }
                 }
             } catch { }
         }
@@ -640,6 +682,30 @@ function Add-FilePart($o) {
     @{ ok = $true; name = (Split-Path -Leaf $file) }
 }
 
+# "Remember this PC" on the phone: a small starter that begins with this user's session and waits to be asked for.
+function Save-Starter($o) {
+    if ("$($o.id)" -notmatch '^[0-9a-f]{12}$' -or "$($o.key)" -notmatch '^[0-9a-f]{48}$' -or -not $o.text) { return $false }
+    # A test keeps everything in a folder of its own.
+    $base = if ($env:PHONEDECK_HOME) { $env:PHONEDECK_HOME } else { Join-Path $env:LOCALAPPDATA 'Phone Deck' }
+    $start = if ($env:PHONEDECK_HOME) { $env:PHONEDECK_HOME } else { [Environment]::GetFolderPath('Startup') }
+    $dir = Join-Path $base "$($o.id)"
+    [void](New-Item -ItemType Directory -Force -Path $dir)
+    $file = Join-Path $dir 'wait.ps1'
+    $link = Join-Path $start "Phone Deck $("$($o.id)".Substring(0, 4)).lnk"
+    [IO.File]::WriteAllText($file, "$($o.text)")
+    [IO.File]::WriteAllText((Join-Path $dir 'phone.json'), (ConvertTo-Json -Compress @{ host = $dpHost; port = $dpPort; pin = $dpPin; key = "$($o.key)"; link = $link; seen = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }))
+    # Through conhost, so it stays hidden also where Windows Terminal opens the consoles.
+    $s = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+    $s.TargetPath = Join-Path $env:SystemRoot 'System32\conhost.exe'
+    $s.Arguments = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$file`""
+    $s.WorkingDirectory = $env:SystemRoot
+    $s.WindowStyle = 7
+    $s.Description = 'Phone Deck'
+    $s.Save()
+    Start-Process -FilePath $s.TargetPath -ArgumentList $s.Arguments -WorkingDirectory $env:SystemRoot -WindowStyle Hidden
+    $true
+}
+
 # One order from the phone; the answer goes back with the next reading.
 function Invoke-Order($o) {
     switch ($o.do) {
@@ -649,6 +715,7 @@ function Invoke-Order($o) {
             return @{ ok = (Set-Volume $o.target $o.volume $o.muted) }
         }
         'system' { return @{ ok = (Invoke-System $o.action) } }
+        'remember' { return @{ ok = (Save-Starter $o) } }
         'codex' { return (Read-Codex) }
         'crew' { $c = Get-Crew; return @{ out = $c::Do("$($o.json)") } }
         # A link the phone checked: a video call from a calendar.
@@ -667,7 +734,7 @@ function Invoke-Order($o) {
             if (-not $native) { return @{ ok = $false; result = 'no-call' } }
             $r = $DpCalls::Act("$($o.action)"); return @{ ok = ($r -eq 'ok' -or $r -eq 'confirm'); result = $r }
         }
-        'settings' { Start-Process ($uiUrl + $(if ("$($o.section)" -match '^[a-zA-Z]{1,20}$') { "#$($o.section)" })); return @{ ok = $true } }
+        'settings' { $DpLink::Open($uiUrl + $(if ("$($o.section)" -match '^[a-zA-Z]{1,20}$') { "#$($o.section)" })); return @{ ok = $true } }
         'options' {
             $apps = @(Get-StartApps | ForEach-Object { @{ name = $_.Name.Trim(); target = 'shell:AppsFolder\' + $_.AppID } })
             return @{ apps = $apps; audio = $(if ($native) { $DpNative::Read() } else { $null }) }
@@ -691,9 +758,10 @@ function Invoke-Order($o) {
         'tab' { return @{ ok = ($native -and $DpTabs::Act("$($o.id)", [int]$o.i, "$($o.name)", "$($o.action)")) } }
         # A profile: every change on its own, so one that fails does not stop the rest.
         'profile-steps' {
-            $failed = 0
-            foreach ($s in @($o.steps)) { $ok = $false; try { $ok = Invoke-Step $s } catch { }; if (-not $ok) { $failed++ } }
-            return @{ failed = $failed }
+            $failed = @(); $i = 0
+            # A program that was not open is as good as closed.
+            foreach ($s in @($o.steps)) { $ok = $false; try { $ok = Invoke-Step $s } catch { }; if (-not $ok -and $s.type -ne 'close') { $failed += $i }; $i++ }
+            return @{ failed = @($failed) }
         }
         'brightness' { return @{ ok = ($native -and $DpScreens::SetBrightness("$($o.id)", [int]$o.value)) } }
         'display' { return @{ ok = ($native -and $DpScreens::Mode("$($o.mode)")) } }
@@ -706,7 +774,7 @@ function Invoke-Order($o) {
         }
         'window' { return @{ ok = ($native -and $DpWins::Act("$($o.id)", "$($o.action)")) } }
         'games' { if (-not $native) { return @{ list = $null } }; return @{ list = @($DpPlay::Games()) } }
-        'game-cover' { if (-not $native) { return @{ data = $null } }; return @{ data = $DpPlay::Cover("$($o.app)") } }
+        'game-cover' { if (-not $native) { return @{ data = $null } }; return @{ data = $DpPlay::Cover("$($o.id)") } }
         'game-launch' { return @{ ok = ($native -and $DpPlay::Launch("$($o.id)")) } }
         'fps-allow' { return @{ ok = ($native -and $DpFrames::Allow()) } }
         'speed' { if (-not $native) { return @{ state = $null } }; return @{ state = $DpSpeed::State() } }
@@ -803,6 +871,8 @@ $DpSys::Minimize()
 [void]$DpSys::Cores()
 Start-Sleep -Milliseconds 300
 $failedSince = $null
+$fails = 0
+$trouble = ''
 $results = @()
 $slow = @()
 # Someone connected Claude Code before: its notices reach this window while it is open.
@@ -811,6 +881,7 @@ try {
     $claudeFile = Join-Path $claudeDir 'settings.json'
     if ((Test-Path -LiteralPath $claudeFile) -and [IO.File]::ReadAllText($claudeFile).Contains('phonedeck-hook.txt')) { $c = Get-Crew; [void]$c::Do('{"act":"resume"}') }
 } catch { }
+$DpLink::Beat($true)
 try {
 while ($true) {
     # Slow orders running beside the readings: their answers go back as soon as they are done.
@@ -822,7 +893,7 @@ while ($true) {
             $slow = @($slow | Where-Object { $_ -ne $w })
         }
     }
-    $began = [DateTime]::UtcNow
+    $began = $sent = [DateTime]::UtcNow
     $busy = $false
     try {
         $body = @{ snapshot = (Read-Snapshot); results = @($results) }
@@ -830,8 +901,11 @@ while ($true) {
         # Only when something changed since the phone last heard it.
         $crewNow = if ($script:DpCrew) { try { $script:DpCrew::State() } catch { '' } } else { '' }
         if ($crewNow -and $crewNow -cne $crewSent) { $body.crew = $crewNow }
-        $answer = Send-Phone '/pc/sync' $body 8000
-        $failedSince = $null
+        # What went wrong since the phone last heard from here, for its own record.
+        if ($trouble) { $body.trouble = $trouble }
+        $sent = [DateTime]::UtcNow
+        $answer = Send-Phone '/pc/sync' $body 5000
+        $failedSince = $null; $fails = 0; $trouble = ''
         $crewSent = $crewNow
         $results = @()
         $coverOut = $null
@@ -851,11 +925,16 @@ while ($true) {
             }
         }
     } catch {
-        # The phone may be out of Wi-Fi for a moment; after a minute without it, the window closes the connection.
+        # The phone may be out of Wi-Fi for a moment; after an hour without it, the window closes the connection.
         if (-not $failedSince) { $failedSince = [DateTime]::UtcNow }
-        elseif (([DateTime]::UtcNow - $failedSince).TotalSeconds -gt 60) { Write-Host "  @@MSG_LOST@@" -ForegroundColor Yellow; return }
+        elseif (([DateTime]::UtcNow - $failedSince).TotalSeconds -gt 3600) { Write-Host "  @@MSG_LOST@@" -ForegroundColor Yellow; return }
         if ($_.Exception.Message -match '\(401\)|\(403\)') { Write-Host "  @@MSG_LOST@@" -ForegroundColor Yellow; return }
-        Start-Sleep -Seconds 2
+        $why = $_.Exception; while ($why.InnerException -and -not ($why -is [Net.WebException])) { $why = $why.InnerException }
+        $fails++
+        if ($trouble.Length -lt 120) { $trouble += "$(if ($why -is [Net.WebException]) { $why.Status } else { $why.GetType().Name }) $([int]([DateTime]::UtcNow - $sent).TotalMilliseconds)ms; " }
+        # A lone failure is a hiccup of the Wi-Fi: again at once, on a new connection.
+        Start-Sleep -Milliseconds $(if ($fails -le 2) { 150 } else { 2000 })
+        continue
     }
     # After an order the answer goes back at once, so the panel hears it right away.
     if ($busy) { continue }
@@ -863,4 +942,4 @@ while ($true) {
     if ($left -gt 0) { Start-Sleep -Milliseconds ([int]$left) }
 }
 # However it ends (closed from the phone, connection lost, Ctrl+C), nothing Claude was doing goes on alone.
-} finally { if ($script:DpCrew) { $script:DpCrew::Close() }; if ($DpCalls) { try { $DpCalls::Close() } catch { } } }
+} finally { $DpLink::Beat($false); if ($script:DpCrew) { $script:DpCrew::Close() }; if ($DpCalls) { try { $DpCalls::Close() } catch { } } }

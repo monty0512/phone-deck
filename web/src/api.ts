@@ -7,6 +7,10 @@ export class ApiError extends Error {
 let stand: ((method: string, path: string) => unknown) | null = null;
 export const answerWith = (f: typeof stand): void => { stand = f; };
 
+/** What was last read, so a widget that is drawn again (a turn of the phone, the editor) does not start empty. */
+const kept = new Map<string, unknown>();
+export const lastRead = <T>(key: string) => (stand ? undefined : kept.get(key) as T | undefined);
+export const keepRead = (key: string, value: unknown) => { if (!stand) kept.set(key, value); };
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
   const made = stand?.(method, path);
   if (made !== undefined) return structuredClone(made) as T;

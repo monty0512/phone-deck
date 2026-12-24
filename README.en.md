@@ -12,10 +12,20 @@ Turn your phone or tablet into a control panel for your Windows, Mac or Linux PC
 | <img src="docs/images/editor.png" alt="Editor on the phone with the kinds of chart"><br>**Editor**: change everything from the phone, even the chart of each widget | <img src="docs/images/charts.png" alt="The same data as a line, a ring, a bar and heat"><br>**Charts**: the PC, the network and AI, drawn the way you like |
 | <img src="docs/images/ai.png" alt="A chat with Claude, sessions and limits"><br>**AI**: talk to Claude and check your limits | <img src="docs/images/calendar.png" alt="The month and the agenda"><br>**Calendar**: the month, your agenda and joining calls |
 | <img src="docs/images/computers.png" alt="Cards for two computers and their clipboard"><br>**Computers**: all at once, and what you copy goes from one to another | <img src="docs/images/folders.png" alt="Groups of buttons as folders"><br>**Groups of buttons**: they change with the app you use |
-| <img src="docs/images/themes.png" alt="Theme gallery"><br>**Themes**: twelve, plus the ones you make | <img src="docs/images/settings.png" alt="Editor, themes, pages, buttons and settings"><br>**Setup**: everything is customized from the phone |
+| <img src="docs/images/themes.png" alt="Theme gallery"><br>**Themes**: twenty, plus the ones you make | <img src="docs/images/settings.png" alt="Editor, themes, pages, buttons and settings"><br>**Settings**: everything is customized from the phone |
 | <img src="docs/images/desk.png" alt="Profiles and screens"><br>**Desk**: profiles, brightness and screens | <img src="docs/images/market.png" alt="Stocks, funds and currencies"><br>**Market**: stocks, funds and currencies |
 
 *Pictures with sample data.*
+
+## New in 0.5
+
+- **Every widget, from 1x1 to the whole screen.** At 1x1 they show an icon and one figure, and a tap opens them whole. When not everything fits, what matters less is hidden.
+- **Sizes are chosen on a grid:** slide your finger and see how it will look.
+- **Tutorial:** a bubble explains each thing the first time you use it. You can skip it, and see it again from the general settings.
+- **Themes:** more blurred themes and an editor to make your own. Those you do not use are deleted by dragging them to the bin, and the ones that come with the app can be brought back.
+- **Weather with an animated landscape,** following the weather and the time of day.
+- **The connection comes back by itself** when the PC is away for a moment.
+- **Games from all your stores:** Steam, Riot, Epic, Xbox, Battle.net, EA, Ubisoft and GOG, one store at a time if you like. Hold one to give it your own picture.
 
 ## New in 0.4
 
@@ -24,7 +34,7 @@ Turn your phone or tablet into a control panel for your Windows, Mac or Linux PC
 - **Files between computers:** with two or more connected, choose which one to send to and pass files from one to another on the phone.
 - **Android's Share:** in any app, Share › Phone Deck sends photos and files to the PC, or copies a text on it.
 - **Mac permission:** when one is missing to see or control the windows, the widget says so and opens the setting on the Mac.
-- **Report a problem** from Setup: you see everything that is included and choose who gets it.
+- **Report a problem** from Settings: you see everything that is included and send it on GitHub or to whoever you choose.
 - **More ways out of the locked screen:** the padlock or Back three times, and it never locks without showing how to leave.
 - **Small widgets reviewed:** nothing you can tap is cut or covered at any size.
 
@@ -37,12 +47,12 @@ From 0.3:
 
 From 0.2:
 
-- **Seven sections ready to use:** Home, Control, Music, Games, Calendar, News and Setup. Six more can be added whenever you like.
+- **Seven sections ready to use:** Home, Control, Music, Games, Calendar, News and Settings. Six more can be added whenever you like.
 - **Editor on the phone:** move, add, stack and resize widgets with your finger. [How to use it](#from-the-phone).
 - **Designs for what you do:** work, games, music or keeping up, one or several, or from scratch. The previous five are kept.
 - **Your charts:** bar, ring, line, number, area or heat for the PC, the network, the limits of Claude, Codex and Copilot, and AI usage.
 - **Music:** lyrics line by line, visualizer, shuffle, repeat, sound output and full screen.
-- **Twelve themes,** switching by day and by night if you want, and a rest screen.
+- **Twenty themes,** switching by day and by night if you want, and a rest screen.
 - **Several computers at once,** with pages and buttons of their own for each one or each system, and a clipboard between them.
 - **Stacks of widgets** and **groups of buttons** that change with the app you use, with ready-made groups to add.
 - **Mac:** music, windows, buttons, games, the visualizer and Claude work.
@@ -150,7 +160,7 @@ To make the packages:
 - **AI:** limits of Claude, Codex and Copilot, talking to Claude, tasks, sessions, permissions and GitHub PRs
 - **Meetings and calendar:** your iCal calendars, the next call and buttons to join, mute and hang up
 - **Notifications:** from Teams, Slack, WhatsApp and Discord on the panel, answered by dictating
-- **Games:** those from Steam and Epic, and FPS on Windows
+- **Games:** those from Steam, Riot, Epic, Xbox, Battle.net, EA, Ubisoft and GOG, one store at a time if you like, with your own picture for each, and FPS on Windows
 - **News, market and weather**
 - **Search and capture:** find apps and files on the PC, typing or dictating, and capture any of its screens
 - **Automatic pages:** the panel changes page when you open a game or an app, and goes back when you leave it
@@ -229,11 +239,11 @@ For OBS, turn on **Tools → WebSocket Server Settings** and copy the port and t
 
 You can create as many pages as you want. In **Settings → Layout** the widgets are in a bar at the top and the options of the chosen page or widget in another at the bottom; drag the widgets to the grid, sort them and change their size from the corner. With the keyboard: arrows to move, Delete to remove and Ctrl+Z to undo. The tabs of the pages are also dragged to sort them, and in **Buttons** you drag the groups and the buttons.
 
-The original design has seven sections: Home, Control, Music, Games, Calendar, News and Setup. The large card on **Home** shows what matters most at the moment: a meeting coming up, the game you have open, the music, or the clock with the weather. System, AI, Tasks, Market, Desk and Meetings are added from **Setup → Pages**.
+The original design has seven sections: Home, Control, Music, Games, Calendar, News and Settings. The large card on **Home** shows what matters most at the moment: a meeting coming up, the game you have open, the music, or the clock with the weather. System, AI, Tasks, Market, Desk and Meetings are added from **Settings → Pages**.
 
 ### From the phone
 
-On the **Setup** page, or in **All pages → Customize**:
+On the **Settings** page, or in **All pages → Customize**:
 
 - **Editor**: tap a widget to change its size, colour or chart, make a stack or remove it; hold it to move it. It also opens by holding an empty part of the panel. Nothing changes until you tap **Save**.
 - **Themes**: try them on the panel before choosing one, and use one by day and another by night.
@@ -243,7 +253,7 @@ On the **Setup** page, or in **All pages → Customize**:
 
 To sort things quickly, hold a button or the icons at the bottom, drag and tap **Done**.
 
-After some minutes without a touch the **rest screen** appears, a large clock on black. Change the time in **Setup → Settings**.
+After some minutes without a touch the **rest screen** appears, a large clock on black. Change the time in **Settings → General**.
 
 A **stack** keeps up to 8 widgets in the same place. On the panel you go through them by swiping up or down, or with the dots on the right, and they can also change by themselves every 15, 30 or 60 seconds.
 
@@ -308,7 +318,7 @@ The rest, only if you turn them on: LRCLIB (lyrics; it gets the title, artist, a
 | Brightness | yes | laptop screen | no |
 | Claude and Codex limits | yes | yes | yes |
 | Talk to Claude, tasks and permissions | yes | yes | yes |
-| Games | Steam and Epic | Steam | Steam, Epic and those from the App Store |
+| Games | Steam, Riot, Epic, Xbox, Battle.net, EA, Ubisoft and GOG | Steam | Steam, Epic, Riot and those from the App Store |
 | Visualizer | yes | no | macOS 14.4 or later, with the system audio permission |
 | FPS, system notifications and calls | yes | no | no |
 

@@ -89,9 +89,9 @@ public class LinkService extends Service implements Link.Listener {
     /** Goes away when there is nobody left; otherwise says who is. */
     private void rest() {
         Link.State s = link.state();
-        boolean idle = s == Link.State.IDLE || s == Link.State.ENDED;
+        boolean idle = (s == Link.State.IDLE || s == Link.State.ENDED) && !link.missing();
         // Nothing to answer any more: the ports close.
-        if (idle) link.stop();
+        if (idle) link.rest();
         if (idle && open.isEmpty()) stopSelf();
         else getSystemService(NotificationManager.class).notify(ID, notification());
     }

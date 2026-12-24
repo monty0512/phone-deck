@@ -53,7 +53,7 @@ import java.util.concurrent.Executors;
  * finding the PC, trusting its own certificate, and keeping the screen on.
  */
 public class MainActivity extends Activity {
-    private static final int BG = 0xFF0F1115, CARD = 0xFF1A1D24, LINE = 0xFF2A2E38, TEXT = 0xFFE8EAF0, MUTED = 0xFF959BAB, ACCENT = 0xFF5B8CFF, DANGER = 0xFFFF6B6B;
+    private static final int BG = 0xFF0F1115, CARD = 0xFF1A1D24, LINE = 0xFF2A2E38, TEXT = 0xFFE8EAF0, MUTED = 0xFF959BAB, ACCENT = 0xFF5B8CFF, DANGER = 0xFFFF6B6B, GREEN = 0xFF4CC38A;
     private static final long DIM_AFTER = 120_000;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -108,7 +108,11 @@ public class MainActivity extends Activity {
         if (link.state() == Link.State.CONNECTED) { showLinkedPanel(); return; }
         // Straight back to how the phone was used last: the same PC, or the command for a PC without the program.
         Pc last = Pc.current(prefs);
-        if ("command".equals(prefs.getString("lastMode", ""))) showCommand();
+        boolean remembered = false;
+        for (String[] l : link.linked()) remembered |= link.remembers(l[2]);
+        // With a PC remembered, the list: nothing connects until it is chosen there.
+        if (remembered && ("command".equals(prefs.getString("lastMode", "")) || last == null)) showFinder();
+        else if ("command".equals(prefs.getString("lastMode", ""))) showCommand();
         else if (last != null) showPanel(last, null);
         else showFinder();
     }
@@ -180,7 +184,36 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.min(getResources().getDisplayMetrics().widthPixels, dp(520)), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL);
         root.addView(scroll, lp);
         scroll.requestApplyInsets();
+        turned = () -> widen(col, 520);
         return col;
+    }
+
+    /** How the screen that is showing adapts when the phone is turned; a panel does it by itself. */
+    private Runnable turned;
+
+    private void widen(LinearLayout col, int most) {
+        View scroll = (View) col.getParent();
+        ViewGroup.LayoutParams p = scroll.getLayoutParams();
+        p.width = Math.min(getResources().getDisplayMetrics().widthPixels, dp(most));
+        scroll.setLayoutParams(p);
+    }
+
+    /** Lying down there is room for two columns. */
+    private boolean roomy() {
+        android.util.DisplayMetrics size = getResources().getDisplayMetrics();
+        return size.widthPixels > size.heightPixels && size.widthPixels >= dp(640);
+    }
+
+    /** Two halves: one above the other standing up, side by side lying down. */
+    private void halves(LinearLayout col, LinearLayout both, View first, View second) {
+        boolean wide = roomy();
+        widen(col, wide ? 960 : 520);
+        both.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        int whole = ViewGroup.LayoutParams.MATCH_PARENT, own = ViewGroup.LayoutParams.WRAP_CONTENT;
+        first.setLayoutParams(wide ? new LinearLayout.LayoutParams(0, own, 1f) : new LinearLayout.LayoutParams(whole, own));
+        LinearLayout.LayoutParams p = wide ? new LinearLayout.LayoutParams(0, own, 1f) : new LinearLayout.LayoutParams(whole, own);
+        if (wide) { p.leftMargin = dp(22); p.topMargin = -dp(16); }   // what comes first there has its own gap above
+        second.setLayoutParams(p);
     }
 
     private View header() {
@@ -197,6 +230,136 @@ public class MainActivity extends Activity {
 
     // ---- 1. Find the PC ----
 
+    /** What the list of computers depends on. */
+    private String mineNow() {
+        StringBuilder b = new StringBuilder();
+        for (Link.Seen s : link.seen()) b.append(s.id).append(s.on);
+        for (String[] l : link.linked()) b.append(l[2]).append(link.remembers(l[2])).append(link.ready(l[2])).append(link.calling(l[2]));
+        return b.toString();
+    }
+
+    private void fillMine(LinearLayout mine, List<Pc> known, boolean again) {
+        List<View> rows = new java.util.ArrayList<>();
+        List<String> here = new java.util.ArrayList<>();
+        for (Link.Seen s : link.seen()) if (s.on) {
+            here.add(s.id);
+            rows.add(row(s.name, getString(R.string.pc_connected), GREEN, R.string.open, true, () -> { if (link.view(s.id)) showLinkedPanel(); else showFinder(); }, () -> askForget(s.name, link.hasDesign(s.id), d -> link.forgetLinked(s.id, d))));
+        }
+        for (String[] l : link.linked()) if (!here.contains(l[2])) {
+            Runnable bin = () -> askForget(l[0], link.hasDesign(l[2]), d -> link.forgetLinked(l[2], d));
+            if (!link.remembers(l[2])) { rows.add(row(l[0], getString(R.string.pc_by_command), 0, R.string.pc_pair, false, this::showCommand, bin)); continue; }
+            boolean ready = link.ready(l[2]), calling = link.calling(l[2]);
+            View r = row(l[0], getString(calling ? R.string.pc_calling : ready ? R.string.pc_ready : R.string.pc_away), ready || calling ? GREEN : MUTED, R.string.pc_connect, ready || calling, () -> callPc(l[2], l[0]), bin);
+            if (!ready || calling) ((LinearLayout) r).getChildAt(1).setAlpha(.45f);
+            rows.add(r);
+        }
+        for (Pc pc : known) rows.add(row(pc.name, pc.address(), 0, R.string.open, true, () -> showPanel(pc, null), () -> askForget(pc.name, false, d -> forget(pc))));
+        mine.removeAllViews();
+        if (!rows.isEmpty()) mine.addView(text(getString(R.string.known), 13, MUTED, false), gap(22));
+        for (View r : rows) mine.addView(r, gap(8));
+    }
+
+    /** The PC asked for: its panel opens when it arrives. */
+    private String called = "";
+
+    /** Asks a remembered PC to connect. */
+    private boolean callPc(String id, String name) {
+        if (link.calling(id)) return true;
+        if (!link.call(id)) { Toast.makeText(this, getString(R.string.pc_away_help, name), Toast.LENGTH_LONG).show(); return false; }
+        called = id;
+        LinkService.start(this);
+        askNotices();
+        main.postDelayed(() -> {
+            if (!called.equals(id)) return;
+            called = "";
+            Toast.makeText(this, getString(R.string.pc_call_failed, name), Toast.LENGTH_LONG).show();
+        }, 46_000);
+        return true;
+    }
+
+    /** After the first connection by command: whether from now on it can be connected from the app. Asked once for each PC. */
+    private void offerKeep(String id) {
+        java.util.Set<String> asked = new java.util.HashSet<>(prefs.getStringSet("askedKeep", new java.util.HashSet<>()));
+        if (link.remembers(id) || !asked.add(id)) return;
+        prefs.edit().putStringSet("askedKeep", asked).apply();
+        // Once the panel is up.
+        main.postDelayed(() -> { if (!isFinishing() && !isDestroyed() && id.equals(shownId)) askKeep(id); }, 2500);
+    }
+
+    private void askKeep(String id) {
+        String name = "";
+        for (Link.Seen s : link.seen()) if (s.id.equals(id) && s.on) name = s.name;
+        if (name.isEmpty() || link.remembers(id)) return;
+        String pc = name;
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.addView(text(getString(R.string.keep_help), 15, TEXT, false));
+        TextView note = text(getString(R.string.keep_note), 13, MUTED, false);
+        note.setPadding(dp(14), dp(12), dp(14), dp(12));
+        note.setBackground(box(BG, LINE, 12));
+        body.addView(note, gap(14));
+        AlertDialog[] d = new AlertDialog[1];
+        TextView no = button(R.string.keep_no, false, v -> d[0].dismiss()), yes = button(R.string.keep_yes, true, v -> { });
+        yes.setOnClickListener(v -> {
+            yes.setEnabled(false);
+            yes.setAlpha(.6f);
+            yes.setText(R.string.keep_doing);
+            work.execute(() -> {
+                boolean ok = link.keepPc(id);
+                main.post(() -> {
+                    if (isDestroyed()) return;
+                    d[0].dismiss();
+                    Toast.makeText(this, getString(ok ? R.string.keep_done : R.string.keep_failed, pc), Toast.LENGTH_LONG).show();
+                });
+            });
+        });
+        popup(d, getString(R.string.keep_ask, pc), body, no, yes);
+    }
+
+    /** A window of the app's own: its title and an X, what it says, and its buttons. */
+    private void popup(AlertDialog[] d, String title, LinearLayout body, TextView no, TextView yes) {
+        LinearLayout c = card();
+        c.setPadding(dp(20), dp(12), dp(12), dp(16));
+        c.setBackground(box(CARD, LINE, 18));
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(text(title, 19, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        ImageView x = new ImageView(this);
+        x.setImageResource(R.drawable.ic_close);
+        x.setScaleType(ImageView.ScaleType.CENTER);
+        x.setContentDescription(getString(R.string.cancel));
+        x.setOnClickListener(v -> d[0].dismiss());
+        head.addView(x, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        c.addView(head);
+        body.setPadding(0, 0, dp(8), 0);
+        LinearLayout acts = new LinearLayout(this);
+        acts.setGravity(Gravity.END);
+        no.setBackground(box(BG, LINE, 10));
+        acts.addView(no);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.leftMargin = dp(10);
+        acts.addView(yes, p);
+        body.addView(acts, gap(16));
+        c.addView(body);
+        ScrollView slide = new ScrollView(this);
+        slide.addView(c);
+        d[0] = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setView(slide).create();
+        d[0].show();
+        if (d[0].getWindow() != null) d[0].getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        middle(d[0]);
+    }
+
+    /** In the middle of the screen itself, not of what the camera leaves free on one side. */
+    private static void middle(AlertDialog d) {
+        android.view.Window w = d.getWindow();
+        if (w == null) return;
+        android.view.WindowManager.LayoutParams a = w.getAttributes();
+        a.gravity = Gravity.CENTER;
+        a.flags |= android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+        a.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        w.setAttributes(a);
+    }
+
     private void showFinder() {
         LinearLayout col = screen(this::finish);
         col.addView(header());
@@ -206,30 +369,41 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
         second.leftMargin = dp(10);
         doors.addView(door(R.drawable.ic_pencil, R.string.home_edit, R.string.home_edit_help, false, v -> showAlone()), second);
-        col.addView(doors, gap(18));
-        List<View> rows = new java.util.ArrayList<>();
-        List<String> here = new java.util.ArrayList<>();
-        for (Link.Seen s : link.seen()) if (s.on) {
-            here.add(s.id);
-            rows.add(row(s.name, getString(R.string.link_connected, s.name), R.string.open, true, () -> { if (link.view(s.id)) showLinkedPanel(); else showFinder(); }));
-        }
-        for (String[] l : link.linked()) if (!here.contains(l[2]))
-            rows.add(row(l[0], ago(Long.parseLong(l[1])), R.string.link_other, false, this::showCommand));
+        LinearLayout both = new LinearLayout(this), list = new LinearLayout(this);
+        both.setBaselineAligned(false);
+        list.setOrientation(LinearLayout.VERTICAL);
+        both.addView(doors);
+        both.addView(list);
+        col.addView(both, gap(18));
+        // Turning the phone only moves the halves: the search and what it found stay.
+        turned = () -> halves(col, both, doors, list);
+        turned.run();
+        LinearLayout mine = new LinearLayout(this);
+        mine.setOrientation(LinearLayout.VERTICAL);
+        list.addView(mine);
         List<Pc> known = Pc.all(prefs);
-        for (Pc pc : known) rows.add(pcCard(pc, R.string.open, () -> showPanel(pc, null)));
-        if (!rows.isEmpty()) col.addView(text(getString(R.string.known), 13, MUTED, false), gap(22));
-        for (View r : rows) col.addView(r, gap(8));
+        fillMine(mine, known, false);
+        // A computer turned on or off shows here by itself.
+        String[] was = { mineNow() };
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (!mine.isAttachedToWindow()) return;
+                String is = mineNow();
+                if (!is.equals(was[0])) { was[0] = is; fillMine(mine, known, true); }
+                main.postDelayed(this, 700);
+            }
+        }, 700);
         TextView status = text(getString(R.string.searching), 14, MUTED, false);
-        col.addView(status, gap(22));
+        list.addView(status, gap(22));
         LinearLayout found = new LinearLayout(this);
         found.setOrientation(LinearLayout.VERTICAL);
-        col.addView(found);
-        col.addView(button(R.string.search_again, false, v -> showFinder()), gap(18));
+        list.addView(found);
+        list.addView(button(R.string.search_again, false, v -> showFinder()), gap(18));
         TextView manual = text(getString(R.string.type_address), 14, ACCENT, false);
         manual.setGravity(Gravity.CENTER);
         manual.setPadding(0, dp(14), 0, dp(14));
         manual.setOnClickListener(v -> askAddress());
-        col.addView(manual, gap(6));
+        list.addView(manual, gap(6));
 
         int run = ++searchRun;
         List<String> hosts = Finder.neighbours(this);
@@ -238,6 +412,8 @@ public class MainActivity extends Activity {
             List<Pc> pcs = Finder.scan(hosts, Finder.PORT);
             main.post(() -> {
                 if (run != searchRun) return;
+                // Someone who connects by command has nothing to look for there.
+                if (pcs.isEmpty() && !link.linked().isEmpty()) status.setVisibility(View.GONE);
                 status.setText(pcs.isEmpty() ? getString(R.string.found_none) : getString(R.string.found));
                 for (Pc pc : pcs) {
                     Pc saved = null;
@@ -250,26 +426,67 @@ public class MainActivity extends Activity {
         });
     }
 
-    private View pcCard(Pc pc, int action, Runnable go) { return row(pc.name, pc.address(), action, true, go); }
+    private View pcCard(Pc pc, int action, Runnable go) { return row(pc.name, pc.address(), 0, action, true, go, null); }
 
-    private CharSequence ago(long at) { return System.currentTimeMillis() - at < 60_000 ? getString(R.string.just_now) : android.text.format.DateUtils.getRelativeTimeSpanString(at); }
 
-    /** A computer, with its button at the right. */
-    private View row(CharSequence name, CharSequence what, int action, boolean primary, Runnable go) {
+    /** A computer, with its button at the right and, for one this phone remembers, the bin. */
+    private View row(CharSequence name, CharSequence what, int dot, int action, boolean primary, Runnable go, Runnable forget) {
         LinearLayout c = card();
         c.setOrientation(LinearLayout.HORIZONTAL);
         c.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
         words.addView(text(name, 17, TEXT, true));
-        words.addView(text(what, 13, MUTED, false));
+        TextView about = text(what, 13, MUTED, false);
+        if (dot != 0) {
+            GradientDrawable g = box(dot, 0, 5);
+            g.setBounds(0, 0, dp(9), dp(9));
+            about.setCompoundDrawablesRelative(g, null, null, null);
+            about.setCompoundDrawablePadding(dp(7));
+        }
+        words.addView(about);
         c.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TextView b = button(action, primary, v -> go.run());
         if (!primary) b.setBackground(box(BG, LINE, 10));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         p.leftMargin = dp(12);
         c.addView(b, p);
+        if (forget != null) {
+            ImageView bin = new ImageView(this);
+            bin.setImageResource(R.drawable.ic_trash);
+            bin.setScaleType(ImageView.ScaleType.CENTER);
+            bin.setContentDescription(getString(R.string.forget_pc, name));
+            bin.setClickable(true);
+            bin.setFocusable(true);
+            bin.setOnClickListener(v -> forget.run());
+            LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(dp(48), dp(48));
+            q.leftMargin = dp(4);
+            c.addView(bin, q);
+        }
         return c;
+    }
+
+    /** A PC with Phone Deck installed, off this phone. */
+    private void forget(Pc pc) { LinkService.leavePc(this, pc); Pc.forget(prefs, pc); }
+
+    /** Before taking a PC off: what goes, what stays, and whether its own design goes too. */
+    private void askForget(String name, boolean own, java.util.function.Consumer<Boolean> go) {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.addView(text(getString(R.string.forget_help), 14, MUTED, false));
+        android.widget.Switch design = new android.widget.Switch(this);
+        if (own) {
+            design.setText(R.string.forget_design);
+            design.setTextColor(TEXT);
+            design.setTextSize(15);
+            design.setPadding(dp(14), dp(12), dp(12), dp(12));
+            design.setBackground(box(BG, LINE, 12));
+            body.addView(design, gap(14));
+        }
+        AlertDialog[] d = new AlertDialog[1];
+        TextView no = button(R.string.cancel, false, v -> d[0].dismiss()), yes = button(R.string.forget_yes, true, v -> { d[0].dismiss(); go.accept(design.isChecked()); showFinder(); });
+        yes.setBackground(box(0xFFD64545, 0, 10));
+        popup(d, getString(R.string.forget_ask, name), body, no, yes);
     }
 
     /** One of the two large cards the app starts with. */
@@ -324,6 +541,7 @@ public class MainActivity extends Activity {
             });
         }));
         d.show();
+        middle(d);
     }
 
     // ---- 2. Pair with the code ----
@@ -379,8 +597,6 @@ public class MainActivity extends Activity {
 
     // ---- 2b. A PC without Phone Deck: the phone serves, the PC pastes a command ----
 
-    private LinearLayout commandScreen;
-
     private void showCommand() {
         LinearLayout col = screen(this::showFinder);
         TextView backLink = text("←  " + getString(R.string.app_name), 15, MUTED, false);
@@ -397,12 +613,8 @@ public class MainActivity extends Activity {
 
         // Lying down there is room for two columns: the command, and what to know about it.
         LinearLayout left = col, right = col;
-        android.util.DisplayMetrics size = getResources().getDisplayMetrics();
-        if (size.widthPixels > size.heightPixels && size.widthPixels >= dp(640)) {
-            View scroll = (View) col.getParent();
-            ViewGroup.LayoutParams wide = scroll.getLayoutParams();
-            wide.width = Math.min(size.widthPixels, dp(960));
-            scroll.setLayoutParams(wide);
+        if (roomy()) {
+            widen(col, 960);
             LinearLayout both = new LinearLayout(this);
             both.setGravity(Gravity.CENTER_VERTICAL);
             left = new LinearLayout(this);
@@ -415,7 +627,7 @@ public class MainActivity extends Activity {
             both.addView(right, r);
             col.addView(both, gap(4));
         }
-        commandScreen = col;
+        turned = this::showCommand;
 
         LinearLayout systems = new LinearLayout(this);
         systems.setBaselineAligned(false);
@@ -491,7 +703,8 @@ public class MainActivity extends Activity {
                 main.postDelayed(this, 1000);
             }
         };
-        tick.run();
+        // When the app starts right here, this is not on screen yet.
+        col.post(tick);
 
         LinearLayout note = card();
         note.addView(text(getString(R.string.link_nothing), 13, MUTED, false));
@@ -501,19 +714,29 @@ public class MainActivity extends Activity {
         side.addView(warn, gap(8));
     }
 
-    /** The command's screen has one column standing up and two lying down. */
     @Override
     public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
-        if (commandScreen != null && commandScreen.isAttachedToWindow()) showCommand();
+        // On a panel there is nothing to do here: `panelUrl` says one is open.
+        if (turned != null && panelUrl == null) turned.run();
     }
 
     /** Follows the connections: opens the panel when a PC arrives and none is open, and says when the last one leaves. */
     private void linkChanged() {
         boolean fresh = link.arrivals() != arrivals;
         arrivals = link.arrivals();
-        if (linked && link.state() != Link.State.CONNECTED) { showLinkEnded(); return; }
-        if (fresh && panelUrl == null) { link.view(link.latest()); showLinkedPanel(); return; }
+        if (linked && link.state() != Link.State.CONNECTED) {
+            // Nothing to connect again when it was just deleted from here.
+            if (shownId == null || link.knows(shownId)) showLinkEnded(); else showFinder();
+            return;
+        }
+        if (fresh) {
+            String now = link.latest();
+            boolean asked = now.equals(called);
+            if (asked) called = "";
+            if (panelUrl == null) { link.view(now); showLinkedPanel(); offerKeep(now); return; }
+            if (asked) { goTo(now); return; }
+        }
         // The PC on screen was disconnected and another took its place.
         if (linked) look(link.viewing());
         tellPcs();
@@ -551,7 +774,7 @@ public class MainActivity extends Activity {
             for (Link.Seen s : link.seen()) {
                 ids.add(s.id);
                 if (s.on) names.add(s.name.toLowerCase(java.util.Locale.ROOT));
-                list.put(new org.json.JSONObject().put("id", s.id).put("name", s.name).put("state", s.on ? "on" : "off").put("asks", s.asks));
+                list.put(new org.json.JSONObject().put("id", s.id).put("name", s.name).put("state", s.on ? "on" : "off").put("asks", s.asks).put("own", link.hasDesign(s.id)).put("kept", link.remembers(s.id)).put("ready", !s.on && link.ready(s.id)).put("calling", link.calling(s.id)));
             }
             for (Pc pc : Pc.all(prefs)) {
                 String id = LinkService.idOf(pc);
@@ -560,7 +783,7 @@ public class MainActivity extends Activity {
                 Watcher w = LinkService.watcher(id);
                 list.put(new org.json.JSONObject().put("id", id).put("name", pc.name).put("state", w == null ? "saved" : w.hears() ? "on" : "away").put("asks", w != null && w.asks()));
             }
-            for (String[] l : link.linked()) if (ids.add(l[2])) list.put(new org.json.JSONObject().put("id", l[2]).put("name", l[0]).put("state", "off").put("asks", false));
+            for (String[] l : link.linked()) if (ids.add(l[2])) list.put(new org.json.JSONObject().put("id", l[2]).put("name", l[0]).put("state", "off").put("asks", false).put("own", link.hasDesign(l[2])).put("kept", link.remembers(l[2])).put("ready", link.ready(l[2])).put("calling", link.calling(l[2])));
             String code = link.code(), me = code.isEmpty() ? null : Finder.ownAddress(this);
             return new org.json.JSONObject().put("viewing", shownId == null ? "" : shownId).put("list", list)
                 .put("command", me == null ? "" : command(me, code, false)).put("shell", me == null ? "" : command(me, code, true)).put("until", code.isEmpty() ? 0 : link.codeUntil()).toString();
@@ -621,8 +844,12 @@ public class MainActivity extends Activity {
         col.setGravity(Gravity.CENTER_VERTICAL);
         col.addView(header());
         col.addView(text(getString(R.string.link_ended), 22, TEXT, true), gap(28));
-        col.addView(text(getString(R.string.link_ended_help), 15, MUTED, false), gap(8));
-        col.addView(button(R.string.link_other, true, v -> showCommand()), gap(24));
+        String[] gone = link.linked().isEmpty() ? null : link.linked().get(0);
+        boolean kept = gone != null && link.remembers(gone[2]);
+        col.addView(text(getString(kept ? R.string.link_ended_kept : R.string.link_ended_help), 15, MUTED, false), gap(8));
+        TextView again = button(R.string.link_other, true, null);
+        again.setOnClickListener(v -> { if (!kept) showCommand(); else if (callPc(gone[2], gone[0])) { again.setText(R.string.pc_calling); again.setAlpha(.6f); } });
+        col.addView(again, gap(24));
         col.addView(button(R.string.change_pc, false, v -> showFinder()), gap(10));
     }
 
@@ -745,9 +972,16 @@ public class MainActivity extends Activity {
             @android.webkit.JavascriptInterface
             public String addPc() { return MainActivity.this.addPc(); }
             @android.webkit.JavascriptInterface
+            public void callPc(String id, String name) { main.post(() -> MainActivity.this.callPc(id, name)); }
+            @android.webkit.JavascriptInterface
+            public void keepPc(String id) { main.post(() -> askKeep(id)); }
+            @android.webkit.JavascriptInterface
             public void addEnd() { link.dropCode(); }
             @android.webkit.JavascriptInterface
-            public void forgetPc(String id) { if (!id.startsWith("pc:")) link.forgetLinked(id); }
+            public void forgetPc(String id, boolean design) {
+                if (!id.startsWith("pc:")) { link.forgetLinked(id, design); return; }
+                for (Pc pc : Pc.all(prefs)) if (LinkService.idOf(pc).equals(id)) main.post(() -> { forget(pc); if (showing != null && showing.same(pc)) showFinder(); });
+            }
             // The options under the name of the PC.
             @android.webkit.JavascriptInterface
             public String options() { return MainActivity.this.options(); }
@@ -769,7 +1003,8 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, android.webkit.ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (choosing != null) choosing.onReceiveValue(null);
                 choosing = callback;
-                Intent pick = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                String[] kinds = params.getAcceptTypes();
+                Intent pick = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(kinds != null && kinds.length == 1 && kinds[0].equals("image/*") ? "image/*" : "*/*")
                     .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 try { startActivityForResult(Intent.createChooser(pick, null), CHOOSE); }
                 catch (Exception e) { choosing = null; return false; }
@@ -1093,6 +1328,20 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("(()=>{if(!document.querySelector('[aria-modal=true]'))return dispatchEvent(new Event('phonedeck-menu',{cancelable:true}))?0:1;dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));return 1})()", done -> { if (!"1".equals(done) && web != null && panelUrl != null) openMenu(); });
     }
 
+    private android.net.wifi.WifiManager.WifiLock lively;
+    /** While the panel is seen the Wi-Fi does not doze between two messages: dozing, some phones answer late or lose them. */
+    @SuppressWarnings("deprecation")
+    private void awake(boolean on) {
+        try {
+            if (lively == null) {
+                android.net.wifi.WifiManager wifi = getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
+                lively = wifi.createWifiLock(android.os.Build.VERSION.SDK_INT >= 34 ? android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY : android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "phonedeck:panel");
+                lively.setReferenceCounted(false);
+            }
+            if (on) lively.acquire(); else lively.release();
+        } catch (Exception ignored) { }
+    }
+
     private void touched() {
         resting = false;
         main.removeCallbacks(dim);
@@ -1304,11 +1553,18 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStart() { super.onStart(); work.execute(() -> link.front(true)); }
+
+    @Override
+    protected void onStop() { super.onStop(); link.front(false); }
+
+    @Override
     protected void onResume() {
         super.onResume();
         if (web != null) { web.onResume(); web.resumeTimers(); }
         if (panelUrl != null) { fullScreen(true); applyScreenOptions(); }
         resumed = true;
+        awake(true);
         look(shownId);
         tellPcs();
     }
@@ -1316,6 +1572,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         resumed = false;
+        awake(false);
         watching = null;
         // Nobody sees the panel: it stops asking the PC for readings.
         if (web != null) { web.onPause(); web.pauseTimers(); }

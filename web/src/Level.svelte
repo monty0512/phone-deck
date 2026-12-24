@@ -6,6 +6,7 @@
   import type { Snapshot } from '../../shared/types.ts';
   import type { T } from './i18n.ts';
   import Popup from './Popup.svelte';
+  import { tap } from './signal.ts';
   import { sourceApp } from './source.ts';
 
   /** How loud what plays is, and where it sounds. */
@@ -18,6 +19,18 @@
     : s.audio?.master ? { target: 'master', volume: s.audio.master.volume, muted: s.audio.master.muted, name: t('master') } : null);
   let mine = $state<{ volume: number; until: number } | null>(null);
   const volume = $derived(mine && now < mine.until ? mine.volume : level?.volume ?? 0);
+  // The icon silences it and brings it back; the PC keeps the volume it had. Down to zero by hand, it goes back to the last one heard.
+  let quiet = $state<{ on: boolean; until: number } | null>(null), heard = 0;
+  const muted = $derived(quiet && now < quiet.until ? quiet.on : level?.muted ?? false);
+  $effect(() => { if (!muted && volume) heard = volume; });
+  function mute() {
+    const target = level?.target;
+    if (!target) return;
+    tap();
+    if (!muted && volume === 0) { mine = { volume: heard || 30, until: Date.now() + 2500 }; void act('/api/audio', { target, volume: heard || 30 }); return; }
+    quiet = { on: !muted, until: Date.now() + 2500 };
+    void act('/api/audio', { target, muted: quiet.on });
+  }
   // One request at a time; while it travels only the newest value waits.
   let sending = false, next: number | null = null;
   async function slide(e: Event) {
@@ -25,6 +38,8 @@
     if (!target) return;
     next = Number((e.target as HTMLInputElement).value);
     mine = { volume: next, until: Date.now() + 2500 };
+    // Moving it is asking to hear it.
+    if (muted) { quiet = { on: false, until: Date.now() + 2500 }; void act('/api/audio', { target, muted: false }); }
     if (sending) return;
     sending = true;
     while (next !== null) {
@@ -41,8 +56,8 @@
 </script>
 
 {#if level}
-  <div class="volume">
-    {#if level.muted || volume === 0}<Quiet size="1.2em" />{:else}<Speaker size="1.2em" />{/if}
+  <div class="volume" class:muted>
+    <button class="mute" aria-pressed={muted} aria-label={t(muted ? 'soundOn' : 'soundOff')} title={t(muted ? 'soundOn' : 'soundOff')} onclick={mute}>{#if muted || volume === 0}<Quiet size="1.35em" />{:else}<Speaker size="1.35em" />{/if}</button>
     <input class="range" type="range" min="0" max="100" step="1" value={volume} aria-label={t('appVolume').replace('{app}', level.name)} oninput={slide} style:--done="{volume}%" />
     <span class="n">{volume}</span>
     {#if outputs.length > 1}<button aria-haspopup="dialog" aria-label={t('output')} title={outputs.find((o) => o.current)?.name} onclick={() => (choosing = true)}><Device size="1.35em" /></button>{/if}
@@ -56,10 +71,11 @@
 
 <style>
   .volume { flex: 1; min-width: 9rem; display: flex; align-items: center; gap: 10px; color: var(--muted); }
-  .volume > :global(svg) { flex: none; }
+  .muted .range, .muted .n { opacity: .45; }
+  .volume .mute[aria-pressed='true'] { color: var(--danger); }
   .n { min-width: 1.6em; text-align: right; font-size: .85rem; font-variant-numeric: tabular-nums; }
   .volume button { flex: none; background: none; border: 0; color: var(--text); padding: 6px; display: grid; place-items: center; border-radius: 50%; min-width: 40px; }
-  .out { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; text-align: left; background: none; color: var(--text); border: 1px solid var(--line); border-radius: 12px; font: inherit; }
+  .out { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; text-align: left; background: none; color: var(--text); border: 1px solid var(--line); border-radius: calc(12px * var(--round)); font: inherit; }
   .out span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .out[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
 </style>

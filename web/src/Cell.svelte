@@ -6,7 +6,7 @@
   import Buttons from './Buttons.svelte';
   import Controls from './Controls.svelte';
   import type { T } from './i18n.ts';
-  import { spanOf, type Shape } from './layout.ts';
+  import { isMini, spanOf, tallOf, type Shape } from './layout.ts';
   import type { Live } from './live.svelte.ts';
   import Profiles from './Profiles.svelte';
   import Screens from './Screens.svelte';
@@ -29,6 +29,7 @@
   import Speed from './Speed.svelte';
   import Status from './Status.svelte';
   import News from './News.svelte';
+  import { readNews } from './newsfeed.ts';
   import Parcels from './Parcels.svelte';
   import Sports from './Sports.svelte';
   import Home from './Home.svelte';
@@ -41,6 +42,8 @@
   import Lyrics from './Lyrics.svelte';
   import Stack from './Stack.svelte';
   import Now from './Now.svelte';
+  import FullView from './FullView.svelte';
+  import Small from './Small.svelte';
   import Glance from './Glance.svelte';
   import Vitals from './Vitals.svelte';
   import Player from './Player.svelte';
@@ -55,19 +58,39 @@
   }
   let { w, shape, live, t, now, armed, showing, sure, act, say, onkill }: Props = $props();
   const span = $derived(spanOf(w, shape));
-  const wide = $derived(span > 1);
+  /** Half a phone lying down, or more. */
+  const wide = $derived(span > 3);
+  /** One or two cells: it shows one thing alone. */
+  const small = $derived(isMini(w, shape));
+  /** With little room, what is less important is left out: a touch where there is nothing else to press opens it whole. */
+  const partial: Placed['type'][] = ['mixer', 'computers', 'agents', 'ask', 'games', 'meeting', 'system', 'chat', 'notes', 'windows', 'tasks', 'procs', 'market', 'disks', 'usage', 'github', 'claude', 'copilot', 'codex', 'parcels', 'sports', 'status', 'calendar', 'profiles', 'screens', 'vitals', 'machine', 'note', 'news'];
+  let whole = $state(false);
+  const brief = $derived(!small && (tallOf(w, shape) <= 2 || spanOf(w, shape) <= 2) && partial.includes(w.type));
+  const opens = (node: HTMLElement) => {
+    // In the editor and in the gallery nothing opens.
+    const cell = node.closest('[inert]') ? null : node.closest('article');
+    const press = (e: MouseEvent) => { if (brief && !(e.target as HTMLElement).closest('button, a, input, select, textarea, label, [role="button"], [role="dialog"]')) whole = true; };
+    cell?.addEventListener('click', press);
+    return { destroy: () => cell?.removeEventListener('click', press) };
+  };
   const enable = () => void setLyrics(live.pages, true);
 </script>
 
 <!-- One widget that fails never takes the others with it. -->
 <svelte:boundary onerror={(e) => console.error(e)}>
 {#if live.snap && live.settings}
+  {#if brief}<i hidden use:opens></i>{/if}
+  {#if whole}<FullView {w} {live} {t} {now} {armed} {sure} {act} {say} {onkill} onclose={() => (whole = false)} />{/if}
   {#if w.type === 'stack'}
     <Stack {w} {shape} {live} {t} {now} {armed} {showing} {sure} {act} {say} {onkill} />
+  {:else if small && w.type === 'capture'}
+    <Shot title={w.title} lang={live.settings.lang} {t} {say}>{#snippet mini(take, busy)}<Small {w} cols={span} rows={tallOf(w, shape)} {live} {t} {now} {armed} {sure} {act} {say} {onkill} press={take} {busy} />{/snippet}</Shot>
+  {:else if small && w.type !== 'button' && !(w.type === 'frame' && w.source)}
+    <Small {w} cols={span} rows={tallOf(w, shape)} {live} {t} {now} {armed} {sure} {act} {say} {onkill} />
   {:else if w.type === 'computers'}
     <Computers title={w.title} s={live.snap} {t} {act} {say} />
   {:else if w.type === 'lyrics'}
-    <Lyrics title={w.title} on={w.source === 'on'} s={live.snap} {now} {t} {act} {enable} />
+    <Lyrics look={w.look} title={w.title} on={w.source === 'on'} s={live.snap} {now} {t} {act} {enable} />
   {:else if w.type === 'now'}
     <Now {w} {live} {t} {now} {wide} {act} {say} />
   {:else if w.type === 'glance'}
@@ -75,7 +98,7 @@
   {:else if w.type === 'vitals'}
     <Vitals title={w.title} s={live.snap} look={lookOf(w.type, w.look)} history={live.history} {t} />
   {:else if w.type === 'player'}
-    <Player id={w.id} lyrics={w.source === 'on'} s={live.snap} {now} {t} {act} {enable} />
+    <Player look={w.look} id={w.id} lyrics={w.source === 'on'} s={live.snap} {now} {t} {act} {enable} />
   {:else if w.type === 'config'}
     <ConfigHome settings={live.settings} pages={live.pages.length} {t} />
   {:else if w.type === 'mixer'}
@@ -105,11 +128,11 @@
   {:else if w.type === 'game'}
     <Game title={w.title} s={live.snap} {now} {t} {act} {say} />
   {:else if w.type === 'games'}
-    <Games title={w.title} running={live.snap.game?.id ?? null} {t} {act} {say} />
+    <Games title={w.title} host={live.snap.host} running={live.snap.game?.id ?? null} {t} {act} {say} />
   {:else if w.type === 'discord' || w.type === 'micMeter'}
     <Discord title={w.title} s={live.snap} {t} {act} {say} />
   {:else if w.type === 'visualizer'}
-    <Visualizer title={w.title} s={live.snap} {t} />
+    <Visualizer look={w.look} title={w.title} s={live.snap} {t} />
   {:else if w.type === 'chat'}
     <Chat title={w.title} channel={w.source} {t} />
   {:else if w.type === 'speed'}
@@ -117,7 +140,7 @@
   {:else if w.type === 'status'}
     <Status title={w.title} text={w.source} {t} />
   {:else if w.type === 'news'}
-    <News title={w.title} sectionsText={w.source} feeds={w.text} lang={live.settings.lang} onPc={w.look !== 'here'} {now} {t} {say} />
+    <News title={w.title} choice={readNews(w)} look={lookOf('news', w.look)} feeds={w.text} lang={live.settings.lang} {now} {t} {say} />
   {:else if w.type === 'parcels'}
     <Parcels title={w.title} {t} {say} />
   {:else if w.type === 'sports'}
@@ -137,7 +160,7 @@
   {:else if w.type === 'media'}
     <Media {w} s={live.snap} {t} {now} {wide} {act} />
   {:else if w.type === 'button' || w.type === 'buttons'}
-    <Buttons id={w.id} single={w.type === 'button'} title={w.title} source={w.source} s={live.snap} groups={live.groups} {t} {armed} {sure} {act} {say} />
+    <Buttons id={w.id} single={w.type === 'button'} {small} title={w.title} source={w.source} s={live.snap} groups={live.groups} sample={live.sample} lang={live.settings.lang} {t} {armed} {sure} {act} {say} />
   {:else if w.type === 'obs' || w.type === 'system'}
     <Controls type={w.type} title={w.title} s={live.snap} {t} {armed} {sure} {act} {say} />
   {:else if w.type === 'claude' || w.type === 'copilot' || w.type === 'codex' || w.type === 'github' || w.type === 'agents'}

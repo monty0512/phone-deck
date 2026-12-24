@@ -11,7 +11,7 @@ import { invent } from '../web/src/sample.ts';
 
 const web = path.resolve(import.meta.dirname, '..', 'web', 'dist');
 export const built = fs.existsSync(path.join(web, 'index.html'));
-const settings = { lang: 'es', dayTheme: 'light', nightTheme: 'midnight', rest: 0, theme: 'midnight', themes: [], accent: '', corners: 'round', textSize: 'normal', autoTheme: false, units: 'C', city: { name: 'Madrid', lat: 40.4, lon: -3.7 },
+const settings = { lang: 'es', dayTheme: 'light', nightTheme: 'midnight', hiddenThemes: [], rest: 0, theme: 'midnight', themes: [], accent: '', corners: 'round', textSize: 'normal', autoTheme: false, units: 'C', city: { name: 'Madrid', lat: 40.4, lon: -3.7 },
   ping: true, allowKill: true, vibrate: false, updates: false, market: ['DEMO'], notify: [], alerts: defaultAlerts(), autoPages: defaultAutoPages() };
 const b = (id: string, name: string, icon: string, color: string) => ({ id, name, icon, color, confirm: false, image: '' });
 const groups: object[] = [{ id: 'g1', name: 'Trabajo', buttons: [b('b1', 'Editor', 'brand-vscode', 'blue'), b('b2', 'Navegador', 'brand-chrome', 'orange'), b('b3', 'GitHub', 'brand-github', 'purple'), b('b4', 'Música', 'brand-spotify', 'green'),
@@ -33,6 +33,10 @@ export async function demo(port = 0) {
   let patch: Record<string, unknown> = {};
   let without: { design: string; designs: unknown[]; pc: string; pcs: { id: string; name: string; system: string; at: number }[] } | null = null;
   const asked: string[] = [];
+  /** What a public page or picture answers; without `body`, the invented cover. */
+  let internet: ((url: string, image: boolean) => { body?: string | Buffer; head?: Record<string, string> } | undefined | Promise<{ body: Buffer; head: Record<string, string> }>) | null = null;
+  /** The PC's games and the picture of each. */
+  let games: { list: unknown[]; cover: (id: string) => { type: string; body: string | Buffer } | null } | null = null;
   const say = (res: ServerResponse, event: string, data: unknown) => void res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   const server = http.createServer((req, res) => {
     const url = new URL(req.url!, 'http://demo');
@@ -46,6 +50,17 @@ export async function demo(port = 0) {
       say(res, 'pages', pages);
       return;
     }
+    if (url.pathname === '/api/fetch' && internet) {
+      const image = url.searchParams.get('kind') === 'image';
+      void Promise.resolve(internet(url.searchParams.get('url')!, image)).then((r) => res.writeHead(200, { 'Content-Type': image ? types.svg : 'text/xml', ...r?.head }).end(r?.body ?? cover), () => res.writeHead(502).end());
+      return;
+    }
+    if (games && url.pathname === '/api/games/cover') { const c = games.cover(url.searchParams.get('id')!); if (c) res.writeHead(200, { 'Content-Type': c.type }).end(c.body); else res.writeHead(404).end(); return; }
+    if (games && url.pathname === '/api/games') {
+      let text = '';
+      req.on('data', (d) => (text += d)).on('end', () => { if (req.method === 'POST') asked.push(`POST ${url.pathname} ${text}`); res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, list: games!.list })); });
+      return;
+    }
     if (url.pathname === '/api/cover') { res.writeHead(200, { 'Content-Type': types.svg }).end(cover); return; }
     if (without && url.pathname.startsWith('/api/')) {
       let text = '';
@@ -55,10 +70,20 @@ export async function demo(port = 0) {
           const { id } = JSON.parse(text);
           without = { ...without!, ...(url.pathname.endsWith('pc') ? { pc: id } : { design: id }) };
           for (const r of open) say(r, 'sample', without);
-        } else if (url.pathname !== '/api/search/apps' && url.pathname !== '/api/ping' && url.pathname !== '/api/search/icon') asked.push(`GET ${url.pathname}`);
+        } else if (url.pathname !== '/api/search/apps' && url.pathname !== '/api/pc-system' && url.pathname !== '/api/ping' && url.pathname !== '/api/fetch' && url.pathname !== '/api/search/icon') asked.push(`GET ${url.pathname}`);
         const list = without!.pcs.find((p) => p.id === without!.pc)?.at ? [{ name: 'Editor', target: 'editor' }] : [];
-        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, list }));
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, list, system: 'windows' }));
       });
+      return;
+    }
+    if (url.pathname === '/api/order' || (req.method === 'PUT' && url.pathname === '/api/edit/pages') || (req.method === 'PATCH' && url.pathname === '/api/edit/settings')) {
+      let text = '';
+      req.on('data', (d) => (text += d)).on('end', () => { asked.push(`${req.method} ${url.pathname} ${text}`); res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true}'); });
+      return;
+    }
+    if (url.pathname === '/api/pc-system' || url.pathname === '/api/search/apps') {
+      const list = ['Calculadora', 'Google Chrome', 'Spotify', 'Visual Studio Code', 'Steam', 'Paint', 'Explorador de archivos', 'Audacity', 'Blender', 'Notas'].map((name) => ({ name, target: `t-${name}` }));
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ list, system: 'windows' }));
       return;
     }
     if (url.pathname.startsWith('/api/')) {
@@ -78,6 +103,13 @@ export async function demo(port = 0) {
     show(next: Page[]) { pages = next; for (const r of open) say(r, 'pages', pages); },
     /** As a phone serves it when no PC is connected, and what the page asked it. */
     alone(state: NonNullable<typeof without>) { without = state; }, asked,
+    /** Changes the settings, as the phone's own do. */
+    sets(next: Record<string, unknown>) { Object.assign(settings, next); for (const r of open) say(r, 'settings', settings); },
+    /** The internet the widgets see. */
+    online(next: NonNullable<typeof internet>) { internet = next; },
+    plays(list: unknown[], cover: NonNullable<typeof games>['cover'] = () => null) { games = { list, cover }; },
+    /** Any other news. */
+    tells(event: string, data: unknown) { for (const r of open) say(r, event, data); },
     /** Changes what the PC says. */
     says(next: Record<string, unknown>) { patch = next; },
     stop() { clearInterval(beat); server.closeAllConnections(); server.close(); },

@@ -122,18 +122,18 @@
   .small { font-size: .84rem; }
   .then { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .go, .last { margin-top: auto; }
-  .go { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent, #fff); font: inherit; font-weight: 650; }
+  .go { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border: 0; border-radius: var(--pill); background: var(--accent); color: var(--on-accent, #fff); font: inherit; font-weight: 650; }
   .top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex: none; }
   .top b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .top .small { flex: none; font-variant-numeric: tabular-nums; }
   .keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; flex: none; }
-  .keys button { min-height: clamp(56px, 28cqh, 92px); padding: 6px 2px; border: 0; border-radius: 16px; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; font-size: .8rem;
+  .keys button { min-height: clamp(56px, 28cqh, 92px); padding: 6px 2px; border: 0; border-radius: calc(16px * var(--round)); background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; font-size: .8rem;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; transition: transform .12s; }
   .keys button:active { transform: scale(.95); }
   .keys button:disabled { opacity: .6; }
   .keys .on { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--accent); }
   .keys .leave { color: var(--danger); }
-  form { display: flex; align-items: center; gap: 6px; flex: none; border: 1px solid var(--line); border-radius: 12px; padding: 0 4px 0 10px; background: color-mix(in srgb, var(--text) 4%, transparent); color: var(--muted); }
+  form { display: flex; align-items: center; gap: 6px; flex: none; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); padding: 0 4px 0 10px; background: color-mix(in srgb, var(--text) 4%, transparent); color: var(--muted); }
   form input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); padding: 9px 0; font: inherit; outline: none; }
   .rec { color: var(--danger); }
   .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -144,4 +144,6 @@
   /* The button never leaves: with a wide letter, the times give way. */
   .idle > .small:not(.last) { flex: 0 1 auto; min-height: 0; overflow: hidden; }
   .item { padding: 4px 2px; }
+  /* Narrow and not tall: its hours and the one after are left out, never half shown. */
+  @container meeting (max-width: 12rem) and (max-height: 14rem) { .idle .small:not(.last) { display: none; } }
 </style>

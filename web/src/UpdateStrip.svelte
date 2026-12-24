@@ -46,6 +46,6 @@
   .words { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; color: var(--text); }
   .words b { font-weight: 650; }
   small { color: var(--muted); font-size: .85rem; }
-  button { flex: none; min-height: 42px; border: 0; border-radius: 999px; background: none; color: inherit; font: inherit; font-size: .88rem; font-weight: 600; padding: 0 14px; }
+  button { flex: none; min-height: 42px; border: 0; border-radius: var(--pill); background: none; color: inherit; font: inherit; font-size: .88rem; font-weight: 600; padding: 0 14px; }
   .get { background: var(--accent); color: var(--on-accent); }
 </style>

@@ -56,7 +56,7 @@
   .sign { display: none; }
   @container cell (max-width: 13rem) { .word { display: none; } .sign { display: grid; } .chip.chip { padding: 0; min-width: 40px; justify-content: center; } .add { padding-left: 6px; } .item .ghost.ghost { min-width: 34px; padding: 2px; } .item .ghost:last-child { display: none; } .grow.grow { font-size: .82rem; } }
   .from { display: block; color: var(--muted); font-size: .76rem; overflow: hidden; text-overflow: ellipsis; }
-  .add { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 12px; padding: 0 4px 0 10px; background: color-mix(in srgb, var(--text) 4%, transparent); }
+  .add { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); padding: 0 4px 0 10px; background: color-mix(in srgb, var(--text) 4%, transparent); }
   .add input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); padding: 9px 0; font: inherit; outline: none; }
   .on { color: var(--danger); animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .5; } }

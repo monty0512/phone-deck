@@ -175,26 +175,26 @@
     transform-origin: center; will-change: transform, opacity; transition: transform .08s linear, opacity .08s linear; }
   .head { display: flex; align-items: center; gap: 8px; min-width: 0; height: 1.5rem; padding-left: 2px; flex: none; }
   .head b { font-size: .95rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .icon { width: 1.5rem; height: 1.5rem; border-radius: 23%; flex: none; }
+  .icon { width: 1.5rem; height: 1.5rem; border-radius: var(--icon); flex: none; }
   .letter { display: grid; place-items: center; color: #fff; font-weight: 700; }
-  .shot { position: relative; flex: 1; min-height: 0; width: 100%; box-sizing: border-box; container-type: size; border-radius: 14px; overflow: hidden; border: 1px solid var(--line);
+  .shot { position: relative; flex: 1; min-height: 0; width: 100%; box-sizing: border-box; container-type: size; border-radius: calc(14px * var(--round)); overflow: hidden; border: 1px solid var(--line);
     background: color-mix(in srgb, var(--text) 6%, transparent); box-shadow: 0 8px 24px rgb(0 0 0 / .3); }
   .shot.front { border: 2px solid var(--accent); }
   .shot > img:not(.big) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; animation: shot-in .25s ease; }
   @keyframes shot-in { from { opacity: .4; } }
-  .big { --big: min(50cqh, 45cqw, 7rem); position: absolute; left: calc(50% - var(--big) / 2); top: calc(50% - var(--big) / 2); width: var(--big); height: var(--big); object-fit: contain; border-radius: 23%; font-size: calc(var(--big) / 2); }
-  .badge { position: absolute; left: 8px; bottom: 8px; font-size: .72rem; padding: 2px 8px; border-radius: 999px; background: rgb(0 0 0 / .6); color: #fff; }
+  .big { --big: min(50cqh, 45cqw, 7rem); position: absolute; left: calc(50% - var(--big) / 2); top: calc(50% - var(--big) / 2); width: var(--big); height: var(--big); object-fit: contain; border-radius: var(--icon); font-size: calc(var(--big) / 2); }
+  .badge { position: absolute; left: 8px; bottom: 8px; font-size: .72rem; padding: 2px 8px; border-radius: var(--pill); background: rgb(0 0 0 / .6); color: #fff; }
   .badge.on { background: var(--accent); }
   .tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: none; }
   .tabs::-webkit-scrollbar { display: none; }
-  .tab { flex: none; display: flex; align-items: center; max-width: 13rem; border: 1px solid var(--line); border-radius: 999px; }
+  .tab { flex: none; display: flex; align-items: center; max-width: 13rem; border: 1px solid var(--line); border-radius: var(--pill); }
   .tab.on { border-color: var(--accent); color: var(--accent); }
   .tab button { background: none; border: 0; color: inherit; display: flex; align-items: center; gap: 6px; min-height: 38px; font-size: .85rem; }
   .tab .name { padding: 0 4px 0 12px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; }
   .tab .name :global(svg) { vertical-align: -2px; margin-right: 4px; }
   .tab .shut { padding: 0 10px 0 4px; color: var(--muted); }
   .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.6rem, 1fr)); gap: 8px; flex: none; }
-  .actions button { border: 1px solid var(--line); border-radius: 14px; background: none; color: var(--text); padding: 6px 4px; display: flex; flex-direction: column;
+  .actions button { border: 1px solid var(--line); border-radius: calc(14px * var(--round)); background: none; color: var(--text); padding: 6px 4px; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 3px; font-size: .82rem; min-height: 3.2rem; min-width: 0; }
   .actions button:active { background: color-mix(in srgb, var(--text) 10%, transparent); }
   .actions .danger { color: var(--danger); }
@@ -217,7 +217,7 @@
   @container cell (max-width: 13rem) {
     .count { display: none; }
     .actions { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)) !important; display: flex; gap: 6px; }
-    .actions button { flex: 1; min-height: 44px; font-size: 0; padding: 0; border-radius: 12px; }
+    .actions button { flex: 1; min-height: 44px; font-size: 0; padding: 0; border-radius: calc(12px * var(--round)); }
     .actions button :global(svg) { width: 22px; height: 22px; }
     .card { width: 86cqw; }
   }

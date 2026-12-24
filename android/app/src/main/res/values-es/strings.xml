@@ -45,7 +45,6 @@
     <string name="forget">Olvidar esta PC</string>
     <string name="home_connect">Conectar una PC</string>
     <string name="home_connect_help">Sin instalar nada</string>
-    <string name="just_now">Hace un momento</string>
     <string name="home_edit">Editar mi panel</string>
     <string name="home_edit_help">Sin conectar una PC</string>
     <string name="link_title">En la PC, abre PowerShell</string>
@@ -63,7 +62,7 @@
     <string name="link_busy">Otra app del teléfono está usando los puertos que Phone Deck necesita.</string>
     <string name="link_by_command">por comando</string>
     <string name="link_ended">La PC se desconectó</string>
-    <string name="link_ended_help">Se cerró su ventana o perdió la conexión. Para volver, pega el comando otra vez.</string>
+    <string name="link_ended_help">Se cerró su ventana o perdió la conexión. Si sigue abierta, vuelve sola; si no, pega el comando otra vez.</string>
     <string name="link_disconnect">Desconectar</string>
     <string name="link_connected">Conectado a %1$s</string>
     <string name="link_channel">PC conectada</string>
@@ -130,4 +129,27 @@
     <string name="send_copied">Copiado en %1$s: pégalo allí</string>
     <string name="send_failed">No se pudo enviar a %1$s</string>
     <string name="send_some">Llegaron %1$d de %2$d a %3$s</string>
+    <string name="forget_ask">¿Borrar %1$s?</string>
+    <string name="forget_help">Se quita de este celular, con la lista de sus apps. Si estaba recordada, también se quita su programa pequeño. En la computadora no se borra nada más, y puedes volver a conectarla cuando quieras.</string>
+    <string name="forget_design">Borrar también su diseño propio</string>
+    <string name="forget_yes">Borrar</string>
+    <string name="forget_pc">Borrar %1$s</string>
+    <string name="pc_connected">Conectada</string>
+    <string name="pc_by_command">Sin recordar, usa el comando</string>
+    <string name="pc_pair">Emparejar</string>
+    <string name="pc_calling">Conectando…</string>
+    <string name="pc_ready">Lista para conectar</string>
+    <string name="pc_away">Apagada o en otro Wi-Fi</string>
+    <string name="pc_connect">Conectar</string>
+    <string name="pc_away_help">%1$s no responde. Revisa que esté encendida y en este Wi-Fi.</string>
+    <string name="pc_call_failed">%1$s no respondió. Inténtalo otra vez o usa el comando.</string>
+    <string name="keep_ask">¿Recordar %1$s?</string>
+    <string name="keep_help">La próxima vez solo tocas Conectar en la app, sin escribir el comando.</string>
+    <string name="keep_note">Deja un programa pequeño en la computadora, que espera a que la llames. Se quita desde aquí, al borrar la computadora.</string>
+    <string name="keep_no">Ahora no</string>
+    <string name="keep_yes">Recordar</string>
+    <string name="keep_doing">Recordando…</string>
+    <string name="keep_done">%1$s quedó recordada: la próxima vez toca Conectar.</string>
+    <string name="keep_failed">%1$s no permitió guardarlo. Puedes seguir usando el comando.</string>
+    <string name="link_ended_kept">Se cerró su ventana o perdió la conexión. Si sigue abierta, vuelve sola.</string>
 </resources>

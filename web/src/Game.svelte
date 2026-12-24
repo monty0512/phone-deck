@@ -1,7 +1,7 @@
 <script lang="ts">
   import Gamepad from '@tabler/icons-svelte/icons/device-gamepad-2';
   import type { Snapshot } from '../../shared/types.ts';
-  import { cover, covers } from './games.ts';
+  import GameCover from './GameCover.svelte';
   import type { T } from './i18n.ts';
 
   /**
@@ -13,8 +13,6 @@
   const g = $derived(s.game ?? null);
   const span = (ms: number) => { const m = Math.max(0, Math.floor(ms / 60_000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
   const n = (v: number | null | undefined, unit = '') => (v == null ? '—' : `${Math.round(v)}${unit}`);
-  let broken = $state(0);
-  $effect(() => { void g?.id; broken = 0; });
   const fps = $derived(s.fps?.value ?? null);
   const denied = $derived(s.fps?.denied === true);
   // Smooth enough to read, green when it's good.
@@ -31,9 +29,7 @@
     {#if g}
       <div class="top">
         <div class="art">
-          {#if g.store !== 'epic' && broken < (g.store === 'app' ? 1 : covers)}
-            <img src={cover(g.app, broken)} alt="" onerror={() => broken++} />
-          {:else}<span class="letter">{g.name.slice(0, 1)}</span>{/if}
+          <GameCover game={g} bare />
         </div>
         <div class="info">
           <span class="now">{title || t('playingNow')}</span>
@@ -59,10 +55,8 @@
   .box { flex: 1; min-height: 0; display: flex; container: game / size; }
   .game { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: clamp(4px, 3cqmin, 12px); }
   .top { display: flex; gap: clamp(8px, 4cqmin, 16px); align-items: center; min-height: 0; flex: none; }
-  .art { height: clamp(3rem, 30cqh, 9rem); aspect-ratio: 2 / 3; flex: none; border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--text) 8%, transparent);
+  .art { height: clamp(3rem, 30cqh, 9rem); aspect-ratio: 2 / 3; flex: none; border-radius: calc(8px * var(--round)); overflow: hidden; background: color-mix(in srgb, var(--text) 8%, transparent);
     display: grid; place-items: center; box-shadow: 0 4px 14px rgb(0 0 0 / .35); }
-  .art img { width: 100%; height: 100%; object-fit: cover; }
-  .letter { font-size: 1.6rem; font-weight: 700; color: var(--muted); }
   .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .now { color: var(--accent); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; font-size: clamp(.62rem, 3.6cqmin, .85rem); }
   .name { font-size: clamp(.95rem, 7cqmin, 1.6rem); font-weight: 650; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -74,13 +68,13 @@
   .stats { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 6px; align-content: end; }
   .stats span { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
   .stats b { font-size: clamp(1rem, 10cqmin, 2.2rem); font-weight: 650; line-height: 1.05; font-variant-numeric: tabular-nums; }
-  .stats small { color: var(--muted); font-size: clamp(.62rem, 3.6cqmin, .85rem); letter-spacing: .04em; }
+  .stats small { white-space: nowrap; color: var(--muted); font-size: clamp(.62rem, 3.6cqmin, .85rem); letter-spacing: .04em; }
   .fps.good b { color: var(--ok); } .fps.fair b { color: var(--warn, #ffd60a); } .fps.poor b { color: var(--danger); }
-  .allow.allow { flex: none; min-height: 0; align-self: flex-start; border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: .78rem;
+  .allow.allow { flex: none; min-height: 0; align-self: flex-start; border: 0; border-radius: var(--pill); padding: 4px 12px; font: inherit; font-size: .78rem;
     background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
 
   /* Wide: cover beside everything, the numbers in one row at the bottom. */
-  @container game (min-aspect-ratio: 7 / 5) {
+  @container game ((min-aspect-ratio: 7 / 5) and (min-height: 9.5rem)) or (min-aspect-ratio: 17 / 10) {
     .game:not(.idle) { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr auto; column-gap: clamp(10px, 4cqmin, 18px); }
     .game:not(.idle) .top { display: contents; }
     .game:not(.idle) .art { grid-row: 1 / -1; height: 100%; max-height: none; }
@@ -95,7 +89,7 @@
     .stats small { font-size: clamp(.68rem, 6cqw, .95rem); }
   }
   /* Small (about 1×1): the name, FPS big, then the GPU in one line. */
-  @container game (max-height: 9.5rem) and (min-aspect-ratio: 4 / 5) and (max-aspect-ratio: 7 / 5) {
+  @container game (max-height: 9.5rem) and (min-aspect-ratio: 4 / 5) and (max-aspect-ratio: 17 / 10) {
     .art, .now, .time, .allow { display: none; }
     .game:not(.idle) .stats { grid-auto-flow: row; grid-template-columns: 1fr 1fr; align-content: end; row-gap: 2px; }
     .game:not(.idle) .stats .fps { grid-column: 1 / -1; }

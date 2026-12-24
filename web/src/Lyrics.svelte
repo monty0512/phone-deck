@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import type { Look } from '../../shared/layout.ts';
   import type { Lyrics } from '../../shared/lyrics.ts';
   /** The last songs asked for, for every widget; null when LRCLIB does not have it. */
   const known = new Map<string, Lyrics | null>();
@@ -15,7 +16,7 @@
   import Visualizer from './Visualizer.svelte';
 
   /** The words of what is playing, with the line being sung. */
-  interface Props {
+  interface Props { look?: Look;
     title: string; on: boolean; s: Snapshot; now: number; t: T;
     /** Without the song's name above, for where it is already said. */
     bare?: boolean;
@@ -25,7 +26,7 @@
     /** Told whether this song has no words, by whoever has another place to go. Without it, the visualizer is shown here instead. */
     onnone?: (none: boolean) => void;
   }
-  let { title, on, s, now, t, bare = false, act, enable, onnone }: Props = $props();
+  let { look, title, on, s, now, t, bare = false, act, enable, onnone }: Props = $props();
 
   const m = $derived(s.media);
   const key = $derived(m?.title ? [m.title, m.artist, m.album, Math.round(m.length / 1000)].join('\n') : '');
@@ -71,7 +72,7 @@
 </script>
 
 <div class="lyrics" bind:this={root}>
-  {#if none && heard && !onnone}<Visualizer {title} {s} {t} {bare} />
+  {#if none && heard && !onnone}<Visualizer {look} {title} {s} {t} {bare} />
   {:else if !on}
     {#if !bare}<span class="label"><Mic size="1.1em" />{title || t('w_lyrics')}</span>{/if}
     {#if enable}<div class="mid ask"><p>{t('lyricsHelp')}</p><button onclick={enable}>{t('lyricsOn')}</button></div>
@@ -113,7 +114,7 @@
   .now { font-size: 1.55em; font-weight: 700; line-height: 1.18; flex: none; overflow-wrap: anywhere; animation: sing .28s ease; }
   .whole { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; white-space: pre-wrap; line-height: 1.5; font-size: 1.02rem; }
   .mid { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; }
-  .mid button { border: 1px solid var(--line); border-radius: 999px; background: none; color: inherit; padding: 8px 16px; font: inherit; }
+  .mid button { border: 1px solid var(--line); border-radius: var(--pill); background: none; color: inherit; padding: 8px 16px; font: inherit; }
   .foot { flex: none; color: var(--muted); font-size: .72rem; opacity: .8; }
   @keyframes sing { from { opacity: .3; transform: translateY(8px); } }
   @media (prefers-reduced-motion: reduce) { .now { animation: none; } }

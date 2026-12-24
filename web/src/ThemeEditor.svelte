@@ -7,15 +7,20 @@
   import type { CustomTheme, Settings } from '../../shared/types.ts';
   import { api } from './api.ts';
   import type { Key, T } from './i18n.ts';
+  import { backdrop, blurred, solids, surprise } from './blur.ts';
+  import BlurControls from './BlurControls.svelte';
+  import { shownThemes, withoutTheme } from './themes.ts';
   import { themeVars } from './theme.ts';
 
   interface Props { s: Settings; t: T; set: (patch: Partial<Settings>) => Promise<void> }
   let { s, t, set }: Props = $props();
 
+  const glassOf = (b: { glass: number }) => (b.glass < 0 ? `rgb(255 255 255 / ${-b.glass / 100})` : `rgb(12 10 24 / ${b.glass / 100})`);
   const builtIn: [string, string, string, string][] = [
     ['midnight', '#0f1115', '#1a1d24', '#5b8cff'], ['oled', '#000000', '#0d0d0f', '#e9e9ee'], ['graphite', '#1b1c1e', '#28292c', '#eba65f'], ['ocean', '#071a26', '#0f2939', '#3ecadd'], ['amber', '#14110c', '#1f1a12', '#f5a524'],
     ['neon', '#0a0713', '#161027', '#ff4fae'], ['arcade', '#06110c', '#0d1e16', '#2bff88'], ['light', '#eef0f4', '#ffffff', '#2f6bff'], ['cream', '#f3ede1', '#fffaf1', '#a94c26'], ['pastel', '#eee9f8', '#fbf9ff', '#7152cf'],
-    ['aurora', 'linear-gradient(125deg,#101d42,#3b2060 52%,#0f4d50)', 'rgb(255 255 255 / .13)', '#7ce0c3'], ['cover', 'linear-gradient(125deg,#552040,#92453d 58%,#392a66)', 'rgb(20 10 24 / .42)', '#ffc27a'],
+    ['cover', 'linear-gradient(125deg,#552040,#92453d 58%,#392a66)', 'rgb(20 10 24 / .42)', '#ffc27a'],
+    ...Object.entries(blurred).map(([id, b]): [string, string, string, string] => [id, backdrop(b), glassOf(b), b.accent]),
   ];
   const colors: [keyof CustomTheme & ('bg' | 'card' | 'accent' | 'text'), Key][] = [['bg', 'th_bg'], ['card', 'th_card'], ['accent', 'th_accent'], ['text', 'th_text']];
   const hex = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
@@ -40,6 +45,7 @@
     problem = '';
     draft = from ? { ...from } : { id: newId(), name: t('th_new'), bg: '#101418', card: '#1b2129', accent: '#3ecf8e', text: '#e9edf2', radius: 14, scale: 100 };
   }
+  function startBlur() { const { blur, accent } = surprise(); start({ id: newId(), name: t('bl_new'), ...solids(blur), accent, radius: 14, scale: 100, blur }); }
   async function stop() { draft = null; clearTimeout(timer); await preview(null); }
   async function save() {
     if (!draft || !draft.name.trim()) { problem = 'th_noName'; return; }
@@ -50,14 +56,16 @@
   async function remove() {
     if (!draft || !confirm(t('th_removeAsk', { name: draft.name }))) return;
     const id = draft.id;
-    await set({ themes: s.themes.filter((x) => x.id !== id), ...(s.theme === id ? { theme: 'midnight' } : {}) });
+    const patch = withoutTheme(s, id);
+    if (!patch) { problem = 'themeLast'; return; }
+    await set(patch);
     await stop();
   }
 
   /** A small file anyone can import into their own Phone Deck. */
   function exportTheme() {
-    const { name, bg, card, accent, text, radius, scale } = draft!;
-    const blob = new Blob([JSON.stringify({ deskpilot: 'theme', version: 1, name, bg, card, accent, text, radius, scale }, null, 2)], { type: 'application/json' });
+    const { name, bg, card, accent, text, radius, scale, blur } = $state.snapshot(draft!);
+    const blob = new Blob([JSON.stringify({ deskpilot: 'theme', version: 1, name, bg, card, accent, text, radius, scale, blur }, null, 2)], { type: 'application/json' });
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${name.trim().replace(/[^\p{L}\p{N} _-]/gu, '') || 'tema'}.deskpilot-theme.json` });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -71,7 +79,9 @@
       const v = JSON.parse(await f.text());
       const whole = (n: unknown, min: number, max: number) => Number.isInteger(n) && (n as number) >= min && (n as number) <= max;
       if (v?.deskpilot !== 'theme' || typeof v.name !== 'string' || !v.name.trim() || ![v.bg, v.card, v.accent, v.text].every(hex) || !whole(v.radius, 0, 28) || !whole(v.scale, 80, 140)) throw new Error();
-      start({ id: newId(), name: v.name.trim().slice(0, 30), bg: v.bg, card: v.card, accent: v.accent, text: v.text, radius: v.radius, scale: v.scale });
+      const b = v.blur;
+      if (b !== undefined && !(Array.isArray(b?.colors) && b.colors.length === 3 && b.colors.every(hex) && ['diagonal', 'across', 'down', 'centre'].includes(b.way) && whole(b.glass, -80, 80))) throw new Error();
+      start({ id: newId(), name: v.name.trim().slice(0, 30), bg: v.bg, card: v.card, accent: v.accent, text: v.text, radius: v.radius, scale: v.scale, ...(b && { blur: { colors: b.colors, way: b.way, glass: b.glass } }) });
     } catch { problem = 'th_badFile'; }
   }
 </script>
@@ -80,20 +90,21 @@
 <svelte:window onpagehide={() => { if (draft) void preview(null); }} />
 
 <div class="themes">
-  {#each builtIn as [id, bg, card, accent]}
+  {#each builtIn.filter(([id]) => shownThemes(s).includes(id)) as [id, bg, card, accent] (id)}
     <button class="theme" aria-pressed={s.theme === id} onclick={() => set({ theme: id, autoTheme: false })}>
       <span class="sample" style:background={bg}><i style:background={card}></i><i style:background={accent}></i><i style:background={card}></i><i style:background={card}></i></span>{t(id as Key)}
     </button>
   {/each}
+  {#if s.hiddenThemes.length}<button onclick={() => set({ hiddenThemes: [] })}>{t('themesRecover', { n: String(s.hiddenThemes.length) })}</button>{/if}
   {#each s.themes as c (c.id)}
     <div class="theme custom" aria-current={s.theme === c.id}>
       <button class="pick" aria-pressed={s.theme === c.id} onclick={() => set({ theme: c.id })}>
-        <span class="sample" style:background={c.bg} style:border-radius="{Math.min(c.radius, 12)}px"><i style:background={c.card}></i><i style:background={c.accent}></i><i style:background={c.card}></i><i style:background={c.card}></i></span>{c.name}
+        <span class="sample" style:background={c.blur ? backdrop(c.blur) : c.bg} style:border-radius="{Math.min(c.radius, 12)}px"><i style:background={c.blur ? glassOf(c.blur) : c.card}></i><i style:background={c.accent}></i><i style:background={c.blur ? glassOf(c.blur) : c.card}></i><i style:background={c.blur ? glassOf(c.blur) : c.card}></i></span>{c.name}
       </button>
       <button class="edit" aria-label="{t('th_edit')} {c.name}" title={t('th_edit')} onclick={() => start(c)}><Edit size={16} /></button>
     </div>
   {/each}
-  {#if s.themes.length < 20}<button class="theme add" onclick={() => start()}><Plus size={22} />{t('th_create')}</button>{/if}
+  {#if s.themes.length < 20}<button class="theme add" onclick={() => start()}><Plus size={22} />{t('th_create')}</button><button class="theme add" onclick={startBlur}><Plus size={22} />{t('bl_create')}</button>{/if}
   <button class="theme add" onclick={() => file?.click()}><Download size={22} />{t('th_import')}</button>
   <input type="file" accept=".json,application/json" hidden bind:this={file} onchange={importTheme} />
 </div>
@@ -103,9 +114,10 @@
   <div class="maker">
     <div class="card form">
       <label class="field"><span>{t('name')}</span><input maxlength="30" bind:value={draft.name} oninput={() => (problem = '')} /></label>
-      {#each colors as [key, label]}
+      {#if draft.blur}<BlurControls theme={draft} {t} change={(next) => (draft = next)} />
+      {:else}{#each colors as [key, label]}
         <label class="row"><span>{t(label)}</span><span class="color"><code>{draft[key]}</code><input type="color" bind:value={draft[key]} /></span></label>
-      {/each}
+      {/each}{/if}
       <label class="field"><span class="split"><span>{t('th_corners')}</span><span>{draft.radius} px</span></span><input type="range" min="0" max="28" step="1" bind:value={draft.radius} /></label>
       <label class="field"><span class="split"><span>{t('textSize')}</span><span>{draft.scale} %</span></span><input type="range" min="80" max="140" step="5" bind:value={draft.scale} /></label>
       {#if problem}<p class="error" role="alert">{t(problem)}</p>{/if}
@@ -147,8 +159,8 @@
   .color code { color: var(--muted); font-size: .8rem; }
   .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
   .buttons button { display: flex; align-items: center; gap: 6px; }
-  .mini { background: var(--bg); color: var(--text); border-radius: 12px; padding: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
-  .mini .w { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; display: flex; flex-direction: column; gap: 6px; min-height: 5.5rem; }
+  .mini { background: var(--backdrop, var(--bg)); color: var(--text); border-radius: calc(12px * var(--round)); padding: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+  .mini .w { background: var(--glass, var(--card)); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; display: flex; flex-direction: column; gap: 6px; min-height: 5.5rem; }
   .mini .wide { grid-column: span 2; min-height: 0; }
   .mini small { color: var(--muted); }
   .mini .ring { width: 3.4rem; height: 3.4rem; border-radius: 50%; align-self: center; display: grid; place-items: center;

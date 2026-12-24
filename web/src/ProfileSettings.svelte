@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Home from '@tabler/icons-svelte/icons/home';
   import Pencil from '@tabler/icons-svelte/icons/pencil';
   import Plus from '@tabler/icons-svelte/icons/plus';
   import { onMount } from 'svelte';
@@ -9,7 +10,7 @@
   import type { T } from './i18n.ts';
   import { iconOf } from './icons.ts';
   import ProfileEditor from './ProfileEditor.svelte';
-  import { blank } from './profiles.ts';
+  import { blank, toggle } from './profiles.ts';
   import { glyphOn, gradient } from './tiles.ts';
 
   interface Props { s: Settings; pages: Page[]; t: T }
@@ -19,6 +20,8 @@
   let editing = $state<Profile | null>(null);
   const load = async () => { try { profiles = await api<Profiles>('GET', '/api/profiles'); } catch { /* shown as loading */ } };
   onMount(load);
+  const active = $derived(profiles?.list.find((p) => p.id === profiles!.active) ?? null);
+  const off = (p: Profile) => toggle(p, profiles!, null, s.theme, (path, body) => api('POST', path, body)).catch(() => null);
 </script>
 
 <h2>{t('profiles')}</h2>
@@ -26,6 +29,10 @@
 {#if !profiles}<p class="help">{t('loading')}</p>
 {:else}
   <ul>
+    <li>
+      <span class="glyph" style:background={gradient('teal')} style:color={glyphOn('teal')}><Home size={18} /></span>
+      <span class="own"><b>{t('profileDefault')}</b><span>{t('profileDefaultHelp')}</span></span>{#if !active}<small>{t('profileOn')}</small>{/if}
+    </li>
     {#each profiles.list as p (p.id)}
       {@const Icon = iconOf(p.icon)}
       <li>
@@ -38,14 +45,15 @@
   {#if profiles.list.length < 12}<button class="primary" onclick={() => (editing = blank())}><Plus size={16} />{t('newProfile')}</button>{/if}
 {/if}
 {#if editing && profiles}
-  <ProfileEditor profile={editing} list={profiles.list} {pages} settings={s} {t} onclose={() => { editing = null; void load(); }} />
+  <ProfileEditor profile={editing} list={profiles.list} {pages} settings={s} {t} off={active && active.id === editing.id ? () => off(active) : undefined} onclose={() => { editing = null; void load(); }} />
 {/if}
 
 <style>
   ul { list-style: none; padding: 0; margin: 0 0 16px; display: flex; flex-direction: column; gap: 8px; }
-  li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+  li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); }
   li b { flex: 1; }
+  .own { flex: 1; display: flex; flex-direction: column; } .own span { color: var(--muted); font-size: .88rem; }
   li small { color: var(--accent); }
-  .glyph { width: 2rem; height: 2rem; border-radius: 23%; display: grid; place-items: center; }
+  .glyph { width: 2rem; height: 2rem; border-radius: var(--icon); display: grid; place-items: center; }
   button { display: inline-flex; align-items: center; gap: 6px; }
 </style>

@@ -1,3 +1,5 @@
+import { fetchJson, fetchText } from './net.ts';
+
 /**
  * Services the status widget can watch. Most publish an official status page (Statuspage: "none" is fine);
  * Riot has its own per region; the rest are only checked for answering, quickly.
@@ -30,4 +32,28 @@ export function chosenServices(text: string): Service[] {
   const ids = text.split(/[\s,]+/).filter(Boolean);
   const list = (ids.length ? ids : defaultServices).map((id) => services.find((s) => s.id === id)).filter((s): s is Service => !!s);
   return list.length ? list : services.filter((s) => defaultServices.includes(s.id));
+}
+
+/** How a service is doing now. */
+export async function healthOf(s: Service): Promise<Health> {
+  try {
+    if (s.kind === 'statuspage') {
+      const { data } = await fetchJson<{ status?: { indicator?: string } }>(s.url);
+      const i = data.status?.indicator;
+      return i === 'none' ? 'ok' : i === 'minor' || i === 'maintenance' ? 'minor' : i ? 'major' : 'unknown';
+    }
+    if (s.kind === 'riot') {
+      // Only what touches Windows: a Mac-only incident isn't this PC's problem.
+      type Note = { incident_severity?: string; maintenance_status?: string; platforms?: string[] };
+      const { data } = await fetchJson<{ incidents?: Note[]; maintenances?: Note[] }>(s.url);
+      const here = (n: Note) => !n.platforms?.length || n.platforms.includes('windows');
+      const incidents = (data.incidents ?? []).filter(here);
+      if (incidents.some((i) => i.incident_severity === 'critical')) return 'major';
+      if (incidents.length || (data.maintenances ?? []).filter(here).some((m) => m.maintenance_status === 'in_progress')) return 'minor';
+      return 'ok';
+    }
+    const started = performance.now();
+    const { status } = await fetchText(s.url);
+    return status >= 500 ? 'major' : performance.now() - started > 4000 ? 'minor' : 'ok';
+  } catch { return s.kind === 'reach' ? 'major' : 'unknown'; }
 }

@@ -125,7 +125,7 @@ test('games: those of the Mac itself, with their picture', { skip, timeout: 90_0
   console.log('games', games.map((g) => g.name).join(', '));
   const chess = games.find((g) => /Chess|Ajedrez/.test(g.name));
   assert.equal(chess.store, 'app');
-  assert.equal(Buffer.from((await ask({ do: 'game-cover', app: chess.app })).data, 'base64').subarray(1, 4).toString(), 'PNG');
+  assert.equal(Buffer.from((await ask({ do: 'game-cover', id: chess.id })).data, 'base64').subarray(1, 4).toString(), 'PNG');
   assert.equal((await ask({ do: 'game-launch', id: chess.id })).ok, true);
   const g = await until('the game', async () => (await ask({ do: 'play', net: false, downloads: false, levels: false })).game);
   assert.equal(g.id, chess.id);

@@ -1,6 +1,7 @@
 # Phone Deck on Mac and Linux: what agent.ps1 and native-windows.cs do on Windows.
 # With --serve the installed Phone Deck asks it for things, one line of JSON at a time. Otherwise the phone hands it
-# out after `curl <phone>/<code> | sh`: it installs nothing, lives in that Terminal window and ends with it.
+# out after `curl <phone>/<code> | sh`: it installs nothing, lives in that Terminal window and ends with it. Only if someone
+# taps "Remember" on the phone does it leave a small starter here (remember); deleting the computer in the app takes it away.
 # Only what every Mac and nearly every Linux already has: Perl with its own modules, and curl.
 use strict;
 use warnings;
@@ -814,7 +815,7 @@ sub mac_windows {
     need('screen') unless $r->{screen};
     %macWindows = map { ($_->{id} => $_) } @{ $r->{list} };
     # This Terminal window holds the connection.
-    [grep { !($byCommand && $_->{app} =~ /^(Terminal|iTerm2)$/ && $_->{title} =~ /perl|osascript|curl/) } @{ $r->{list} }];
+    [grep { !($byCommand && $_->{app} =~ /^(Terminal|iTerm2)$/ && $_->{title} =~ /perl|osascript|curl|Phone Deck/) } @{ $r->{list} }];
 }
 # Asked from the phone: the page of System Settings where that permission is given. Only the person at the Mac can give it.
 sub open_privacy {
@@ -1169,7 +1170,7 @@ sub watch {
     { online => defined $online ? yes($online) : undef, front => front(), files => [@fresh] };
 }
 
-# ---- Games: Steam's and Epic's, and on a Mac the ones from the App Store ----
+# ---- Games: Steam's; on a Mac also Epic's, Riot's and the ones from the App Store ----
 sub steam_root { my ($r) = grep { -d "$_/steamapps" } $mac ? "$home/Library/Application Support/Steam" : ("$home/.local/share/Steam", "$home/.steam/steam", "$home/.var/app/com.valvesoftware.Steam/.local/share/Steam", "$home/snap/steam/common/.local/share/Steam"); $r }
 # The quoted keys and values of a Steam .vdf/.acf file, with the path of blocks each one is in.
 sub vdf {
@@ -1182,7 +1183,7 @@ sub vdf {
     }
     @all;
 }
-my ($games, $gamesAt, %epic, %gameFolder, %gameIcon) = (undef, 0);
+my ($games, $gamesAt, %epic, %gameFolder, %gameIcon, $riot) = (undef, 0);
 sub steam_games {
     my $root = steam_root() or return;
     my (@libs, %played, %minutes, %seen, @list) = ($root);
@@ -1214,6 +1215,25 @@ sub epic_games {
     }
     @list;
 }
+# Riot's client keeps a folder for every game it knows, installed or not.
+sub riot_games {
+    return unless $mac;
+    my $root = $ENV{PHONEDECK_RIOT} || '/Users/Shared/Riot Games';
+    my $c = eval { $reader->decode(slurp("$root/RiotClientInstalls.json")) } or return;
+    ($riot) = grep { defined && -e bytes($_) } @$c{qw(rc_live rc_default)};
+    return unless $riot;
+    my (@list, %known) = ();
+    @known{qw(valorant league_of_legends teamfighttactics bacon lion)} = ('VALORANT', 'League of Legends', 'Teamfight Tactics', 'Legends of Runeterra', '2XKO');
+    for my $d (glob "\Q$root\E/Metadata/*") {
+        my ($product, $line) = basename($d) =~ /^(\w+)\.(\w+)$/ or next;
+        my ($folder) = (slurp("$d/$product.$line.product_settings.yaml") || '') =~ /product_install_full_path:\s*"([^"]+)"/ or next;
+        next unless -d $folder;
+        my $id = "riot:$product.$line";
+        $gameFolder{$id} = "$folder/"; $gameIcon{$id} = $folder if $folder =~ /\.app$/;
+        push @list, { id => $id, store => 'riot', app => "$product.$line", name => ($known{$product} || join ' ', map { ucfirst } split /_/, $product) . ($line eq 'live' ? '' : ' (' . uc($line) . ')'), played => 0, minutes => 0 };
+    }
+    @list;
+}
 sub store_games {
     return unless $mac;
     my @list;
@@ -1221,7 +1241,7 @@ sub store_games {
         my ($p, $used) = $f =~ m{^(/(?:System/)?Applications/.+\.app|\Q$home\E/Applications/.+\.app)\s+kMDItemLastUsedDate = (.*)$} or next;
         next if $p =~ m{/(Steam|Epic Games Launcher|Games|Game Center)\.app$};
         my $app = '' . hex(substr sha1_hex($p), 0, 7);
-        $gameFolder{"app:$app"} = "$p/"; $gameIcon{$app} = $p;
+        $gameFolder{"app:$app"} = "$p/"; $gameIcon{"app:$app"} = $p;
         push @list, { id => "app:$app", store => 'app', app => $app, name => text(basename($p, '.app')), played => $used =~ /^(\d+)-(\d+)-(\d+) (\d+):(\d+):(\d+)/ ? utc($1, $2, $3, $4, $5, $6) * 1000 : 0, minutes => 0 };
     }
     @list;
@@ -1230,25 +1250,26 @@ sub store_games {
 sub games {
     return $games if $games && time - $gamesAt < 60;
     $gamesAt = time;
-    $games = [sort { $b->{played} <=> $a->{played} || lc $a->{name} cmp lc $b->{name} } map { my $from = $_; eval { $from->() } } \&steam_games, \&epic_games, \&store_games];
+    $games = [sort { $b->{played} <=> $a->{played} || lc $a->{name} cmp lc $b->{name} } map { my $from = $_; eval { $from->() } } \&steam_games, \&epic_games, \&riot_games, \&store_games];
 }
 sub game_cover {
-    my $app = defined $_[0] ? $_[0] : '';
-    return undef unless $app =~ /^\d{1,10}$/;
-    my $root = steam_root();
+    my $id = defined $_[0] ? $_[0] : '';
+    my ($app) = $id =~ /^steam:(\d{1,10})$/;
+    my $root = defined $app && steam_root();
     if ($root) {
         my $cache = "$root/appcache/librarycache";
         for my $n (qw(library_600x900.jpg library_capsule.jpg library_header.jpg header.jpg)) { for (glob "{\Q$cache/${app}_$n\E,\Q$cache/$app/$n\E,\Q$cache/$app\E/*/$n}") { return slurp($_) if -s $_ && -s _ < 2e6 } }
     }
-    games() unless $gameIcon{$app};
-    $gameIcon{$app} ? icon(text($gameIcon{$app}), 512) : undef;
+    games() unless $gameIcon{$id};
+    $gameIcon{$id} ? icon(text($gameIcon{$id}), 512) : undef;
 }
 # Only what is in the list, through its own store.
 sub game_launch {
     my $id = defined $_[0] ? $_[0] : '';
     my ($g) = grep { $_->{id} eq $id } @{ games() } or return 0;
     return open_target("steam://rungameid/$g->{app}") if $g->{store} eq 'steam';
-    return open_target(text($gameIcon{$g->{app}})) if $g->{store} eq 'app';
+    return open_target(text($gameIcon{$id})) if $g->{store} eq 'app';
+    if ($g->{store} eq 'riot') { my ($product, $line) = split /\./, $g->{app}; return launch($riot, "--launch-product=$product", "--launch-patchline=$line") }
     open_target('com.epicgames.launcher://apps/' . join('%3A', split /:/, $epic{$id}) . '?action=launch&silent=true');
 }
 # The game being played, known by the folder its program runs from.
@@ -1440,7 +1461,44 @@ sub task_icon {
     $taskIcons{$f}{name};
 }
 my $settingsUrl = '';
+# "Remember this computer" on the phone: a small starter that begins with this user's session and waits to be asked for.
+sub remember {
+    my $o = shift;
+    return 0 unless $byCommand && ($o->{id} || '') =~ /^[0-9a-f]{12}$/ && ($o->{key} || '') =~ /^[0-9a-f]{48}$/ && $o->{text};
+    my $dir = ($mac ? "$home/Library/Application Support/Phone Deck" : ($ENV{XDG_DATA_HOME} || "$home/.local/share") . '/phone-deck') . "/$o->{id}";
+    my $label = "app.phonedeck.wait-$o->{id}";
+    my $link = $mac ? "$home/Library/LaunchAgents/$label.plist" : ($ENV{XDG_CONFIG_HOME} || "$home/.config") . "/autostart/phone-deck-$o->{id}.desktop";
+    # What goes into those files is quoted for a shell, a .desktop and XML at once by not having any of their marks.
+    return 0 if $dir =~ /["\\`\$%&<>\n]/;
+    my $old = umask 077;
+    my $put = sub { my ($f, $d, $mode) = @_; open(my $h, '>:raw', $f) or return 0; print $h bytes($d); close $h or return 0; chmod $mode, $f if $mode; 1 };
+    my $ok = eval {
+        make_path($dir, dirname($link));
+        $put->("$dir/wait.pl", $o->{text}) && $put->("$dir/phone.json", $json->encode({ host => $link{host}, port => $link{port}, pin => $link{pin}, key => $o->{key}, link => text($link), seen => int time }))
+            && $put->($link, $mac ? qq(<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n<key>Label</key><string>$label</string>\n<key>ProgramArguments</key><array><string>/usr/bin/perl</string><string>$dir/wait.pl</string></array>\n<key>RunAtLoad</key><true/>\n<key>LimitLoadToSessionType</key><string>Aqua</string>\n</dict></plist>\n)
+                : qq([Desktop Entry]\nType=Application\nName=Phone Deck\nExec=perl "$dir/wait.pl"\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n));
+    };
+    # The connection opens in a Terminal window, which already has the permissions it was given.
+    $ok &&= $put->("$dir/Phone Deck.command", qq(#!/bin/sh\nexec /usr/bin/perl "$dir/wait.pl" --connect\n), 0700) if $mac;
+    umask $old;
+    return 0 unless $ok;
+    if ($mac && !$ENV{PHONEDECK_HOME}) { works(8, 'launchctl', 'bootstrap', "gui/$<", $link) or works(8, 'launchctl', 'kickstart', "gui/$</$label") ; return 1 }
+    # On its own from now on: closing this window does not end it.
+    my $pid = fork;
+    return 0 unless defined $pid;
+    if (!$pid) {
+        POSIX::setsid();
+        $SIG{$_} = 'DEFAULT' for qw(PIPE INT TERM HUP ALRM);
+        if (my $again = fork) { POSIX::_exit(0) }
+        open STDIN, '<', '/dev/null'; open STDOUT, '>', '/dev/null'; open STDERR, '>', '/dev/null';
+        POSIX::close($_) for 3 .. 30;
+        exec { $^X } $^X, "$dir/wait.pl" or POSIX::_exit(127);
+    }
+    waitpid $pid, 0;
+    1;
+}
 my %orders = (
+    remember => sub { { ok => yes(remember($_[0])) } },
     media => sub { { ok => yes(media_act($_[0]{action}, $_[0]{at}, $_[0]{mode})) } },
     audio => sub { my $o = shift; { ok => yes($o->{output} ? set_output($o->{output}) : set_volume($o->{target}, $o->{volume}, $o->{muted})) } },
     system => sub { { ok => yes(system_act($_[0]{action})) } },
@@ -1475,7 +1533,7 @@ my %orders = (
     tabs => sub { my $r = tabs($_[0]{id}); { list => $r ? $r->{list} : undef } },
     tab => sub { my $r = tabs(@{ $_[0] }{qw(id action i name)}); { ok => yes($r && $r->{ok}) } },
     games => sub { { list => games() } },
-    'game-cover' => sub { my $d = game_cover($_[0]{app}); { data => $d ? encode_base64($d, '') : undef } },
+    'game-cover' => sub { my $d = game_cover($_[0]{id}); { data => $d ? encode_base64($d, '') : undef } },
     'game-launch' => sub { { ok => yes(game_launch($_[0]{id})) } },
     crew => sub { my $r = crew_ask($_[0]{json}, 18); defined $r ? { out => $r } : { ok => yes(0) } },
     speed => sub { { state => speed_state() } },
@@ -1493,7 +1551,7 @@ my %orders = (
     'file-get' => \&file_get,
     'open-folder' => sub { my $p = ($_[0]{which} || '') eq 'outbox' ? outbox() : do { make_path(inbox()); inbox() }; { ok => yes(open_target(text($p))) } },
     steps => sub { my $i = 0; for (@{ $_[0]{steps} || [] }) { $i++; $why = undef; return { ok => yes(0), step => $i, why => $why } unless eval { step($_) } } { ok => yes(1), step => $i } },
-    'profile-steps' => sub { my $n = 0; for (@{ $_[0]{steps} || [] }) { $n++ unless eval { step($_) } } { failed => $n } },
+    'profile-steps' => sub { my ($i, @n) = (0); for (@{ $_[0]{steps} || [] }) { push @n, $i unless eval { step($_) } || $_->{type} eq 'close'; $i++ } { failed => \@n } },
     claude => \&claude_usage,
     codex => \&codex_usage,
 );

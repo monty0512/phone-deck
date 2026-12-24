@@ -1,4 +1,4 @@
-import type { Page } from '../../shared/layout.ts';
+import { finePages, type Page } from '../../shared/layout.ts';
 import { repeats, type AiState, type CalendarView, type PanelGroup, type Settings, type Snapshot } from '../../shared/types.ts';
 import { viewOf, type IcsSource } from '../../shared/ics.ts';
 import { answerWith, api, ApiError } from './api.ts';
@@ -52,7 +52,7 @@ export class Live {
     const on = (name: string, f: (data: any) => void) => es.addEventListener(name, (e) => { if (!this.sample || real.includes(name)) f(JSON.parse(e.data)); });
     on('sample', (v: SampleState) => { const first = !this.sample; this.sample = v; if (first) void this.pretend(); });
     on('settings', (v) => { this.settings = v; });
-    on('pages', (v: Page[]) => { this.pages = once(v); });
+    on('pages', (v: Page[]) => { this.pages = once(finePages(v)); });
     on('buttons', (v: PanelGroup[]) => { this.groups = once(v).map((g) => ({ ...g, buttons: once(g.buttons) })); });
     on('ai', (v) => { this.ai = v; });
     on('calendar', (v) => { this.calendar = v; });
@@ -68,6 +68,8 @@ export class Live {
     on('profiles', (v) => { this.profiles = v; });
     on('notice', (n: Notice) => { this.notices = [n, ...this.notices.filter((x) => x.id !== n.id)].slice(0, 5); });
     on('snapshot', (s: Snapshot) => this.take(s));
+    // The PC is busy with something it was asked for, and still there.
+    on('alive', () => { if (this.received) this.received = Date.now(); });
     es.onerror = async () => {
       if (this.source !== es) return;
       es.close();

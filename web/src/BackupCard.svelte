@@ -6,6 +6,7 @@
   import type { Profiles } from '../../shared/profiles.ts';
   import { groupsOf, systems } from '../../shared/systems.ts';
   import type { AdminState } from '../../shared/types.ts';
+  import AutoBackup from './AutoBackup.svelte';
   import { api } from './api.ts';
   import type { Key, T } from './i18n.ts';
   import { saveHere } from './savefile.ts';
@@ -14,6 +15,8 @@
   interface Props { t: T; done: () => Promise<void> }
   let { t, done }: Props = $props();
 
+  let kept = $state.raw<AdminState | null>(null);
+  $effect(() => { void api<AdminState>('GET', '/api/admin/state').then((s) => { kept = s; }, () => {}); });
   let picker = $state<HTMLInputElement>();
   let found = $state.raw<Backup | null>(null);
   let note = $state<Key | ''>('');
@@ -74,6 +77,7 @@
 <div class="card">
   <h2>{t('backup')}</h2>
   <p class="muted">{t('backupHelp')}</p>
+  {#if kept}<AutoBackup {t} lang={kept.settings.lang} path="/api/admin/backup" onphone={kept.phone !== undefined} />{/if}
   <span class="acts">
     <button class="primary" disabled={busy} onclick={save}><Download size={17} />{t('backupSave')}</button>
     <button disabled={busy} onclick={() => picker?.click()}><Restore size={17} />{t('backupPick')}</button>

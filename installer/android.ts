@@ -6,7 +6,8 @@ import path from 'node:path';
 import { defaults } from '../agent/config.ts';
 import { workGroup } from '../agent/control.ts';
 import { morePages, oldPages } from '../shared/layout.ts';
-import { starters } from '../shared/systems.ts';
+import { table } from '../shared/actions.ts';
+import { starters, systems } from '../shared/systems.ts';
 
 const dir = path.resolve(import.meta.dirname, '..', 'android');
 const sdk = process.env.ANDROID_HOME ?? path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'Android', 'Sdk');
@@ -23,12 +24,12 @@ const { settings, pages, control, ai, calendar, profiles } = defaults();
 const aiForm = { claude: ai.claude, codex: ai.codex, answers: ai.answers, chat: ai.chat, tasks: ai.tasks, github: ai.github, copilotCredits: ai.copilotCredits, hasToken: false, hooks: false };
 fs.writeFileSync(path.join(assets, 'defaults.json'), JSON.stringify({ settings, pages, more: morePages(), old: oldPages(), control, ai: aiForm, calendar, profiles: profiles.list,
   // The buttons a Mac or a Linux PC starts with; Link.java adds the apps it has.
-  starters, work: Object.fromEntries((['es', 'en'] as const).map((lang) => [lang, { windows: workGroup(lang, 'windows'), mac: workGroup(lang, 'mac'), linux: workGroup(lang, 'linux') }])) }));
+  starters, actions: Object.fromEntries(systems.map((s) => [s, table(s)])), work: Object.fromEntries((['es', 'en'] as const).map((lang) => [lang, { windows: workGroup(lang, 'windows'), mac: workGroup(lang, 'mac'), linux: workGroup(lang, 'linux') }])) }));
 // The PC's PowerShell window uses the same helper for volume, keys and icons as the installed Phone Deck.
 fs.copyFileSync(path.resolve(import.meta.dirname, '..', 'agent', 'native-windows.cs'), path.join(assets, 'native.cs'));
 fs.copyFileSync(path.resolve(import.meta.dirname, '..', 'agent', 'crew.cs'), path.join(assets, 'crew.cs'));
 // Mac and Linux: their Terminal's shell takes these only with plain line ends.
-for (const f of ['unix.pl', 'crew.pl', 'mac.js', 'link.sh']) fs.writeFileSync(path.join(assets, f), fs.readFileSync(path.resolve(import.meta.dirname, '..', 'agent', f), 'utf8').replaceAll('\r\n', '\n'));
+for (const f of ['unix.pl', 'crew.pl', 'mac.js', 'link.sh', 'wait.pl']) fs.writeFileSync(path.join(assets, f), fs.readFileSync(path.resolve(import.meta.dirname, '..', 'agent', f), 'utf8').replaceAll('\r\n', '\n'));
 const java = process.env.DESKPILOT_JAVA ?? [path.join(os.homedir(), '.jdks')].flatMap((d) => fs.existsSync(d) ? fs.readdirSync(d).filter((j) => /-(17|21)\./.test(j) && fs.existsSync(path.join(d, j, 'bin'))).map((j) => path.join(d, j)) : [])[0];
 const env = java ? { ...process.env, JAVA_HOME: java } : process.env;
 const gradlew = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';

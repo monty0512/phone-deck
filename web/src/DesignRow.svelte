@@ -37,7 +37,7 @@
 
 <style>
   .row { flex: none; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
-  .row button { flex: none; min-height: 42px; display: inline-flex; align-items: center; gap: 7px; padding: 6px 16px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; }
+  .row button { flex: none; min-height: 42px; display: inline-flex; align-items: center; gap: 7px; padding: 6px 16px; border: 0; border-radius: var(--pill); background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; }
   .row [aria-pressed='true'] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
   i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
   .help { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--muted); font-size: .88rem; }

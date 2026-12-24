@@ -87,5 +87,5 @@
   .lines { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; }
   p { margin: 0; font-size: clamp(.8rem, 2.6cqmin, 1rem); line-height: 1.3; overflow-wrap: anywhere; flex: none; }
   p b { font-weight: 650; }
-  .notice { background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 8px; padding: 3px 8px; }
+  .notice { background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: calc(8px * var(--round)); padding: 3px 8px; }
 </style>

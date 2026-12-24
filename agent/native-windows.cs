@@ -526,26 +526,60 @@ namespace DeskPilot {
         }
         // A laptop's own panel does not speak DDC/CI; Windows gives its brightness through WMI.
         if (level < 0 && !wmiUsed) { level = Wmi(); wmiUsed = level >= 0; }
+        // Some screens stop answering for seconds at a time: what it had, or what is on its way to it.
+        lock (levels) { int told; if (wanted.TryGetValue(sc.Device, out told)) level = told; else if (level >= 0) levels[sc.Device] = level; else if (levels.TryGetValue(sc.Device, out told)) level = told; }
         result.Add(new Hashtable { { "id", sc.Device }, { "primary", sc.Primary }, { "width", sc.Bounds.Right - sc.Bounds.Left }, { "height", sc.Bounds.Bottom - sc.Bounds.Top }, { "brightness", level } });
       }
       return result;
     }
 
     /// `id` '' sets every screen.
+    static readonly System.Collections.Generic.Dictionary<string, int> levels = new System.Collections.Generic.Dictionary<string, int>(), wanted = new System.Collections.Generic.Dictionary<string, int>();
+    static bool trying;
+
+    static bool SetDdc(IntPtr monitor, int value) {
+      return WithPhysical(monitor, h => {
+        uint min, now, max;
+        if (!GetMonitorBrightness(h, out min, out now, out max) || max <= min) return false;
+        return SetMonitorBrightness(h, (uint)Math.Round(min + (max - min) * value / 100.0));
+      });
+    }
+
+    /// `id` empty: every screen. One that is known to have brightness and does not answer now is asked again behind, and counts as done.
     public static bool SetBrightness(string id, int value) {
       value = Math.Max(0, Math.Min(100, value));
       bool done = false, wmiUsed = false;
       foreach (var sc in All()) {
         if (id != "" && sc.Device != id) continue;
-        bool ddc = WithPhysical(sc.Handle, h => {
-          uint min, now, max;
-          if (!GetMonitorBrightness(h, out min, out now, out max) || max <= min) return false;
-          return SetMonitorBrightness(h, (uint)Math.Round(min + (max - min) * value / 100.0));
-        });
-        if (!ddc && !wmiUsed) { ddc = SetWmi(value); wmiUsed = true; }
-        done |= ddc;
+        lock (levels) wanted.Remove(sc.Device);
+        bool set = SetDdc(sc.Handle, value);
+        if (!set && !wmiUsed) { set = SetWmi(value); wmiUsed = true; }
+        if (!set) { System.Threading.Thread.Sleep(60); set = SetDdc(sc.Handle, value); }
+        lock (levels) {
+          // Named by its id, it was read before.
+          if (!set && (id != "" || levels.ContainsKey(sc.Device))) { wanted[sc.Device] = value; set = true; if (!trying) { trying = true; new System.Threading.Thread(KeepTrying) { IsBackground = true }.Start(); } }
+          if (set) levels[sc.Device] = value;
+        }
+        done |= set;
       }
       return done;
+    }
+
+    static void KeepTrying() {
+      for (int i = 0; i < 60; i++) {
+        System.Threading.Thread.Sleep(500);
+        System.Collections.Generic.Dictionary<string, int> left;
+        lock (levels) { if (wanted.Count == 0) { trying = false; return; } left = new System.Collections.Generic.Dictionary<string, int>(wanted); }
+        try {
+          foreach (var sc in All()) {
+            int value, now;
+            if (!left.TryGetValue(sc.Device, out value)) continue;
+            // A newer brightness asked for meanwhile is the one that stays.
+            lock (levels) if (wanted.TryGetValue(sc.Device, out now) && now == value && SetDdc(sc.Handle, value)) wanted.Remove(sc.Device);
+          }
+        } catch { }
+      }
+      lock (levels) { wanted.Clear(); trying = false; }
     }
 
     /// extend, clone, internal (this screen only) or external (the other screen only), as Windows+P does.
@@ -1540,10 +1574,14 @@ namespace DeskPilot {
     public static Hashtable[] Games() {
       if (games != null && (DateTime.UtcNow - listed).TotalSeconds < 60) return games.ToArray();
       var list = new List<Hashtable>();
+      var all = new Dictionary<string, Place>();
       try { Steam(list); } catch { }
-      try { Epic(list); } catch { }
-      list.Sort((x, y) => ((long)y["played"]).CompareTo((long)x["played"]));
-      games = list; listed = DateTime.UtcNow;
+      try { Epic(list, all); } catch { }
+      try { Riot(list, all); } catch { }
+      try { Xbox(list, all); } catch { }
+      try { Listed(list, all); } catch { }
+      list.Sort((x, y) => { int by = ((long)y["played"]).CompareTo((long)x["played"]); return by != 0 ? by : string.Compare((string)x["name"], (string)y["name"], StringComparison.CurrentCultureIgnoreCase); });
+      places = all; games = list; listed = DateTime.UtcNow;
       return list.ToArray();
     }
 
@@ -1605,28 +1643,149 @@ namespace DeskPilot {
       }
     }
 
-    static readonly Dictionary<string, string[]> epic = new Dictionary<string, string[]>();
-    static string Json(string text, string key) {
-      var m = System.Text.RegularExpressions.Regex.Match(text, "\"" + key + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
-      return m.Success ? System.Text.RegularExpressions.Regex.Unescape(m.Groups[1].Value) : "";
+    // Where each game of the stores below is, what opens it and its picture. Steam keeps its own way.
+    class Place { public string Folder, Open, Args, Picture; }
+    static Dictionary<string, Place> places = new Dictionary<string, Place>();
+    static string Match(string text, string pattern) {
+      var m = System.Text.RegularExpressions.Regex.Match(text ?? "", pattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+      return m.Success ? m.Groups[1].Value : "";
     }
-    static void Epic(List<Hashtable> list) {
-      var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Epic\EpicGamesLauncher\Data\Manifests");
+    static void Add(List<Hashtable> list, Dictionary<string, Place> all, string store, string app, string name, long played, Place at, string art) {
+      app = System.Text.RegularExpressions.Regex.Replace(app ?? "", @"[^\w.!-]", "_");
+      name = (name ?? "").Replace("\u2122", "").Replace("\u00ae", "").Trim();
+      if (app == "" || name == "" || app.Length > 150 || all.ContainsKey(store + ":" + app)) return;
+      // What Steam installed is already on the list, even when its own maker's store knows it too.
+      if ((at.Folder ?? "").IndexOf(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase) >= 0) return;
+      all[store + ":" + app] = at;
+      var game = new Hashtable { { "id", store + ":" + app }, { "store", store }, { "app", app }, { "name", name }, { "played", played }, { "minutes", 0L } };
+      if (!string.IsNullOrEmpty(art)) game["art"] = art;
+      list.Add(game);
+    }
+    static string Data(params string[] parts) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Path.Combine(parts)); }
+
+    static string Json(string text, string key) {
+      var v = Match(text, "\"" + key + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+      return v == "" ? "" : System.Text.RegularExpressions.Regex.Unescape(v);
+    }
+    static void Epic(List<Hashtable> list, Dictionary<string, Place> all) {
+      var dir = Data("Epic", "EpicGamesLauncher", "Data", "Manifests");
       if (!Directory.Exists(dir)) return;
+      string catalog = null;
       foreach (var f in Directory.GetFiles(dir, "*.item")) {
         var t = File.ReadAllText(f);
         if (!System.Text.RegularExpressions.Regex.IsMatch(t, "\"AppCategories\"\\s*:\\s*\\[[^\\]]*\"games\"")) continue;
-        string app = Json(t, "AppName"), name = Json(t, "DisplayName"), ns = Json(t, "CatalogNamespace"), item = Json(t, "CatalogItemId"), exe = Json(t, "LaunchExecutable");
-        if (app == "" || name == "") continue;
-        epic["epic:" + app] = new[] { ns, item, app, Path.GetFileNameWithoutExtension(exe) };
-        list.Add(new Hashtable { { "id", "epic:" + app }, { "store", "epic" }, { "app", app }, { "name", name }, { "played", (long)(File.GetLastWriteTimeUtc(f) - new DateTime(1970, 1, 1)).TotalMilliseconds }, { "minutes", 0L } });
+        string app = Json(t, "AppName"), ns = Json(t, "CatalogNamespace"), item = Json(t, "CatalogItemId"), folder = Json(t, "InstallLocation"), exe = Json(t, "LaunchExecutable");
+        if (app == "") continue;
+        if (catalog == null) try { catalog = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(File.ReadAllText(Data("Epic", "EpicGamesLauncher", "Data", "Catalog", "catcache.bin")))); } catch { catalog = ""; }
+        Add(list, all, "epic", app, Json(t, "DisplayName"), (long)(File.GetLastWriteTimeUtc(f) - new DateTime(1970, 1, 1)).TotalMilliseconds, new Place {
+          Folder = folder, Picture = folder == "" || exe == "" ? "" : Path.Combine(folder, exe),
+          Open = "com.epicgames.launcher://apps/" + Uri.EscapeDataString(ns + ":" + item + ":" + app) + "?action=launch&silent=true" }, EpicArt(catalog, item));
+      }
+    }
+    /** The address of the tall cover in the list the Epic launcher keeps; only from Epic's own servers. */
+    public static string EpicArt(string catalog, string item) {
+      if (item == "" || catalog == "") return null;
+      int at = catalog.IndexOf("\"id\":\"" + item + "\"", StringComparison.Ordinal); if (at < 0) return null;
+      int from = catalog.IndexOf("\"keyImages\":[", at, StringComparison.Ordinal); if (from < 0) return null;
+      int to = catalog.IndexOf(']', from); if (to < 0) return null;
+      foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(catalog.Substring(from, to - from), "\\{[^}]*\\}"))
+        if (Json(m.Value, "type") == "DieselGameBoxTall") { var url = Json(m.Value, "url"); if (System.Text.RegularExpressions.Regex.IsMatch(url, @"^https://[\w-]+\.(epicgames|unrealengine)\.com/[^\s?]+$")) return url + "?h=600&w=450&resize=1&quality=medium"; }
+      return null;
+    }
+
+    /** Riot's client keeps a folder for every game it knows, installed or not. */
+    static void Riot(List<Hashtable> list, Dictionary<string, Place> all) {
+      var dir = Data("Riot Games", "Metadata"); if (!Directory.Exists(dir)) return;
+      string clients = File.ReadAllText(Data("Riot Games", "RiotClientInstalls.json")), client = Json(clients, "rc_live");
+      if (client == "") client = Json(clients, "rc_default");
+      client = client.Replace('/', '\\'); if (!File.Exists(client)) return;
+      foreach (var d in Directory.GetDirectories(dir)) {
+        var parts = Path.GetFileName(d).Split('.'); if (parts.Length != 2) continue;
+        var settings = Path.Combine(d, Path.GetFileName(d) + ".product_settings.yaml"); if (!File.Exists(settings)) continue;
+        var folder = Match(File.ReadAllText(settings), "product_install_full_path:\\s*\"([^\"]+)\"").Replace('/', '\\');
+        if (folder == "" || !Directory.Exists(folder)) continue;
+        string known = parts[0] == "valorant" ? "VALORANT" : parts[0] == "league_of_legends" ? "League of Legends" : parts[0] == "teamfighttactics" ? "Teamfight Tactics"
+          : parts[0] == "bacon" ? "Legends of Runeterra" : parts[0] == "lion" ? "2XKO" : System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(parts[0].Replace('_', ' '));
+        Add(list, all, "riot", parts[0] + "." + parts[1], parts[1] == "live" ? known : known + " (" + parts[1].ToUpperInvariant() + ")", 0, new Place {
+          Folder = folder, Picture = Path.Combine(d, Path.GetFileName(d) + ".ico"), Open = client, Args = "--launch-product=" + parts[0] + " --launch-patchline=" + parts[1] }, null);
       }
     }
 
-    /** Steam's own copy of a game's cover, from its library cache: the tall one, else the wide one. Base64, or null. */
-    public static string Cover(string app) {
+    /** The end of a package's name that Windows makes from its publisher. */
+    public static string PublisherId(string publisher) {
+      byte[] hash; using (var sha = System.Security.Cryptography.SHA256.Create()) hash = sha.ComputeHash(System.Text.Encoding.Unicode.GetBytes(publisher));
+      var bits = new System.Text.StringBuilder(); for (int i = 0; i < 8; i++) bits.Append(Convert.ToString(hash[i], 2).PadLeft(8, '0')); bits.Append('0');
+      var id = new System.Text.StringBuilder(); for (int i = 0; i < 65; i += 5) id.Append("0123456789abcdefghjkmnpqrstvwxyz"[Convert.ToInt32(bits.ToString(i, 5), 2)]);
+      return id.ToString();
+    }
+    /** What the Xbox app installs: each drive says in a small file the folder it uses. */
+    static void Xbox(List<Hashtable> list, Dictionary<string, Place> all) {
+      foreach (var drive in DriveInfo.GetDrives()) {
+        if (drive.DriveType != DriveType.Fixed || !drive.IsReady) continue;
+        var root = drive.RootDirectory.FullName; var name = "XboxGames";
+        try { var b = File.ReadAllBytes(Path.Combine(root, ".GamingRoot")); if (b.Length > 10) name = System.Text.Encoding.Unicode.GetString(b, 8, b.Length - 8).Split('\0')[0]; } catch { }
+        try { XboxIn(Path.Combine(root, name), list, all); } catch { }
+      }
+    }
+    static void XboxIn(string folder, List<Hashtable> list, Dictionary<string, Place> all) {
+      if (!Directory.Exists(folder)) return;
+      foreach (var d in Directory.GetDirectories(folder)) try {
+        string content = Path.Combine(d, "Content"), config = Path.Combine(content, "MicrosoftGame.config"); if (!File.Exists(config)) continue;
+        var t = File.ReadAllText(config); Func<string, string, string> of = (tag, key) => WebUtility.HtmlDecode(Match(t, "<" + tag + "\\b[^>]*?\\s" + key + "\\s*=\\s*\"([^\"]*)\""));
+        string id = of("Identity", "Name"), publisher = of("Identity", "Publisher"), app = of("Executable", "Id"), title = of("ShellVisuals", "DefaultDisplayName");
+        if (id == "" || publisher == "") continue;
+        var family = id + "_" + PublisherId(publisher) + "!" + (app == "" ? "Game" : app); string logo = "";
+        foreach (var k in new[] { "Square480x480Logo", "Square150x150Logo", "StoreLogo" }) if (logo == "") { var f = of("ShellVisuals", k); if (f != "" && File.Exists(Path.Combine(content, f))) logo = Path.Combine(content, f); }
+        if (logo == "") { var exe = of("Executable", "Name"); if (exe != "") logo = Path.Combine(content, exe); }
+        Add(list, all, "xbox", family, title == "" || title.StartsWith("ms-resource", StringComparison.OrdinalIgnoreCase) ? Path.GetFileName(d) : title, 0, new Place { Folder = content, Picture = logo, Open = @"shell:appsFolder\" + family }, null);
+      } catch { }
+    }
+
+    /** Battle.net, EA and Ubisoft say what they installed where Windows lists its programs; GOG and Ubisoft also have a list of their own. */
+    static void Listed(List<Hashtable> list, Dictionary<string, Place> all) {
+      var ubisoft = new Dictionary<string, string[]>();
+      foreach (var view in new[] { Microsoft.Win32.RegistryView.Registry64, Microsoft.Win32.RegistryView.Registry32 })
+      foreach (var hive in new[] { Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryHive.CurrentUser })
+      using (var top = Microsoft.Win32.RegistryKey.OpenBaseKey(hive, view)) using (var root = top.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")) {
+        if (root != null) foreach (var key in root.GetSubKeyNames()) try { using (var k = root.OpenSubKey(key)) {
+          Func<string, string> of = n => (k.GetValue(n) as string ?? "").Trim();
+          string name = of("DisplayName"), folder = of("InstallLocation").Trim('"').Replace('/', '\\'), icon = System.Text.RegularExpressions.Regex.Replace(of("DisplayIcon"), @",-?\d+$", "").Trim('"'), remove = of("UninstallString");
+          if (key.StartsWith("Uplay Install ", StringComparison.OrdinalIgnoreCase)) { ubisoft[key.Substring(14)] = new[] { name, icon }; continue; }
+          bool program = icon.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(icon);
+          if (remove.IndexOf("Blizzard Uninstaller.exe", StringComparison.OrdinalIgnoreCase) >= 0) {
+            var uid = Match(remove, "--uid=\"?([\\w.-]+)");
+            if (uid != "" && uid != "battle.net" && program) Add(list, all, "battlenet", uid, name, 0, new Place { Folder = folder == "" ? Path.GetDirectoryName(icon) : folder, Picture = icon, Open = icon }, null);
+          } else if (folder != "" && program && File.Exists(Path.Combine(folder, @"__Installer\installerdata.xml")))
+            Add(list, all, "ea", key, name, 0, new Place { Folder = folder, Picture = icon, Open = icon }, null);
+        } } catch { }
+      }
+      using (var top = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry32)) {
+        using (var root = top.OpenSubKey(@"SOFTWARE\Ubisoft\Launcher\Installs")) if (root != null) foreach (var id in root.GetSubKeyNames()) try { using (var k = root.OpenSubKey(id)) {
+          var folder = (k.GetValue("InstallDir") as string ?? "").Replace('/', '\\').TrimEnd('\\'); if (!System.Text.RegularExpressions.Regex.IsMatch(id, @"^\d{1,10}$") || !Directory.Exists(folder)) continue;
+          string[] seen; ubisoft.TryGetValue(id, out seen);
+          Add(list, all, "ubisoft", id, seen != null && seen[0] != "" ? seen[0] : Path.GetFileName(folder), 0, new Place { Folder = folder, Picture = seen == null ? "" : seen[1], Open = "uplay://launch/" + id + "/0" }, null);
+        } } catch { }
+        using (var root = top.OpenSubKey(@"SOFTWARE\GOG.com\Games")) if (root != null) foreach (var id in root.GetSubKeyNames()) try { using (var k = root.OpenSubKey(id)) {
+          Func<string, string> of = n => k.GetValue(n) as string ?? "";
+          // An extra of another game is not a game.
+          if (of("dependsOn") != "" || !File.Exists(of("exe"))) continue;
+          var ico = Path.Combine(of("path"), "goggame-" + id + ".ico");
+          Add(list, all, "gog", id, of("gameName"), 0, new Place { Folder = of("path"), Picture = File.Exists(ico) ? ico : of("exe"), Open = of("exe"), Args = of("launchParam") }, null);
+        } } catch { }
+      }
+    }
+
+    /** A game's picture in base64, or null: Steam's own copy of the cover (the tall one, else the wide one); for the rest, the picture or icon it came with. */
+    public static string Cover(string id) {
       try {
-        if (!System.Text.RegularExpressions.Regex.IsMatch(app ?? "", @"^\d{1,10}$")) return null;
+        if (id == null) return null;
+        if (!id.StartsWith("steam:")) {
+          Games(); Place at; if (!places.TryGetValue(id, out at) || string.IsNullOrEmpty(at.Picture) || !File.Exists(at.Picture)) return null;
+          if (System.Text.RegularExpressions.Regex.IsMatch(at.Picture, @"\.(png|jpe?g)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return new FileInfo(at.Picture).Length < 3000000 ? Convert.ToBase64String(File.ReadAllBytes(at.Picture)) : null;
+          return Native.Icon(at.Picture, 256);
+        }
+        var app = id.Substring(6);
+        if (!System.Text.RegularExpressions.Regex.IsMatch(app, @"^\d{1,10}$")) return null;
         var root = SteamPath(); if (root == null) return null;
         var cache = Path.Combine(root, @"appcache\librarycache");
         var dir = Path.Combine(cache, app);
@@ -1647,10 +1806,31 @@ namespace DeskPilot {
       Hashtable hit = null;
       foreach (var g in Games()) if ((string)g["id"] == id) hit = g;
       if (hit == null) return false;
-      string target;
-      if ((string)hit["store"] == "steam") target = "steam://rungameid/" + hit["app"];
-      else { var e = epic[id]; target = "com.epicgames.launcher://apps/" + Uri.EscapeDataString(e[0] + ":" + e[1] + ":" + e[2]) + "?action=launch&silent=true"; }
-      try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); return true; } catch { return false; }
+      Place at; if ((string)hit["store"] == "steam") at = new Place { Open = "steam://rungameid/" + hit["app"] }; else if (!places.TryGetValue(id, out at)) return false;
+      try {
+        var go = new ProcessStartInfo(at.Open, at.Args ?? "") { UseShellExecute = true };
+        if (at.Open.Length > 2 && at.Open[1] == ':') go.WorkingDirectory = Path.GetDirectoryName(at.Open);
+        Process.Start(go); return true;
+      } catch { return false; }
+    }
+
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr process, int flags, System.Text.StringBuilder name, ref int size);
+    static DateTime looked = DateTime.MinValue; static string seen;
+    /** The game a running program belongs to, by the folder it runs from: not Steam's, which says it itself. */
+    static string Open() {
+      if (places.Count == 0) return null;
+      string found = null; var path = new System.Text.StringBuilder(1024);
+      foreach (var p in Process.GetProcesses()) using (p) {
+        if (found != null || p.Id < 8 || System.Text.RegularExpressions.Regex.IsMatch(p.ProcessName, "crash|launcher|helper|service|updat|anticheat|overlay|report", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
+        // 0x1000: only what is needed to ask where it is; games that protect themselves allow it.
+        var h = OpenProcess(0x1000, false, p.Id); if (h == IntPtr.Zero) continue;
+        try { int n = path.Capacity; path.Length = 0; if (!QueryFullProcessImageName(h, 0, path, ref n)) continue; } finally { CloseHandle(h); }
+        var file = path.ToString();
+        foreach (var g in places) if (!string.IsNullOrEmpty(g.Value.Folder) && file.StartsWith(g.Value.Folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) { found = g.Key; break; }
+      }
+      return found;
     }
 
     /** The game being played, with when this session started; null when none. */
@@ -1664,11 +1844,8 @@ namespace DeskPilot {
       } catch { }
       if (id == null) {
         Games();
-        foreach (var e in epic) if (e.Value[3] != "") {
-          var found = Process.GetProcessesByName(e.Value[3]);
-          foreach (var p in found) p.Dispose();
-          if (found.Length > 0) { id = e.Key; break; }
-        }
+        if ((DateTime.UtcNow - looked).TotalSeconds > 3) { looked = DateTime.UtcNow; seen = Open(); }
+        id = seen;
       }
       if (id == null) { running = null; return null; }
       if (id != running) { running = id; since = DateTime.UtcNow; }

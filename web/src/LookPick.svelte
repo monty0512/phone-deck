@@ -22,6 +22,13 @@
         {:else if name === 'look_number'}<text x="46" y="28" text-anchor="middle">42</text>
         {:else if name === 'look_heat'}<rect x="8" y="13" width="26" height="10" rx="3" fill="#3ecf8e" /><rect x="33" y="13" width="26" height="10" fill="#f5b942" /><rect class="off" x="58" y="13" width="26" height="10" rx="3" />
         {:else if name === 'look_bars'}{#each [14, 22, 10, 28, 18, 32, 24] as h, i}<rect class="fill" x={6 + i * 12} y={34 - h} width="8" height={h} rx="2" />{/each}
+        {:else if name === 'eqClassic'}{#each [3, 4, 2, 4, 3, 1] as n, i}{#each { length: n } as _, k}<rect x={8 + i * 13} y={28 - k * 8} width="10" height="6" fill={k > 2 ? '#ff4d4d' : k > 1 ? '#ffd60a' : '#3ddc84'} />{/each}{/each}
+        {:else if name === 'eqColumns'}{#each [30, 20, 26, 14, 22, 10] as h, i}<rect class="fill" x={9 + i * 13} y={34 - h} width="8" height={h} rx="4" />{/each}
+        {:else if name === 'eqMirror'}{#each [8, 16, 24, 32, 24, 16, 8] as h, i}<rect class="fill" x={5 + i * 12} y={18 - h / 2} width="7" height={h} rx="3.5" />{/each}
+        {:else if name === 'eqWave'}<path class="line thin" d="M4 18C14 2 20 2 28 18S44 34 52 18 68 4 88 18" /><path class="line thin soft" d="M4 18C14 34 20 34 28 18S44 2 52 18 68 32 88 18" />
+        {:else if name === 'eqFilled'}<path class="fill soft" d="M4 34V22C16 4 24 6 34 16S52 26 62 12 80 14 88 24V34Z" /><path class="line thin" d="M4 22C16 4 24 6 34 16S52 26 62 12 80 14 88 24" />
+        {:else if name === 'eqRound' || name === 'eqCover'}{#each { length: 14 } as _, i}<rect class="fill" x="44.5" y={i % 3 ? 2 : 0} width="3" height={i % 3 ? 6 : 8} rx="1.5" transform="rotate({i * 360 / 14} 46 18)" />{/each}<circle class="fill" class:soft={name === 'eqRound'} cx="46" cy="18" r={name === 'eqRound' ? 4 : 8} />
+        {:else if name === 'eqDots'}{#each [3, 2, 3, 1, 2, 3, 1] as n, i}{#each { length: 3 } as _, k}<circle class={k < n ? 'fill' : 'faint'} cx={10 + i * 12} cy={30 - k * 12} r="4" />{/each}{/each}
         {:else}{#each squares as v, i}<rect class="fill" x={5 + (i % 7) * 12} y={1 + Math.floor(i / 7) * 12} width="10" height="10" rx="2" opacity={v / 10} />{/each}{/if}
       </svg>
     {/if}
@@ -30,8 +37,8 @@
 {/each}
 
 <style>
-  .look { flex: none; min-height: 42px; border: 0; border-radius: 999px; padding: 6px 18px; font: inherit; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
-  .drawn { display: flex; flex-direction: column; align-items: center; gap: 3px; border-radius: 14px; padding: 6px 10px; min-width: 5.4rem; font-size: .8rem; font-weight: 500; }
+  .look { flex: none; min-height: 42px; border: 0; border-radius: var(--pill); padding: 6px 18px; font: inherit; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+  .drawn { display: flex; flex-direction: column; align-items: center; gap: 3px; border-radius: calc(14px * var(--round)); padding: 6px 10px; min-width: 5.4rem; font-size: .8rem; font-weight: 500; }
   .look[aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
   .drawn[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: -2px; }
   svg { width: 62px; height: 24px; display: block; }
@@ -39,6 +46,7 @@
   .thin { stroke-width: 3.5; stroke-linejoin: round; }
   .fill { fill: var(--accent); }
   .soft { opacity: .3; }
+  .faint { fill: var(--line); }
   rect.off { fill: var(--line); }
   circle.off { stroke: var(--line); }
   text { fill: currentColor; font-size: 30px; font-weight: 650; }

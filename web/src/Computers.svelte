@@ -105,9 +105,13 @@
   .add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1.5px dashed var(--line); border-radius: calc(var(--radius) * .8); background: none; color: var(--muted); font: inherit; font-size: .88rem; padding: 10px; }
   p { margin: 0; }
   .acts { display: flex; flex-wrap: wrap; gap: 10px; }
-  .acts button { flex: 1 1 8rem; min-height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--line); border-radius: 14px; background: none; color: inherit; font: inherit; font-weight: 600; }
+  .acts button { flex: 1 1 8rem; min-height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--line); border-radius: calc(14px * var(--round)); background: none; color: inherit; font: inherit; font-weight: 600; }
   .acts .sure { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   /* Short: the readings side by side, and what matters less goes. */
   @container cell (max-height: 13rem) { .go { gap: 4px; padding: 6px 10px; } .more { display: none; } .state { font-size: .72rem; } }
-  @container cell (max-height: 9.5rem) { .state { display: none; } .computers { gap: 6px; } .go { gap: 3px; padding: 4px 10px; } .meter { gap: 2px; } }
+  @container cell (max-height: 9.5rem) { .state { display: none; } .computers { gap: 6px; } .go { gap: 3px; padding: 4px 10px; } .meter { gap: 2px; } .meter ~ .meter { display: none; } .go { justify-content: space-evenly; }
+    /* One computer at a time, whole; the rest by sliding. */
+    .cards { grid-auto-rows: 100%; scroll-snap-type: y mandatory; } .cards > * { scroll-snap-align: start; } }
+  @container cell (max-width: 13rem) { .state { display: none; } }
+  @container cell (max-width: 13rem) and (max-height: 21rem) { .cards { grid-auto-rows: 100%; scroll-snap-type: y mandatory; } .cards > * { scroll-snap-align: start; } }
 </style>

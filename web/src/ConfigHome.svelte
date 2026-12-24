@@ -17,7 +17,7 @@
   let { settings, pages, alone = false, t }: Props = $props();
   const cards = $derived([
     ['themes', 'themes', Palette, themeName(settings, t)], ['pages', 'pagesTitle', Pages, t('pagesCount', { n: String(pages) })],
-    ['buttons', 'buttons', Grid, t('configButtons')], ...(alone ? [['designs', 'aloneDesigns', Wand, t('aloneDesignsHelp')]] : []), ['settings', 'settings', Gear, t('configSettings')], ...(alone ? [['before', 'aloneBack', Back, t('aloneBackHelp')]] : []),
+    ['buttons', 'buttons', Grid, t('configButtons')], ...(alone ? [['designs', 'aloneDesigns', Wand, t('aloneDesignsHelp')]] : []), ['settings', 'general', Gear, t('configSettings')], ...(alone ? [['before', 'aloneBack', Back, t('aloneBackHelp')]] : []),
   ] as [Tool, Key, typeof Gear, string][]);
 </script>
 
@@ -61,4 +61,12 @@
   @container config (max-width: 13rem) and (min-height: 9.01rem) { .config.config { display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; gap: 8px; } .config button { flex: 0 0 auto; min-height: 48px; } .config b, .big b { font-size: .92rem; } }
   @container config (max-width: 30rem) { .config { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)) 44px; } .big { grid-row: auto; grid-column: span 2; }
     .alone { grid-template-rows: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)); } }
+  /* Not tall enough for everything: what is used least goes. */
+  @container config (min-height: 9.01rem) and (max-height: 14rem) {
+    .config .slim, .config span { display: none; }
+    .config button:not(.big) > :global(svg) { margin: 0; }
+    .config button:not(.big) { padding: 6px 12px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; } .config b { font-size: .95rem; }
+    .config:not(.alone) { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  }
+  @container config (min-height: 9.01rem) and (max-height: 14rem) and (max-width: 30rem) { .config:not(.alone) { grid-template-rows: repeat(3, minmax(0, 1fr)); } .config button > :global(svg) { width: 1.4em; height: 1.4em; } }
 </style>

@@ -7,7 +7,7 @@ import { browser, openPage } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`';
-const page: Page = { id: 'home', name: '', tablet: [], phone: [place('a', 'vitals', 2, 2), place('b', 'media', 2, 2)] };
+const page: Page = { id: 'home', name: '', fine: true, tablet: [], phone: [place('a', 'vitals', 4, 4), place('b', 'media', 4, 4)] };
 
 test('without a PC the panel shows sample data, and what is saved goes to the design chosen', { skip, timeout: 60_000 }, async () => {
   const phone = await demo(), p = await openPage("window.PhoneDeckApp={pcs:()=>JSON.stringify({viewing:'edit',list:[],command:'',until:0}),finder:()=>{window.left=(window.left||0)+1}}");
@@ -30,10 +30,15 @@ test('without a PC the panel shows sample data, and what is saved goes to the de
     await title('Editar mi panel');
     // The apps are those each PC told the last time.
     assert.ok(await click('Botones de apps') || await click('Botones'));
-    await until("document.querySelectorAll('.apps button').length===1");
+    await until("document.querySelector('.pop .keys .add')");
+    await p.run("document.querySelector('.pop .keys .add').click()"); await until("document.querySelector('.offers .offer')");
+    assert.ok(await click('Apps'));
+    await until("document.querySelectorAll('.offers .offer').length===1");
     assert.ok(await click('Otra'));
     await until("document.body.innerText.includes('Conecta Otra una vez más')");
     // Back returns one screen at a time, and from the first one leaves.
+    await p.run("dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
+    await until("document.querySelector('.pop .keys .add')");
     await p.run("dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
     await title('Editar mi panel');
     assert.equal(await p.run('window.left'), undefined);

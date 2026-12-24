@@ -6,6 +6,7 @@
   import VolumeOff from '@tabler/icons-svelte/icons/volume-off';
   import type { Audio, Volume } from '../../shared/types.ts';
   import type { T } from './i18n.ts';
+  import Picker from './Picker.svelte';
 
   interface Props { title: string; audio: Audio | null; problem?: string | null; t: T; now: number; act: (path: string, body: object) => Promise<{ ok: boolean } | null> }
   let { title, audio, problem = null, t, now, act }: Props = $props();
@@ -65,7 +66,7 @@
 <span class="label split">
   <span class="label"><Sliders size="1.1em" />{title || t('mixer')}</span>
   {#if audio && audio.outputs.length > 1}
-    <select aria-label={t('output')} value={output} onchange={(e) => act('/api/audio', { output: e.currentTarget.value })}>{#each audio.outputs as o}<option value={o.id}>{o.name}</option>{/each}</select>
+    <span class="out"><Picker title={t('output')} value={output} options={audio.outputs.map((o): [string, string] => [o.id, o.name])} {t} small onpick={(id) => act('/api/audio', { output: id })} /></span>
   {/if}
 </span>
 <div class="rows" style:--n={rows.length} bind:clientHeight={height} bind:clientWidth={width}>
@@ -74,7 +75,7 @@
     <div class="row" class:muted={r.muted}>
       <span>{r.name}</span>
       <input type="range" min="0" max="100" aria-label="{t('volume')}: {r.name}" value={r.volume} style:--p="{r.volume}%" oninput={(e) => slide(r.id, Number(e.currentTarget.value))} />
-      <button aria-label="{t('mute')}: {r.name}" aria-pressed={r.muted} onclick={() => mute(r.id, !r.muted)}>
+      <button class="row-mute" aria-label="{t('mute')}: {r.name}" aria-pressed={r.muted} onclick={() => mute(r.id, !r.muted)}>
         {#if r.id === 'mic'}{#if r.muted}<MicrophoneOff />{:else}<Microphone />{/if}{:else if r.muted}<VolumeOff />{:else}<VolumeOn />{/if}
       </button>
     </div>
@@ -83,7 +84,9 @@
 </div>
 
 <style>
-  select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; color: var(--text); min-width: 0; max-width: 60%; text-overflow: ellipsis; }
+  /* Narrow: where it sounds is chosen with the whole widget open. */
+  @container cell (max-width: 13rem) { .out.out { display: none; } .rows .in .row button.row-mute { display: none; } .in .row.row > span { width: 50%; } .muted.muted > span { color: var(--danger); } }
+  .out { min-width: 0; max-width: 60%; display: flex; }
   .rows { flex: 1 1 0; position: relative; min-height: calc(var(--n) * 1.7rem); }
   :global(html.phone .split) .rows, :global(.grid.phone) .rows { min-height: 0; }
   .in { position: absolute; inset: 0; display: grid; grid-auto-rows: var(--h); align-content: space-evenly; column-gap: 18px; overflow: clip; scrollbar-width: none; }
@@ -92,7 +95,7 @@
   .row > span { width: min(5.6rem, 34%); font-size: clamp(.68rem, calc(var(--h) * .42), .9rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
   .roomy .row > span { width: min(9rem, 40%); }
   @container screen (min-width: 600px) and (min-height: 600px) { .row > span { width: min(8rem, 34%); font-size: clamp(.7rem, calc(var(--h) * .42), 1rem); } }
-  .rows .in .row button { background: none; border: 0; min-height: 0; height: var(--h); padding: 0 8px; margin: 0 -6px 0 0; display: flex; align-items: center; border-radius: 8px; flex: none; outline-offset: -2px; }
+  .rows .in .row button { background: none; border: 0; min-height: 0; height: var(--h); padding: 0 8px; margin: 0 -6px 0 0; display: flex; align-items: center; border-radius: calc(8px * var(--round)); flex: none; outline-offset: -2px; }
   .rows .in .row button:not(:focus-visible) { outline: none; }
   .row button :global(svg) { height: min(24px, calc(var(--h) * .75)); }
   .muted button { color: var(--danger); }

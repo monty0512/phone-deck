@@ -42,6 +42,8 @@ export async function openPage(first: string) {
         if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
         return r.result.value;
       },
+      /** A finger on the glass: 'touchStart', 'touchMove' or 'touchEnd'. */
+      touch: (type: string, x = 0, y = 0) => cdp('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] }),
       picture: async () => Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
     };
   } catch (e) { await stop(); throw e; }

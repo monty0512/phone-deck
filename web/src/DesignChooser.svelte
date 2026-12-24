@@ -48,7 +48,7 @@
 <style>
   .hint, p { color: var(--muted); font-size: .92rem; margin: 0; }
   .uses { flex: 1 0 auto; min-height: 8.5rem; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  .use { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 16px; text-align: left; border: 2px solid var(--line); border-radius: 18px; background: var(--glass, var(--card)); color: var(--text); font: inherit; }
+  .use { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 16px; text-align: left; border: 2px solid var(--line); border-radius: calc(18px * var(--round)); background: var(--glass, var(--card)); color: var(--text); font: inherit; }
   .use > :global(svg) { color: var(--accent); margin-bottom: auto; }
   .use b { font-size: 1.1rem; font-weight: 650; }
   .use span { color: var(--muted); font-size: .86rem; line-height: 1.3; }

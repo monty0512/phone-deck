@@ -84,12 +84,12 @@
   .many button.dot { flex: 1 1 5px; }
   .far { width: 4px; height: 4px; max-width: 80%; border-radius: 50%; background: currentColor; opacity: .7; }
   button[aria-current] { color: var(--accent); }
-  button[aria-current]::after { content: ''; position: absolute; inset: 3px max(3px, 50% - 19px); border-radius: 10px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  button[aria-current]::after { content: ''; position: absolute; inset: 3px max(3px, 50% - 19px); border-radius: calc(10px * var(--round)); background: color-mix(in srgb, var(--accent) 16%, transparent); }
   .sliding button[aria-current] { transform: translateY(-4px) scale(1.35); }
   .sliding .near { transform: translateY(-2px) scale(1.12); }
   /* Only the page on screen says its name. */
   .row:not(.many) button[aria-current] { flex: 0 0 auto; width: auto; min-width: 46px; padding: 0 14px; display: flex; align-items: center; justify-content: center; gap: 7px; }
-  .row:not(.many) button[aria-current]::after { inset: 3px 2px; border-radius: 999px; }
+  .row:not(.many) button[aria-current]::after { inset: 3px 2px; border-radius: var(--pill); }
   .here { font-size: .82rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 9rem; }
   /* Upright, the other icons make room for it. */
   @media (max-width: 30rem) { .row:not(.many) button[aria-current] { padding: 0 9px; gap: 5px; } .here { max-width: 7.5rem; } }
@@ -97,6 +97,6 @@
   .screens i { width: 4px; height: 4px; border-radius: 50%; background: var(--muted); opacity: .6; }
   .screens i.on { background: var(--accent); opacity: 1; }
   .bubble { position: absolute; bottom: calc(100% + 16px); transform: translateX(-50%); pointer-events: none; z-index: 5; white-space: nowrap; font-weight: 600;
-    background: var(--accent); color: var(--on-accent); border-radius: 999px; padding: 6px 16px; }
+    background: var(--accent); color: var(--on-accent); border-radius: var(--pill); padding: 6px 16px; }
   @media (prefers-reduced-motion: reduce) { button { transition: none; } }
 </style>

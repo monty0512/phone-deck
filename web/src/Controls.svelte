@@ -74,6 +74,7 @@
 {/if}
 
 <style>
+  @container cell (max-width: 13rem) and (max-height: 9.5rem) { .label { display: none; } }
   .keys { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior-y: contain; display: grid; grid-template-columns: repeat(auto-fill, minmax(4.7rem, 1fr)); grid-auto-rows: minmax(4.2rem, 1fr); gap: 8px; }
   /* Home-screen icons: four across on a phone, more on wider screens, each the same size. */
   .keys.home { grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-auto-rows: auto; align-content: space-evenly; justify-items: center; gap: 10px 6px; }

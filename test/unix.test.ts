@@ -17,7 +17,7 @@ const skip = !sh && 'only on Mac and Linux';
 const agent = path.resolve(import.meta.dirname, '..', 'agent');
 const read = (f: string) => fs.readFileSync(path.join(agent, f), 'utf8').replaceAll('\r\n', '\n');
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'phonedeck-'));
-const env = { ...process.env, HOME: home, CODEX_HOME: path.join(home, 'codex'), CLAUDE_CONFIG_DIR: path.join(home, 'claude') };
+const env = { ...process.env, HOME: home, CODEX_HOME: path.join(home, 'codex'), CLAUDE_CONFIG_DIR: path.join(home, 'claude'), PHONEDECK_HOME: home, XDG_DATA_HOME: '', XDG_CONFIG_HOME: '' };
 const children: ChildProcess[] = [];
 after(() => { for (const c of children) c.kill(); fs.rmSync(home, { recursive: true, force: true }); });
 
@@ -58,8 +58,8 @@ test('answers the installed Phone Deck line by line', { skip }, async () => {
   assert.ok(Array.isArray((await ask({ do: 'games' })).list));
   const steam = process.platform === 'darwin' ? path.join(home, 'Library', 'Application Support', 'Steam') : path.join(home, '.local', 'share', 'Steam');
   assert.deepEqual((await ask({ do: 'games' })).list.filter((g: any) => g.store === 'steam'), [{ id: 'steam:620', store: 'steam', app: '620', name: 'Juego ñ', played: 1_700_000_000_000, minutes: 90 }]);
-  assert.equal(Buffer.from((await ask({ do: 'game-cover', app: '620' })).data, 'base64').toString(), 'cover');
-  assert.equal((await ask({ do: 'game-cover', app: '../620' })).data, null);
+  assert.equal(Buffer.from((await ask({ do: 'game-cover', id: 'steam:620' })).data, 'base64').toString(), 'cover');
+  assert.equal((await ask({ do: 'game-cover', id: 'steam:../620' })).data, null);
   assert.equal((await ask({ do: 'game-launch', id: 'steam:1' })).ok, false);
   assert.ok(fs.existsSync(steam));
   assert.deepEqual(Object.keys(await ask({ do: 'watch', net: false, downloads: false })).sort(), ['files', 'front', 'online']);
@@ -125,6 +125,16 @@ test('connects to the phone by command, sends its readings and does what it asks
     assert.ok(s.uptime > 0);
     assert.ok(s.procs[0].started > 1e12 && s.procs[0].started < Date.now() + 60_000, JSON.stringify(s.procs[0]));
     if (process.platform !== 'win32') assert.ok(s.disks.length, 'disks');
+
+    // Remembered: it leaves its starter in this user's folder, which calls the phone with the key it was given.
+    const kept = crypto.randomBytes(24).toString('hex');
+    assert.equal((await p.ask({ do: 'remember', id: '../../../../x', key: kept, text: 'x' })).ok, false);
+    assert.equal((await p.ask({ do: 'remember', id: '0123456789ab', key: kept, text: `open my $f, '>', '${path.join(home, 'started').replaceAll('\\', '/')}'; print $f 'yes';` })).ok, true);
+    const left = fs.readdirSync(home, { recursive: true }).map(String);
+    const file = (name: RegExp) => path.join(home, left.find((f) => name.test(f)) ?? 'missing');
+    assert.deepEqual({ ...JSON.parse(fs.readFileSync(file(/phone\.json$/), 'utf8')), seen: 0, link: '', port: 0, pin: '' }, { host: '127.0.0.1', key: kept, seen: 0, link: '', port: 0, pin: '' });
+    assert.match(fs.readFileSync(file(process.platform === 'darwin' ? /app\.phonedeck\.wait-0123456789ab\.plist$/ : /phone-deck-0123456789ab\.desktop$/), 'utf8'), /0123456789ab\/wait\.pl/);
+    if (process.platform !== 'darwin') await p.until('the starter runs', () => fs.existsSync(path.join(home, 'started')));
 
     // Files, both ways, a piece at a time.
     const data = crypto.randomBytes(1_300_000), id = 'abcdefgh1';

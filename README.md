@@ -12,10 +12,20 @@ Convierte tu teléfono o tablet en un panel de control para tu PC con Windows, M
 | <img src="docs/imagenes/editor.png" alt="Editor en el teléfono con los tipos de gráfico"><br>**Editor**: cambia todo desde el teléfono, también el gráfico de cada widget | <img src="docs/imagenes/graficos.png" alt="Los mismos datos como línea, anillo, barra y calor"><br>**Gráficos**: la PC, la red y la IA como tú quieras verlas |
 | <img src="docs/imagenes/ia.png" alt="Conversación con Claude, sesiones y límites"><br>**IA**: habla con Claude y mira tus límites | <img src="docs/imagenes/calendario.png" alt="El mes y la agenda"><br>**Calendario**: el mes, tu agenda y unirte a las llamadas |
 | <img src="docs/imagenes/computadoras.png" alt="Tarjetas de dos computadoras y su portapapeles"><br>**Computadoras**: todas a la vez, y lo que copias pasa de una a otra | <img src="docs/imagenes/carpetas.png" alt="Grupos de botones como carpetas"><br>**Grupos de botones**: cambian solos con la app que usas |
-| <img src="docs/imagenes/temas.png" alt="Galería de temas"><br>**Temas**: doce, y los que tú crees | <img src="docs/imagenes/configuracion.png" alt="Editor, temas, páginas, botones y ajustes"><br>**Configuración**: todo se personaliza desde el teléfono |
+| <img src="docs/imagenes/temas.png" alt="Galería de temas"><br>**Temas**: veinte, y los que tú crees | <img src="docs/imagenes/configuracion.png" alt="Editor, temas, páginas, botones y ajustes"><br>**Ajustes**: todo se personaliza desde el teléfono |
 | <img src="docs/imagenes/escritorio.png" alt="Perfiles y pantallas"><br>**Escritorio**: perfiles, brillo y pantallas | <img src="docs/imagenes/mercado.png" alt="Acciones, fondos y monedas"><br>**Mercado**: acciones, fondos y monedas |
 
 *Imágenes con datos de ejemplo.*
+
+## Nuevo en la 0.5
+
+- **Todos los widgets, desde 1x1 hasta la pantalla completa.** En 1x1 muestran un ícono y un dato, y al tocarlos se abren enteros. Cuando no cabe todo, se oculta lo secundario.
+- **El tamaño se elige en una cuadrícula:** deslizas el dedo y ves cómo queda.
+- **Tutorial:** un globo explica cada cosa la primera vez que la usas. Puedes saltarlo, y volver a verlo desde los ajustes generales.
+- **Temas:** más temas difuminados y un editor para crear los tuyos. Los que no uses se borran arrastrándolos a la papelera, y los de la app se pueden recuperar.
+- **Juegos de todas tus tiendas:** Steam, Riot, Epic, Xbox, Battle.net, EA, Ubisoft y GOG, con filtro por tienda. Mantén pulsado uno para ponerle tu propia imagen.
+- **Clima con paisaje animado,** según el tiempo y la hora.
+- **Conexión que vuelve sola** cuando la PC se ausenta un momento.
 
 ## Nuevo en la 0.4
 
@@ -24,7 +34,7 @@ Convierte tu teléfono o tablet en un panel de control para tu PC con Windows, M
 - **Archivos entre computadoras:** con dos o más conectadas, eliges a cuál enviar y pasas archivos de una a otra desde el teléfono.
 - **Compartir de Android:** en cualquier app, Compartir › Phone Deck envía fotos y archivos a la PC, o copia un texto en ella.
 - **Permiso del Mac:** si falta para ver o manejar las ventanas, el widget lo dice y abre el ajuste en el Mac.
-- **Reportar un problema** desde Configuración: ves todo lo que se incluye y eliges a quién enviarlo.
+- **Reportar un problema** desde Ajustes: ves todo lo que se incluye y lo envías por GitHub o a quien elijas.
 - **Pantalla bloqueada con más salidas:** el candado o tres veces Atrás, y nunca se bloquea sin mostrar cómo salir.
 - **Widgets pequeños revisados:** nada que se toque queda cortado ni tapado en ningún tamaño.
 
@@ -37,12 +47,12 @@ De la 0.3:
 
 De la 0.2:
 
-- **Siete secciones listas:** Inicio, Control, Música, Juegos, Calendario, Noticias y Configuración. Otras seis se agregan cuando quieras.
+- **Siete secciones listas:** Inicio, Control, Música, Juegos, Calendario, Noticias y Ajustes. Otras seis se agregan cuando quieras.
 - **Editor en el teléfono:** mueve, agrega, apila y cambia de tamaño los widgets con el dedo. [Cómo se usa](#desde-el-teléfono).
 - **Diseños según para qué lo uses:** trabajo, juegos, música o estar al día, uno o varios, o desde cero. Los cinco anteriores se guardan solos.
 - **Tus gráficos:** barra, anillo, línea, número, área o calor para la PC, la red, los límites de Claude, Codex y Copilot y el uso de IA.
 - **Música:** letra línea por línea, visualizador, aleatorio, repetir, salida de audio y pantalla completa.
-- **Doce temas,** con cambio automático de día y de noche, y una pantalla de reposo.
+- **Veinte temas,** con cambio automático de día y de noche, y una pantalla de reposo.
 - **Varias computadoras a la vez,** con páginas y botones propios para cada una o para cada sistema, y portapapeles entre ellas.
 - **Pilas de widgets** y **grupos de botones** que cambian con la app que usas, con grupos listos para agregar.
 - **Mac:** funcionan la música, las ventanas, los botones, los juegos, el visualizador y Claude.
@@ -150,7 +160,7 @@ Para crear los paquetes:
 - **IA:** límites de Claude, Codex y Copilot, hablar con Claude, tareas, sesiones, permisos y PR de GitHub
 - **Reuniones y calendario:** tus calendarios iCal, la próxima llamada y botones para unirte, silenciarte y colgar
 - **Avisos:** los de Teams, Slack, WhatsApp y Discord en el panel, para responder dictando
-- **Juegos:** los de Steam y Epic, y los FPS en Windows
+- **Juegos:** los de Steam, Riot, Epic, Xbox, Battle.net, EA, Ubisoft y GOG, con filtro por tienda y tu propia imagen para cada uno, y los FPS en Windows
 - **Noticias, mercado y clima**
 - **Buscador y captura:** encuentra apps y archivos de la PC, escribiendo o dictando, y captura cualquiera de sus pantallas
 - **Páginas automáticas:** el panel cambia de página al abrir un juego o una app, y vuelve al salir
@@ -229,11 +239,11 @@ Para OBS, activa **Herramientas → Ajustes del servidor WebSocket** y copia el 
 
 Puedes crear todas las páginas que quieras. En **Ajustes → Diseño** los widgets están en una barra arriba y las opciones de la página o del widget elegido en otra abajo; arrastras los widgets a la cuadrícula, los reordenas y cambias su tamaño desde la esquina. Con el teclado: flechas para mover, Supr para quitar y Ctrl+Z para deshacer. Las pestañas de las páginas también se arrastran para ordenarlas, y en **Botones** se arrastran los grupos y los botones.
 
-El diseño original trae siete secciones: Inicio, Control, Música, Juegos, Calendario, Noticias y Configuración. La tarjeta grande de **Inicio** muestra lo más importante del momento: una reunión cercana, el juego abierto, la música o el reloj con el clima. Sistema, IA, Tareas, Mercado, Escritorio y Reuniones se agregan desde **Configuración → Páginas**.
+El diseño original trae siete secciones: Inicio, Control, Música, Juegos, Calendario, Noticias y Ajustes. La tarjeta grande de **Inicio** muestra lo más importante del momento: una reunión cercana, el juego abierto, la música o el reloj con el clima. Sistema, IA, Tareas, Mercado, Escritorio y Reuniones se agregan desde **Ajustes → Páginas**.
 
 ### Desde el teléfono
 
-En la página **Configuración**, o en **Todas las páginas → Personalizar**:
+En la página **Ajustes**, o en **Todas las páginas → Personalizar**:
 
 - **Modo editor**: toca un widget para cambiar su tamaño, su color, hacer una pila o quitarlo; mantenlo pulsado para moverlo. También se abre manteniendo pulsada una parte libre del panel. Nada cambia hasta tocar **Guardar**.
 - **Temas**: se prueban en el panel antes de elegirlos, y puedes usar uno de día y otro de noche.
@@ -243,7 +253,7 @@ En la página **Configuración**, o en **Todas las páginas → Personalizar**:
 
 Para ordenar rápido, mantén pulsado un botón o los iconos de abajo, arrastra y toca **Listo**.
 
-Tras unos minutos sin tocarlo aparece la **pantalla de reposo**, un reloj grande sobre negro. El tiempo se cambia en **Configuración → Ajustes**.
+Tras unos minutos sin tocarlo aparece la **pantalla de reposo**, un reloj grande sobre negro. El tiempo se cambia en **Ajustes → General**.
 
 Una **pila** guarda hasta 8 widgets en el mismo sitio. En el panel se pasan deslizando arriba o abajo, o con los puntos de la derecha, y con **Cambiar sola** rotan cada 15, 30 o 60 segundos.
 
@@ -308,7 +318,7 @@ Las demás, solo si las activas: LRCLIB (letras; recibe el título, el artista, 
 | Brillo | sí | pantalla del portátil | no |
 | Límites de Claude y Codex | sí | sí | sí |
 | Hablar con Claude, tareas y permisos | sí | sí | sí |
-| Juegos | Steam y Epic | Steam | Steam, Epic y los de la App Store |
+| Juegos | Steam, Riot, Epic, Xbox, Battle.net, EA, Ubisoft y GOG | Steam | Steam, Epic, Riot y los de la App Store |
 | Visualizador | sí | no | macOS 14.4 o posterior, con permiso de audio del sistema |
 | FPS, avisos del sistema y llamadas | sí | no | no |
 

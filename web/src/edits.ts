@@ -6,6 +6,11 @@ import { api } from './api.ts';
 export type Tool = 'home' | 'editor' | 'themes' | 'pages' | 'buttons' | 'settings' | 'designs' | 'before' | 'report';
 export const configure = (tool: Tool) => dispatchEvent(new CustomEvent<Tool>('config-open', { detail: tool }));
 
+/** With nothing on it on any device: it goes away by itself. */
+export const bare = (p: Page) => !p.phone.length && !p.tablet.length;
+/** The pages without the bare ones, but never none at all. */
+export const tidy = (pages: Page[]) => { const rest = pages.filter((p) => !bare(p)); return rest.length ? rest : pages.slice(0, 1); };
+
 const did = (r: Promise<{ ok: boolean }>) => r.then((x) => x.ok, () => false);
 export const savePages = (pages: Page[]) => did(api('PUT', '/api/edit/pages', pages));
 export const saveSettings = (patch: Partial<Settings>) => did(api('PATCH', '/api/edit/settings', patch));

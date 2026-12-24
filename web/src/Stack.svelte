@@ -85,7 +85,7 @@
   <div class="track" class:held={drag !== null} style:transform="translateY(calc({-at * 100}% + {drag ?? 0}px))">
     {#each list as x, i (x.id)}
       <div class="cell layer" data-type={x.type} class:plain={x.plain} class:many={list.length > 1} style="{cardStyle(x)};top:{i * 100}%" inert={i !== at}>
-        {#if opened.has(x.id)}<Cell w={{ ...x, w: w.w, h: w.h, narrow: w.narrow }} {shape} {live} {t} {now} {armed} {sure} {act} {say} {onkill} />{/if}
+        {#if opened.has(x.id)}<Cell w={{ ...x, w: w.w, h: w.h, narrow: w.narrow, up: w.up }} {shape} {live} {t} {now} {armed} {sure} {act} {say} {onkill} />{/if}
       </div>
     {:else}<div class="cell layer"><span class="note">{t('stackEmpty')}</span></div>{/each}
   </div>

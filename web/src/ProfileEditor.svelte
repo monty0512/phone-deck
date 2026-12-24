@@ -11,8 +11,8 @@
   import { icons, iconOf } from './icons.ts';
   import { glyphOn, gradient, tileChoices } from './tiles.ts';
 
-  interface Props { profile: Profile; list: Profile[]; pages: Page[]; settings: Settings; t: T; onclose: () => void }
-  let { profile, list, pages, settings, t, onclose }: Props = $props();
+  interface Props { profile: Profile; list: Profile[]; pages: Page[]; settings: Settings; t: T; /** When this one is on: turns it off, which puts the PC back. */ off?: () => Promise<unknown>; onclose: () => void }
+  let { profile, list, pages, settings, t, off, onclose }: Props = $props();
 
   type Options = { apps: { name: string; target: string }[]; procs: string[]; outputs: { id: string; name: string; current: boolean }[] };
   let p = $state<Profile>(untrack(() => structuredClone($state.snapshot(profile))));
@@ -46,7 +46,7 @@
   /** Something was changed and not saved. */
   const start = untrack(() => JSON.stringify($state.snapshot(p)));
   const dirty = $derived(JSON.stringify(p) !== start);
-  function remove() { if (confirm(t('profileRemoveSure', { name: profile.name }))) void save(list.filter((x) => x.id !== profile.id)); }
+  async function remove() { if (!confirm(t('profileRemoveSure', { name: profile.name }))) return; saving = true; await off?.(); await save(list.filter((x) => x.id !== profile.id)); }
 </script>
 
 <Popup wide title={t(isNew ? 'newProfile' : 'editProfile')} closeLabel={t('close')} {t} {dirty} {onclose}>
@@ -108,17 +108,17 @@
   .body > * { flex: none; }
   h4 { margin: 8px 0 0; font-size: .8rem; color: var(--muted); font-weight: 600; text-transform: none; }
   .who { display: flex; gap: 10px; align-items: center; }
-  .glyph { width: 2.8rem; height: 2.8rem; border-radius: 23%; display: grid; place-items: center; flex: none; }
-  input:not([type]), .find, .add input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); padding: 9px 10px; font: inherit; }
+  .glyph { width: 2.8rem; height: 2.8rem; border-radius: var(--icon); display: grid; place-items: center; flex: none; }
+  input:not([type]), .find, .add input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: calc(10px * var(--round)); background: var(--bg); color: var(--text); padding: 9px 10px; font: inherit; }
   .pick { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
-  .ic { flex: none; width: 2.3rem; height: 2.3rem; border-radius: 10px; border: 1px solid var(--line); background: none; color: var(--text); display: grid; place-items: center; }
+  .ic { flex: none; width: 2.3rem; height: 2.3rem; border-radius: calc(10px * var(--round)); border: 1px solid var(--line); background: none; color: var(--text); display: grid; place-items: center; }
   .ic[aria-pressed='true'] { border: 2px solid var(--accent); color: var(--accent); }
   .dot { flex: none; width: 1.9rem; height: 1.9rem; border-radius: 50%; border: 2px solid transparent; }
   .dot[aria-pressed='true'] { border-color: var(--text); }
   .row { display: flex; align-items: center; gap: 10px; min-height: 2.6rem; border-bottom: 1px solid var(--line); }
   .row label, label.row { display: flex; align-items: center; gap: 10px; flex: none; min-width: 9rem; font-size: .92rem; }
   label.row { border: 0; }
-  .row select { flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  .row select { flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: calc(8px * var(--round)); padding: 6px 8px; }
   input[type='checkbox'] { appearance: none; width: 2.4rem; height: 1.4rem; border-radius: 1rem; background: var(--line); position: relative; flex: none; transition: background .2s; margin: 0; }
   input[type='checkbox']::after { content: ''; position: absolute; top: 3px; left: 3px; width: calc(1.4rem - 6px); height: calc(1.4rem - 6px); border-radius: 50%; background: #fff; transition: transform .2s; }
   input[type='checkbox']:checked { background: var(--accent); }
@@ -128,7 +128,7 @@
   input[type='range']::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--accent); }
   .num { width: 2rem; text-align: right; font-variant-numeric: tabular-nums; }
   .seg { display: flex; gap: 4px; }
-  .seg button, .chip { border: 0; border-radius: 999px; padding: 7px 12px; font-size: .84rem; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); display: inline-flex; align-items: center; gap: 4px; }
+  .seg button, .chip { border: 0; border-radius: var(--pill); padding: 7px 12px; font-size: .84rem; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); display: inline-flex; align-items: center; gap: 4px; }
   .seg button[aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--accent); }
   .chip.danger { color: var(--danger); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -136,5 +136,5 @@
   .add { display: flex; gap: 6px; }
   .small { color: var(--muted); font-size: .78rem; margin: 4px 0 0; }
   .problem { color: var(--danger); font-size: .85rem; margin: 0; }
-  .primary { border: 0; border-radius: 12px; padding: 10px 18px; background: var(--accent); color: #fff; font-weight: 600; }
+  .primary { border: 0; border-radius: calc(12px * var(--round)); padding: 10px 18px; background: var(--accent); color: #fff; font-weight: 600; }
 </style>

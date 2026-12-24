@@ -98,7 +98,7 @@
   .graph .many .bar i { max-height: 100%; }
   .ends { display: flex; justify-content: space-between; }
   .chips { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .chips button { border: 0; border-radius: 999px; min-height: 38px; padding: 0 16px; font: inherit; font-size: .88rem; color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .chips button { border: 0; border-radius: var(--pill); min-height: 38px; padding: 0 16px; font: inherit; font-size: .88rem; color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
   .chips button[aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--accent); }
   .chips .note { margin-left: auto; }
   .two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 18px; }

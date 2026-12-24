@@ -4,6 +4,7 @@
   import Swap from '@tabler/icons-svelte/icons/arrows-exchange';
   import { untrack } from 'svelte';
   import type { T, Key } from './i18n.ts';
+  import Picker from './Picker.svelte';
   import { every, fetchJson, openOnPc, proxied } from './net.ts';
   import Popup from './Popup.svelte';
   import {
@@ -172,7 +173,7 @@
         {#each tabs as x (x)}<button role="tab" aria-selected={tab === x} onclick={() => (tab = x)}>{t(`sportsTab_${x}` as Key)}</button>{/each}
       </div>
       {#if (tab === 'table' || tab === 'news') && chosen.length > 1}
-        <select class="pick" value={league.id} onchange={(e) => (leagueId = e.currentTarget.value)}>{#each chosen as l (l.id)}<option value={l.id}>{l.name}</option>{/each}</select>
+        <span class="league"><Picker title={t('sportsLeague')} value={league.id} options={chosen.map((l): [string, string] => [l.id, l.name])} {t} small onpick={(id) => (leagueId = id)} /></span>
       {:else if live}<span class="live">● {t('liveNow')}</span>{/if}
     </div>
 
@@ -270,11 +271,11 @@
   .sports { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .top { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; }
   .tabs, .ptabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; min-width: 0; flex: 1; }
-  .tabs.tabs button, .ptabs.ptabs button { min-height: 0; flex: none; border: 1px solid var(--line); background: none; color: var(--muted); border-radius: 999px; padding: 2px 9px; font: inherit; font-size: .74rem; }
+  .tabs.tabs button, .ptabs.ptabs button { min-height: 0; flex: none; border: 1px solid var(--line); background: none; color: var(--muted); border-radius: var(--pill); padding: 2px 9px; font: inherit; font-size: .74rem; }
   .tabs button[aria-selected='true'], .ptabs button[aria-selected='true'] { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
   .ptabs { flex: none; }
   .ptabs.ptabs button { font-size: .85rem; padding: 4px 12px; }
-  .pick { min-height: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 2px 6px; font: inherit; font-size: .72rem; max-width: 8rem; }
+  .league { flex: none; max-width: 11rem; display: flex; }
   .live { color: var(--danger); font-size: .74rem; white-space: nowrap; }
   button { min-height: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; padding: 0; }
 
@@ -335,7 +336,7 @@
 
   .headlines { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 8px; align-content: start; }
   .headline { display: flex; gap: 8px; align-items: center; font-size: .8rem; line-height: 1.25; }
-  .headline img { width: 4.2rem; height: 2.6rem; object-fit: cover; border-radius: 7px; flex: none; }
+  .headline img { width: 4.2rem; height: 2.6rem; object-fit: cover; border-radius: calc(7px * var(--round)); flex: none; }
   .headline span { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
   .plist, .slist { display: flex; flex-direction: column; gap: 4px; font-size: .88rem; }

@@ -1,5 +1,5 @@
-import type { Placed } from '../../shared/layout.ts';
-import { isUpright, spanOf, type Shape } from './layout.ts';
+import type { Placed, Spotted } from '../../shared/layout.ts';
+import { isUpright, spanOf, tallOf, type Shape } from './layout.ts';
 
 /**
  * How a phone shows a page without scrolling and without shrinking the text: each widget keeps the columns
@@ -10,13 +10,13 @@ import { isUpright, spanOf, type Shape } from './layout.ts';
 
 const gap = 12, minRow = 6.5;
 
-/** How many rows fit in a page of this height. */
-export const rowsFor = (height: number, rem: number) => Math.max(1, Math.floor((height + gap) / (minRow * rem + gap)));
+/** How many rows of the fine grid fit in a page of this height: two for each `minRow`. */
+export const rowsFor = (height: number, rem: number) => 2 * Math.max(1, Math.floor((height + gap) / (minRow * rem + gap)));
 
 /** A widget on a screen: its column and row (from 1) and how many of each it takes. */
 export interface Spot { w: Placed; col: number; row: number; cols: number; rows: number }
 
-/** Places widgets in order, as a grid would: each after the last one. One that no longer fits after it takes an
+/** The arrangement of a page nobody has moved anything on. Places widgets in order, as a grid would: each after the last one. One that no longer fits after it takes an
  *  earlier gap on the screen (or on an earlier screen) if one is big enough, so free space is used before a new
  *  screen starts. */
 export function screensOf(list: Placed[], shape: Shape, rows: number): Spot[][] {
@@ -39,7 +39,7 @@ export function screensOf(list: Placed[], shape: Shape, rows: number): Spot[][] 
     screen.spots.push({ w, col: c + 1, row: r + 1, cols, rows: h });
   };
   for (const w of list) {
-    const cols = spanOf(w, shape), h = Math.min(w.h, rows);
+    const cols = spanOf(w, shape), h = Math.min(tallOf(w, shape), rows);
     const last = screens.at(-1);
     // In order, after the last widget.
     const next = last ? find(last, cols, h, last.at) : -1;
@@ -77,22 +77,183 @@ export function fillScreen(spots: Spot[], columns: number): { spots: Spot[]; row
   return { spots: out, rows };
 }
 
-/** A page's screens exactly as the panel shows them. */
-export const drawn = (list: Placed[], shape: Shape, rows: number): { spots: Spot[]; rows: number }[] =>
-  screensOf(list, shape, rows).map((spots) => (shape.form === 'tablet' || isUpright(shape) ? fillScreen(spots, shape.columns) : { spots, rows }));
+// ---- Widgets where someone left them ----
+
+/** Rows of a page that slides instead of being split in screens (tablets). */
+export const endless = 60;
+/** Where a widget was left, held this way. */
+export const leftAt = (w: Placed, shape: Shape): Spotted | undefined => (isUpright(shape) ? w.up : w.at);
+const area = (o: { cols: number; rows: number }) => o.cols * o.rows;
+
+/** The cells of one screen. Places count from 0. */
+class Board {
+  private used = new Set<number>();
+  private cols: number;
+  private rows: number;
+  constructor(cols: number, rows: number, taken: Spot[] = []) { this.cols = cols; this.rows = rows; for (const o of taken) this.take(o.col - 1, o.row - 1, o.cols, o.rows); }
+  free(x: number, y: number, w: number, h: number): boolean {
+    if (x < 0 || y < 0 || x + w > this.cols || y + h > this.rows) return false;
+    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (this.used.has(j * this.cols + i)) return false;
+    return true;
+  }
+  take(x: number, y: number, w: number, h: number): void { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) this.used.add(j * this.cols + i); }
+  /** The free place nearest to one, or null. Among equals, the first in reading order. */
+  near(x: number, y: number, w: number, h: number): [number, number] | null {
+    let best: [number, number] | null = null, least = Infinity;
+    for (let j = 0; j + h <= this.rows; j++) for (let i = 0; i + w <= this.cols; i++) {
+      const d = Math.hypot(i - x, j - y);
+      if (d < least && this.free(i, j, w, h)) { least = d; best = [i, j]; }
+    }
+    return best;
+  }
+  /** The first free place, reading. */
+  first(w: number, h: number): [number, number] | null {
+    for (let j = 0; j + h <= this.rows; j++) for (let i = 0; i + w <= this.cols; i++) if (this.free(i, j, w, h)) return [i, j];
+    return null;
+  }
+}
+const spot = (w: Placed, [x, y]: [number, number], cols: number, rows: number): Spot => ({ w, col: x + 1, row: y + 1, cols, rows });
+
+export interface Screen { spots: Spot[]; rows: number }
 
 /**
- * Where in `list` (without `w`) the widget has to go to be nearest to a place on the screen `at`, in cells from its
- * top left corner; -1 if it cannot be on that screen. `was` is where it is now: it only moves for a place clearly
- * better, and every widget it would push off this screen counts against a place. So nothing swaps back and forth under a still finger.
+ * A page's screens exactly as the panel shows them. Untouched, widgets go one after another; once someone moves one,
+ * each stays where it was left, holes included, in the rows its screen had then: so it looks the same on a phone a bit
+ * taller or shorter. With far less room (larger letters, a smaller phone) what does not fit goes to another screen.
+ * `empties` keeps the screens with nothing on them, for while something is being moved.
  */
-export function placeNear(list: Placed[], w: Placed, shape: Shape, rows: number, at: number, x: number, y: number, was = -1): number {
-  const others = drawn(list, shape, rows)[at]?.spots.map((o) => o.w) ?? [];
-  const far = (i: number) => {
-    const spots = drawn([...list.slice(0, i), w, ...list.slice(i)], shape, rows)[at]?.spots ?? [], s = spots.find((o) => o.w === w);
-    return s ? Math.hypot(s.col - 1 + s.cols / 2 - x, s.row - 1 + s.rows / 2 - y) + 1.5 * others.filter((o) => !spots.some((p) => p.w === o)).length : Infinity;
+export function drawn(list: Placed[], shape: Shape, rows: number, empties = false): Screen[] {
+  const tablet = shape.form === 'tablet', most = tablet ? endless : rows, first = list.map((w) => leftAt(w, shape)).find(Boolean);
+  if (!first) return screensOf(list, shape, most).map((spots) => (tablet || isUpright(shape) ? fillScreen(spots, shape.columns) : { spots, rows }));
+  const high = tablet ? endless : first.r < 2 * rows ? first.r : rows;
+  const screens: { board: Board; spots: Spot[] }[] = [], at = (s: number) => { while (screens.length <= s) screens.push({ board: new Board(shape.columns, high), spots: [] }); return screens[s]; };
+  const put = (s: number, w: Placed, xy: [number, number], cols: number, h: number) => { const o = at(s); o.board.take(...xy, cols, h); o.spots.push(spot(w, xy, cols, h)); };
+  const late: Placed[] = [];
+  for (const w of list) {
+    const p = leftAt(w, shape), cols = spanOf(w, shape), h = Math.min(tallOf(w, shape), high);
+    if (p && at(p.s).board.free(p.x, p.y, cols, h)) put(p.s, w, [p.x, p.y], cols, h); else late.push(w);
+  }
+  for (const w of late) {
+    const cols = spanOf(w, shape), h = Math.min(tallOf(w, shape), high);
+    for (let s = leftAt(w, shape)?.s ?? 0; ; s++) { const xy = at(s).board.first(cols, h); if (xy) { put(s, w, xy, cols, h); break; } }
+  }
+  const out = screens.map(({ spots }) => ({ spots, rows: tablet ? Math.max(1, ...spots.map((o) => o.row + o.rows - 1)) : high }));
+  return empties ? out : out.filter((o) => o.spots.length);
+}
+
+const placed = (w: Placed, shape: Shape, o: Pick<Spot, 'col' | 'row' | 'cols' | 'rows'>, s: number, r: number): Placed => {
+  const at = { x: o.col - 1, y: o.row - 1, s, r };
+  return isUpright(shape) ? { ...w, up: { ...at, w: o.cols, h: o.rows } } : { ...w, w: o.cols, h: o.rows, at };
+};
+/** Screens back into a list. Lying down it is left in reading order, which is the one an untouched upright page follows. */
+const listed = (screens: Screen[], list: Placed[], shape: Shape): Placed[] => {
+  const all = screens.flatMap(({ spots, rows }, s) => spots.map((o) => placed(o.w, shape, o, s, rows)));
+  if (isUpright(shape)) { const order = new Map(list.map((w, i) => [w.id, i])); return all.sort((a, b) => (order.get(a.id) ?? 1e3) - (order.get(b.id) ?? 1e3)); }
+  return all.sort((a, b) => a.at!.s - b.at!.s || a.at!.y - b.at!.y || a.at!.x - b.at!.x);
+};
+
+/** The page as it is seen now, with every widget held to its place: from here on nothing moves by itself. */
+export function pinned(list: Placed[], shape: Shape, rows: number): Placed[] {
+  const tablet = shape.form === 'tablet', screens = drawn(list, shape, rows).map((o) => {
+    if (tablet) return { ...o, rows: endless };
+    if (o.rows >= rows || list.some((w) => leftAt(w, shape))) return o;
+    // An upright screen that used fewer rows had them taller: the same edges, in all the rows there are.
+    const edge = (y: number) => Math.round((y * rows) / o.rows);
+    return { rows, spots: o.spots.map((x) => { const top = edge(x.row - 1); return { ...x, row: top + 1, rows: edge(x.row - 1 + x.rows) - top }; }) };
+  });
+  return listed(screens, list, shape);
+}
+
+/**
+ * A page with `w` put at a cell of a screen, at the size `cols` × `h`; the widgets there make room. They go to the
+ * nearest free place; if one has none, the screen is arranged again in the way that moves the least, with `w` there or at a
+ * cell close by (`near`: how far it may go for that); and if there is no room at all, they go
+ * on to another screen of the page. `list` is `pinned`, with or without `w`.
+ */
+export function putAt(list: Placed[], w: Placed, shape: Shape, rows: number, s: number, x: number, y: number, cols: number, h: number, near = 4): Placed[] {
+  const screens = drawn(list, shape, rows, true).map((o) => ({ ...o, spots: o.spots.filter((v) => v.w.id !== w.id) }));
+  const tablet = shape.form === 'tablet', high = tablet ? endless : screens[0]?.rows ?? rows;
+  while (screens.length <= s) screens.push({ spots: [], rows: high });
+  cols = Math.min(cols, shape.columns); h = Math.min(h, high);
+  x = Math.max(0, Math.min(shape.columns - cols, x)); y = Math.max(0, Math.min(high - h, y));
+  const others = screens[s].spots;
+  /** Those in `move`, largest first, each to the free place nearest to its own; what does not fit is left out. */
+  const settle = (still: Spot[], move: Spot[]) => {
+    const board = new Board(shape.columns, high, still), stay = [...still], out: Spot[] = [];
+    for (const o of [...move].sort((a, b) => area(b) - area(a) || a.row - b.row || a.col - b.col)) {
+      const xy = board.near(o.col - 1, o.row - 1, o.cols, o.rows);
+      if (!xy) { out.push(o); continue; }
+      board.take(...xy, o.cols, o.rows); stay.push(spot(o.w, xy, o.cols, o.rows));
+    }
+    return { stay, out };
   };
-  let best = was, least = was < 0 ? Infinity : far(was) - 0.3;
-  for (let i = 0; i <= list.length; i++) { const d = far(i); if (d < least) { least = d; best = i; } }
-  return least === Infinity ? -1 : best;
+  /** `w` at a cell, with the others where they are unless they are under it, or (`all`) all of them free to move. */
+  const tryAt = (x: number, y: number, all: boolean) => {
+    const mine = spot(w, [x, y], cols, h), over = (o: Spot) => o.col - 1 < x + cols && x < o.col - 1 + o.cols && o.row - 1 < y + h && y < o.row - 1 + o.rows;
+    return all ? settle([mine], others) : settle([mine, ...others.filter((o) => !over(o))], others.filter(over));
+  };
+  const cells = shape.columns * high;
+  let done = tryAt(x, y, false);
+  // Only worth looking for when there are cells enough. What moves the least around it, and `w` itself, wins.
+  if (done.out.length && cols * h + others.reduce((n, o) => n + area(o), 0) <= cells) {
+    let least = Infinity;
+    for (let j = 0; j + h <= high; j++) for (let i = 0; i + cols <= shape.columns; i++) {
+      const d = Math.hypot(i - x, j - y);
+      if (d > near || d >= least) continue;
+      for (const all of [false, true]) {
+        const next = tryAt(i, j, all);
+        if (next.out.length) continue;
+        const moved = next.stay.reduce((n, o) => { const was = others.find((v) => v.w === o.w); return n + (was && (was.col !== o.col || was.row !== o.row) ? area(o) : 0); }, 0);
+        const cost = d + (3 * moved) / cells;
+        if (cost < least) { least = cost; done = next; }
+      }
+    }
+  }
+  screens[s] = { rows: high, spots: done.stay };
+  for (const o of done.out) for (let k = s + 1; ; k++) {
+    screens[k] ??= { spots: [], rows: high };
+    const xy = new Board(shape.columns, high, screens[k].spots).first(o.cols, o.rows);
+    if (xy) { screens[k] = { rows: high, spots: [...screens[k].spots, spot(o.w, xy, o.cols, o.rows)] }; break; }
+  }
+  return listed(screens, list, shape);
+}
+
+/**
+ * A widget at a new size. `list` is how it looks while it grows, on its screen with the others making room. If someone
+ * would have to leave that screen, `apart` is what it becomes: everyone stays, and the grown one goes to a screen of its own, right after.
+ */
+export function sized(list: Placed[], w: Placed, shape: Shape, rows: number, s: number, x: number, y: number, cols: number, h: number): { list: Placed[]; apart: Placed[] | null } {
+  const next = putAt(list, w, shape, rows, s, x, y, cols, h, 0), was = drawn(list, shape, rows, true), there = new Set(drawn(next, shape, rows, true)[s].spots.map((o) => o.w.id));
+  if (was[s].spots.every((o) => there.has(o.w.id))) return { list: next, apart: null };
+  const high = was[s].rows, wide = Math.min(cols, shape.columns), tall = Math.min(h, high), clamp = (v: number, most: number) => Math.max(0, Math.min(most, v));
+  const screens = was.map((o) => ({ ...o, spots: o.spots.filter((v) => v.w.id !== w.id) }));
+  screens.splice(s + 1, 0, { rows: high, spots: [spot(w, [clamp(x, shape.columns - wide), clamp(y, high - tall)], wide, tall)] });
+  return { list: next, apart: listed(screens, list, shape) };
+}
+
+/** A page with one more widget, in the first free place of the screen in view, or of the ones after it, or before, or a new one. */
+export function putFree(list: Placed[], w: Placed, shape: Shape, rows: number, s: number): Placed[] {
+  const held = pinned(list, shape, rows), screens = drawn(held, shape, rows, true), high = shape.form === 'tablet' ? endless : screens[0]?.rows ?? rows;
+  const cols = spanOf(w, shape), h = Math.min(tallOf(w, shape), high);
+  const order = [...screens.keys()].sort((a, b) => Number(a < s) - Number(b < s) || a - b);
+  for (const k of order) { const xy = new Board(shape.columns, high, screens[k].spots).first(cols, h); if (xy) return putAt(held, w, shape, rows, k, ...xy, cols, h); }
+  return putAt(held, w, shape, rows, screens.length, 0, 0, cols, h);
+}
+
+/** The largest free place that has a cell in it (all from 0). Among equals, the widest. */
+export function holeAt({ spots, rows }: Screen, columns: number, x: number, y: number): { x: number; y: number; w: number; h: number } | null {
+  const board = new Board(columns, rows, spots);
+  let best: { x: number; y: number; w: number; h: number } | null = null;
+  for (let j = 0; j <= y; j++) for (let i = 0; i <= x; i++) for (let h = y - j + 1; j + h <= rows; h++) for (let w = columns - i; w > x - i; w--) {
+    if (best && (w * h < best.w * best.h || (w * h === best.w * best.h && w <= best.w))) break;
+    if (board.free(i, j, w, h)) { best = { x: i, y: j, w, h }; break; }
+  }
+  return best;
+}
+
+/** The cells of a screen with nothing on them, from 1, to draw them while something moves. */
+export function freeCells({ spots, rows }: Screen, columns: number): [number, number][] {
+  const board = new Board(columns, rows, spots), out: [number, number][] = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x++) if (board.free(x, y, 1, 1)) out.push([x + 1, y + 1]);
+  return out;
 }

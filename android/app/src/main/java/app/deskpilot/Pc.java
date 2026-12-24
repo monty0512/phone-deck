@@ -78,6 +78,9 @@ final class Pc {
         try {
             for (Pc other : all(prefs)) if (!other.same(pc)) a.put(other.json());
         } catch (JSONException ignored) { }
-        prefs.edit().putString("pcs", a.toString()).remove("current").apply();
+        SharedPreferences.Editor e = prefs.edit().putString("pcs", a.toString());
+        // Taking another one off the list does not change which one opens by itself.
+        if (pc.address().equals(prefs.getString("current", ""))) e.remove("current");
+        e.apply();
     }
 }

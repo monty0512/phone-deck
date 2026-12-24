@@ -8,10 +8,10 @@ import { browser, openPage } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`';
-const page = (id: string, types: WidgetType[]): Page => ({ id, name: '', tablet: [], phone: types.map((type, i) => place(`${id}-${i}`, type, 2, 2)) });
+const page = (id: string, types: WidgetType[]): Page => ({ id, name: '', fine: true, tablet: [], phone: types.map((type, i) => place(`${id}-${i}`, type, 4, 4)) });
 
 async function drawn(says: Record<string, unknown>, types: WidgetType[]) {
-  const pc = await demo(), p = await openPage("try{localStorage.guide='1'}catch{}");
+  const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
   try {
     pc.says(says); pc.show([page('t', types)]);
     await p.size(800, 360); await p.open(pc.url);

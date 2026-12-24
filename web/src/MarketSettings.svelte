@@ -5,6 +5,7 @@
   import type { Settings } from '../../shared/types.ts';
   import { api } from './api.ts';
   import type { Key, T } from './i18n.ts';
+  import { offerUndo } from './bin.svelte.ts';
   import { moveTo, sortable } from './sortable.ts';
 
   interface Props { s: Settings; t: T; set: (patch: Partial<Settings>) => Promise<void> }
@@ -31,6 +32,15 @@
     await set({ market: [...list, f.symbol] });
     q = ''; found = [];
   }
+  // While dragging, the new order shows at once; it is saved when it is let go.
+  let order = $state.raw<string[] | null>(null);
+  const shown = $derived(order ?? list);
+  async function bin(symbol: string) {
+    const was = list;
+    order = null;
+    await remove(symbol);
+    offerUndo(t('binGone', { name: symbol }), t('undo'), () => void set({ market: was }));
+  }
   const remove = (symbol: string) => set({ market: list.filter((x) => x !== symbol) });
 </script>
 
@@ -48,8 +58,8 @@
       {/each}
     </div>
   {/if}
-  <div class="list" use:sortable={{ move: (a, b) => void set({ market: moveTo(list, (x) => x, a, b) }) }}>
-    {#each list as symbol (symbol)}
+  <div class="list" use:sortable={{ move: (a, b) => (order = moveTo(shown, (x) => x, a, b)), done: async () => { if (order) await set({ market: order }); order = null; }, drop: bin }}>
+    {#each shown as symbol (symbol)}
       <div class="item" data-sort={symbol}><span>{symbol}</span><button class="icon" aria-label={t('remove')} onclick={() => remove(symbol)}><Trash size={16} /></button></div>
     {/each}
   </div>
@@ -66,7 +76,7 @@
   .found span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .found small { color: var(--muted); }
   .list { display: flex; flex-wrap: wrap; gap: 8px; }
-  .item { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 4px 3px 12px; cursor: grab; font-weight: 600; font-size: .9rem; }
+  .item { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: var(--pill); padding: 3px 4px 3px 12px; cursor: grab; font-weight: 600; font-size: .9rem; }
   .item .icon { border: 0; background: none; padding: 4px; display: grid; color: var(--muted); }
   .list :global(.held) { outline: 1.5px dashed var(--accent); }
   .error { color: var(--danger); margin: 0; }

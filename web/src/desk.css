@@ -1,7 +1,7 @@
 /* Shared by the Desk widgets (batch 2). */
 .desk { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
 .desk .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.desk .chip { border: 0; border-radius: 999px; padding: 7px 12px; font-size: .84rem; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); display: inline-flex; align-items: center; gap: 6px; }
+.desk .chip { border: 0; border-radius: var(--pill); padding: 7px 12px; font-size: .84rem; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); display: inline-flex; align-items: center; gap: 6px; }
 .desk .chip[aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--accent); }
 .desk .chip.danger { color: var(--danger); }
 .desk .list { display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; overscroll-behavior-y: contain; min-height: 0; flex: 1; }
@@ -11,8 +11,8 @@
 .desk .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .desk .small { color: var(--muted); font-size: .76rem; }
 .desk .note { color: var(--muted); font-size: .86rem; }
-.desk .primary { border: 0; border-radius: 12px; padding: 10px 14px; background: var(--accent); color: #fff; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-.desk .ghost { border: 0; background: none; color: var(--muted); padding: 6px; display: grid; place-items: center; border-radius: 8px; }
+.desk .primary { border: 0; border-radius: calc(12px * var(--round)); padding: 10px 14px; background: var(--accent); color: #fff; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.desk .ghost { border: 0; background: none; color: var(--muted); padding: 6px; display: grid; place-items: center; border-radius: calc(8px * var(--round)); }
 .desk input[type='range'] { flex: 1; min-width: 0; appearance: none; background: none; height: 2.2rem; margin: 0; touch-action: pan-y; cursor: pointer; }
 .desk input[type='range']::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--accent) var(--p), var(--line) var(--p)); }
 .desk input[type='range']::-moz-range-track { height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--accent) var(--p), var(--line) var(--p)); }

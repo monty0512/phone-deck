@@ -155,6 +155,16 @@ test('a phone can press buttons, but not write them', { timeout: 30_000 }, async
   const st = (await call('admin', 'GET', '/api/admin/state')).body;
   assert.deepEqual(groupsOf(st.control, thisSystem)![0].buttons.map((b: { id: string }) => b.id), ['refused', 'two', 'fails']);
   assert.equal(groupsOf(st.control, thisSystem)![0].buttons[0].steps.length, 2);
+  // Whole groups too: in another order, with buttons moved and taken out, but nothing left unnamed.
+  const { store } = (app as unknown as { o: { store: Store } }).o;
+  const mine = groupsOf(store.config.control, thisSystem)!, first = structuredClone(mine), b = (id: string, name: string) => ({ ...structuredClone(first[0].buttons[1]), id, name });
+  mine.push({ id: 'h', name: 'H', buttons: [b('h1', 'one'), b('h2', 'two')] }, { id: 'i', name: 'I', buttons: [b('i1', 'three')] });
+  const g = { id: 'g', buttons: ['fails', 'h1', 'refused'] };
+  for (const bad of [{ groups: [] }, { groups: [g] }, { groups: [g, { id: 'h', buttons: ['h2'] }], gone: { groups: ['i'] } }, { groups: [g, { id: 'h', buttons: ['h2', 'h2'] }], gone: { groups: ['i'], buttons: ['two'] } }, { groups: [g, { id: 'x', buttons: [] }], gone: { groups: ['h', 'i'], buttons: ['two'] } }]) assert.equal((await order(bad)).status, 400);
+  assert.equal((await order({ groups: [{ id: 'h', buttons: ['h2'] }, g], gone: { groups: ['i'], buttons: ['two'] } })).status, 200);
+  assert.deepEqual(groupsOf(store.config.control, thisSystem)!.map((x) => [x.id, ...x.buttons.map((y) => y.id)]), [['h', 'h2'], ['g', 'fails', 'h1', 'refused']]);
+  mine.splice(0, mine.length, ...first);
+  store.save();
   const ids = st.pages.map((p: { id: string }) => p.id);
   assert.equal((await order({ pages: ids.slice(1) })).status, 400);
   assert.equal((await order({ pages: [...ids].reverse() })).status, 200);
@@ -188,11 +198,17 @@ test('a phone changes pages, looks and app buttons, and nothing else', async () 
   const mine: Button = { id: 'danger', name: 'x', icon: 'bolt', steps: [{ type: 'command', command: 'echo 1' }] } as never;
   store.config.control = withGroups(buttonsBefore, thisSystem, [{ id: 'own', name: 'Own', buttons: [mine] }]);
   const group = 'own';
-  assert.ok((await call('panel', 'POST', '/api/edit/button', { group, target: 'cmd /c calc' }, as)).status >= 400);
-  assert.ok((await call('panel', 'POST', '/api/edit/button', { group, button: mine }, as)).status >= 400);
-  const gone = await call('panel', 'POST', '/api/edit/button', { group, remove: 'danger' }, as);
-  assert.deepEqual([gone.status, gone.body.error], [409, 'only-pc']);
+  const add = (from: object) => call('panel', 'POST', '/api/order', { groups: [{ id: group, buttons: ['danger', 'new'] }], set: { new: { name: 'N', icon: 'star', confirm: false, from } } }, as);
+  for (const bad of [{ target: 'cmd /c calc' }, { command: 'calc' }, { action: 'command' }, { url: 'file:///C:/Windows' }, { url: 'ms-settings:' }, { url: 'javascript:1' }]) assert.equal((await add(bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await call('panel', 'POST', '/api/edit/button', { group, button: mine }, as)).status, 404);
   assert.equal(groupsOf(store.config.control, thisSystem)![0].buttons.length, 1);
+  // One of the known actions, and a page of the web.
+  assert.equal((await add({ action: 'lock' })).status, 200);
+  assert.deepEqual(groupsOf(store.config.control, thisSystem)![0].buttons[1].steps, [{ type: 'system', action: 'lock' }]);
+  store.config.control = withGroups(buttonsBefore, thisSystem, [{ id: 'own', name: 'Own', buttons: [mine] }]);
+  assert.equal((await add({ url: 'https://example.com/a' })).status, 200);
+  assert.deepEqual(groupsOf(store.config.control, thisSystem)![0].buttons.map((b) => b.steps), [mine.steps, [{ type: 'url', url: 'https://example.com/a' }]]);
+  assert.equal((await call('panel', 'GET', '/api/pc-system', undefined, as)).body.system, thisSystem);
   store.config.control = buttonsBefore;
 });
 

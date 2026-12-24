@@ -114,19 +114,21 @@
 {/if}
 
 <style>
+  /* Short: whole lines only; the rest are there when it is opened. */
+  @container cell (max-height: 9.5rem) { .list.list { flex-wrap: wrap; overflow: hidden; } .list.list > * { width: 100%; box-sizing: border-box; } }
   /* One column: the state goes under the project, and the button is its sign alone. */
-  @container cell (max-width: 13rem) { .going, .word { display: none; } .add.add { flex: none; padding: 0; width: 44px; justify-content: center; } .list.list > div, .session.session { flex-wrap: wrap; row-gap: 0; } .list.list em { order: 3; border: 0 !important; padding: 0 !important; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .session > :global(svg:last-child) { display: none; } }
+  @container cell (max-width: 13rem) { .going, .word { display: none; } .add.add { flex: none; padding: 0; width: 44px; justify-content: center; } .list.list > div, .session.session { flex-wrap: wrap; row-gap: 0; } .list.list em { order: 3; flex: 1 0 100%; box-sizing: border-box; border: 0 !important; padding: 0 !important; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .session > :global(svg:last-child) { display: none; } }
   .plan { text-transform: capitalize; }
   b { font-weight: 500; color: var(--text); }
   .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .warn { color: var(--warn); }
   .bad { color: var(--danger); }
   .list { flex: 1; display: flex; flex-direction: column; }
-  .add { display: flex; align-items: center; gap: 4px; border: 1px solid var(--accent); color: var(--accent); background: none; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: .85rem; }
+  .add { display: flex; align-items: center; gap: 4px; border: 1px solid var(--accent); color: var(--accent); background: none; border-radius: var(--pill); padding: 4px 12px; font: inherit; font-size: .85rem; }
   .session { width: 100%; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; text-align: left; padding: 0; }
   .list > a, .list > div, .list > .session { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); min-height: 2.5rem; color: inherit; text-decoration: none; }
   .list > * > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .list :global(svg) { flex: none; }
   small { color: var(--muted); margin-left: 8px; font-size: .85em; }
-  em { font-style: normal; font-size: .8rem; display: inline-flex; align-items: center; gap: 3px; border: 1px solid currentColor; border-radius: 7px; padding: 1px 7px; white-space: nowrap; }
+  em { font-style: normal; font-size: .8rem; display: inline-flex; align-items: center; gap: 3px; border: 1px solid currentColor; border-radius: calc(7px * var(--round)); padding: 1px 7px; white-space: nowrap; }
 </style>

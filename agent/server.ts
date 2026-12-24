@@ -8,9 +8,12 @@ import path from 'node:path';
 import QRCode from 'qrcode';
 import { inside, type Page } from '../shared/layout.ts';
 import type { AdminState, CustomTheme, DiscordAction, Group, OpenApp, PairInfo, Settings, Step, Tasks } from '../shared/types.ts';
+import { table } from '../shared/actions.ts';
+import type { ReadyId } from '../shared/readygroups.ts';
 import { appButton, appsGroup, groupsOf, withGroups } from '../shared/systems.ts';
+import { AutoBackup } from './autobackup.ts';
 import { ownSettings, remember } from '../shared/designs.ts';
-import { callActions, discordActions, discordKeys, repeats } from '../shared/types.ts';
+import { callActions, discordActions, discordKeys, gameId, repeats } from '../shared/types.ts';
 import type { InstalledApp } from './desktop.ts';
 import { parseKeys } from './keys.ts';
 import { fetchPublic, type Fetched } from './fetcher.ts';
@@ -22,10 +25,10 @@ import { isCustomTheme, isTheme, mergeAi, mergeConnection, mergeSettings, type S
 import { Ai } from './ai.ts';
 import { Crew } from './crew.ts';
 import { Calendars, readCalendar } from './calendar.ts';
-import { forPanel, isMediaAction, isSystemAction, isTarget, isVolume, readControl, readSteps, runAll, runSteps, thisSystem, type Tools } from './control.ts';
+import { forPanel, isMediaAction, isSystemAction, isTarget, isVolume, isWeb, readControl, readSteps, runAll, runSteps, thisSystem, type Tools } from './control.ts';
 import { profileSteps, readBefore, readProfiles } from '../shared/profiles.ts';
 import { AppIcons, iconTarget } from './icons.ts';
-import { canAnswer, readPages, reorder } from './pages.ts';
+import { canAnswer, readPages, reorder, arrange } from './pages.ts';
 import { isAllowed, localAddresses, originOf } from './network.ts';
 import { describeAgent, findDevice, newDeviceKey, PairingCode } from './pairing.ts';
 import { programName } from './desktop.ts';
@@ -106,6 +109,7 @@ export class App {
   private readonly timer: ShutdownTimer;
   private readonly clip: ClipBook;
   private readonly files: FileBox;
+  private readonly backup: AutoBackup;
   autostart: boolean | null;
   /** Called when the language or the start with the system changes. */
   onchange: () => void = () => {};
@@ -121,6 +125,7 @@ export class App {
     this.timer = new ShutdownTimer((a) => this.sampler.desktop.system(a), async () => (await this.sampler.platform.media())?.playing ?? null, () => this.broadcast('timer', this.timer.state));
     this.clip = new ClipBook(this.sampler.desktop);
     this.files = new FileBox(() => o.store.config.settings.lang);
+    this.backup = new AutoBackup(o.store);
     this.admin = http.createServer((req, res) => this.handle(req, res, true));
     this.icons = new AppIcons(o.store.dir, (target) => this.idle(() => this.sampler.desktop.icon(target)));
   }
@@ -207,6 +212,7 @@ export class App {
 
   async stop(): Promise<void> {
     clearTimeout(this.draftTimer);
+    this.backup.stop();
     this.ai.stop();
     this.crew.stop();
     this.calendars.stop();
@@ -294,27 +300,6 @@ export class App {
     if (route === 'GET /api/edit/cities') {
       const q = (url.searchParams.get('q') ?? '').trim().slice(0, 80);
       try { return send(res, 200, q.length < 2 ? [] : await searchCity(q, store.config.settings.lang)); } catch { throw new HttpError(502, 'weather-service'); }
-    }
-    if (route === 'POST /api/edit/button') {
-      const { group, target, remove } = await readJson(req);
-      const g = this.groups.find((x) => x.id === group);
-      if (!g) throw new HttpError(404, 'no-group');
-      if (typeof remove === 'string') {
-        // One that does more than open an app cannot be made again from here.
-        if (g.buttons.find((b) => b.id === remove)?.steps.some((s) => s.type !== 'app')) throw new HttpError(409, 'only-pc');
-        g.buttons = g.buttons.filter((b) => b.id !== remove);
-      }
-      else {
-        // Only an app from this PC's own list: a phone cannot make a button run anything else.
-        const app = (await this.idle(() => this.installed())).find((a) => a.target === target);
-        if (!app) throw new HttpError(404, 'no-app');
-        if (g.buttons.length >= 40) throw new HttpError(400, 'too-many');
-        g.buttons = [...g.buttons, appButton(randomUUID(), app)];
-      }
-      store.save();
-      this.broadcast('buttons', this.buttons);
-      this.loadIcons(true);
-      return send(res, 200, { ok: true });
     }
     throw new HttpError(404, 'not-found');
   }
@@ -509,9 +494,9 @@ export class App {
     }
     if (route === 'GET /api/games') return send(res, 200, { list: (await desktop.games?.()) ?? null });
     if (route === 'GET /api/games/cover') {
-      const app = url.searchParams.get('app') ?? '';
-      if (!/^\d{1,10}$/.test(app)) throw new HttpError(400, 'bad-game');
-      const data = await desktop.gameCover?.(app);
+      const id = url.searchParams.get('id') ?? '';
+      if (!gameId.test(id)) throw new HttpError(400, 'bad-game');
+      const data = await desktop.gameCover?.(id);
       if (!data) throw new HttpError(404, 'no-cover');
       res.writeHead(200, { 'Content-Type': data[0] === 0x89 ? 'image/png' : 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'Content-Length': data.length });
       return res.end(data);
@@ -562,6 +547,7 @@ export class App {
       return send(res, 200, next);
     }
     // ---- Batch 5: the PC's search and pictures of its screens ----
+    if (route === 'GET /api/pc-system') return send(res, 200, { system: thisSystem });
     if (route === 'GET /api/search/apps') return send(res, 200, { list: await this.installed() });
     if (route === 'GET /api/search/icon') {
       const target = url.searchParams.get('target') ?? '';
@@ -601,7 +587,7 @@ export class App {
     }
     if (route === 'POST /api/games') {
       const { id } = await readJson(req);
-      if (typeof id !== 'string' || !/^((steam|app):\d{1,10}|epic:[\w.-]{1,100})$/.test(id)) throw new HttpError(400, 'bad-game');
+      if (typeof id !== 'string' || !gameId.test(id)) throw new HttpError(400, 'bad-game');
       return send(res, 200, { ok: (await desktop.launchGame?.(id)) ?? false });
     }
     if (route === 'POST /api/discord') {
@@ -718,7 +704,7 @@ export class App {
         store.config.profiles = { ...store.config.profiles, active, before: active ? before : null };
         store.save();
         this.broadcast('profiles', store.config.profiles);
-        return send(res, 200, { ok: failed === 0, failed });
+        return send(res, 200, { ok: !failed.length, failed });
       } finally { this.running.delete('profiles'); }
     }
     if (route === 'GET /api/notes') return send(res, 200, store.config.notes);
@@ -743,9 +729,9 @@ export class App {
       if (!app || app.started !== started) return send(res, 200, { result: 'gone' });
       return send(res, 200, { result: (await this.sampler.desktop.closeApp(pid)) ? 'ok' : 'failed' });
     }
-    // A panel can put the pages and the buttons in another order; it never sees or changes what they do.
+    // A panel can put the pages and the buttons in another order; it can take some out too, but never sees or changes what they do.
     if (route === 'POST /api/order') {
-      const { pages, group, buttons } = await readJson(req, 200_000);
+      const { pages, group, buttons, groups, gone, set } = await readJson(req, 200_000);
       if (pages !== undefined) {
         const own = device?.pages;
         const next = reorder(own ?? store.config.pages, pages, (p) => p.id);
@@ -754,6 +740,22 @@ export class App {
         else store.config.pages = next;
         store.save();
         this.broadcast('pages', (id: string | null) => this.pagesFor(id));
+        return send(res, 200, { ok: true });
+      }
+      if (groups !== undefined) {
+        const known = table(thisSystem), apps = Object.values(set ?? {}).some((x: any) => x?.from?.target !== undefined) ? await this.installed() : [];
+        const next = arrange(this.groups, groups, gone, set, (from: any) => {
+          if (typeof from.action === 'string') return Object.hasOwn(known.steps, from.action) ? [known.steps[from.action]] : null;
+          if (from.url !== undefined) return isWeb(from.url) ? [{ type: 'url', url: from.url }] : null;
+          // Only an app from this PC's own list.
+          const app = apps.find((a) => a.target === from.target);
+          return app ? [{ type: 'app', target: app.target, name: app.name.slice(0, 200) }] : null;
+        }, (which) => (Object.hasOwn(known.ready, which) ? known.ready[which as ReadyId]! : null));
+        if (!next) throw new HttpError(400, 'bad-order');
+        this.groups.splice(0, this.groups.length, ...next);
+        store.save();
+        this.broadcast('buttons', this.buttons);
+        if (set) this.loadIcons(true);
         return send(res, 200, { ok: true });
       }
       const g = this.groups.find((x) => x.id === group);
@@ -775,6 +777,13 @@ export class App {
 
     if (!admin) throw new HttpError(404, 'not-found');
     if (route === 'GET /api/admin/state') return send(res, 200, await this.state());
+    if (route === 'GET /api/admin/backup') return send(res, 200, this.backup.state);
+    if (route === 'POST /api/admin/backup') {
+      const { on } = await readJson(req);
+      if (typeof on !== 'boolean') throw new HttpError(400, 'bad-value');
+      this.backup.set(on);
+      return send(res, 200, this.backup.state);
+    }
     if (route === 'GET /api/admin/notices') {
       await this.notices.peek().catch(() => {});
       return send(res, 200, { access: process.platform === 'win32' ? this.notices.access || 'unknown' : 'unsupported', apps: [...new Set([...defaultNotify, ...this.notices.apps])] });

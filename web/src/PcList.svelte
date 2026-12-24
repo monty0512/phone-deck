@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { teach } from './tips.svelte.ts';
   import Apple from '@tabler/icons-svelte/icons/brand-apple';
   import Windows from '@tabler/icons-svelte/icons/brand-windows';
   import Terminal from '@tabler/icons-svelte/icons/terminal-2';
@@ -11,7 +12,8 @@
   import Lens from '@tabler/icons-svelte/icons/search';
   import Gear from '@tabler/icons-svelte/icons/settings';
   import Unplug from '@tabler/icons-svelte/icons/plug-connected-x';
-  import X from '@tabler/icons-svelte/icons/x';
+  import Trash from '@tabler/icons-svelte/icons/trash';
+  import Pin from '@tabler/icons-svelte/icons/bookmark';
   import Close from './Close.svelte';
   import { onDestroy, onMount } from 'svelte';
   import { native } from './dictation.ts';
@@ -31,6 +33,17 @@
   const list = $derived(pcs.now?.list ?? []);
   const left = $derived(Math.max(0, Math.floor(((pcs.now?.until ?? 0) - now) / 1000)));
   let known = new Set<string>();
+  /** The PC on screen, still only by command. */
+  const loose = $derived(list.find((p) => p.id === pcs.now?.viewing && p.state === 'on' && p.kept === false));
+  /** The one about to be deleted, and whether its own design goes too. */
+  let going = $state.raw<PcEntry | null>(null), design = $state(false);
+  function forget() {
+    const p = going!;
+    pcs.forget(p.id, design);
+    say(t('pcForgot', { name: p.name }));
+    going = null;
+    if (p.id === pcs.now?.viewing) onclose();
+  }
 
   onMount(() => { if (start) add(); });
   onMount(() => { const timer = setInterval(() => pcs.sync(), 1000); return () => clearInterval(timer); });
@@ -52,6 +65,8 @@
   function cancel() { adding = false; pcs.addEnd(); }
   function tap(p: PcEntry) {
     if (p.id === pcs.now?.viewing) return onclose();
+    if (p.calling) return;
+    if (p.state === 'off' && p.ready) return pcs.call(p);
     if (p.state === 'off') return add(p.name);
     onclose();
     pcs.open(p.id);
@@ -60,18 +75,23 @@
   const switches = [['keepOn', 'optKeepOn'], ['dim', 'optDim'], ['autoLock', 'optLock'], ['notices', 'optNotices']] as const;
   const turns = [['auto', 'rotAuto'], ['landscape', 'rotLand'], ['portrait', 'rotPort']] as const;
   const then = (what: () => void) => { onclose(); what(); };
-  const about = (p: PcEntry): Key => (p.id === pcs.now?.viewing ? (p.state === 'off' ? 'pcOff' : 'pcHere') : p.state === 'on' ? 'pcOn' : p.state === 'saved' ? 'pcSaved' : 'pcOff');
+  const about = (p: PcEntry): Key => (p.calling ? 'pcCalling' : p.state === 'off' && p.kept !== undefined ? (p.ready ? 'pcReady' : p.kept ? 'pcAway' : 'pcByCommand') : p.id === pcs.now?.viewing ? (p.state === 'off' ? 'pcOff' : 'pcHere') : p.state === 'on' ? 'pcOn' : p.state === 'saved' ? 'pcSaved' : 'pcOff');
+  onMount(() => { if (!adding) teach('pcs'); });
 </script>
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') onclose(); }} />
 <div class="back" role="presentation" onpointerdown={(e) => { if (e.target === e.currentTarget) onclose(); }}>
-  <div class="list" class:two={phone && !adding} role="dialog" aria-modal="true" aria-label={t('pcs')}>
+  <div class="list" class:two={phone && !adding && !going} role="dialog" aria-modal="true" aria-label={t('pcs')}>
     <div class="head">
-      {#if adding}<button class="plain" aria-label={t('pcs')} onclick={cancel}><Left size="1.2em" /></button>{/if}
-      <b>{adding ? back || t('pcAdd') : t('pcs')}</b>{#if phone && !adding}<b class="here">{t('thisPhone')}</b>{/if}
+      {#if adding || going}<button class="plain" aria-label={t('pcs')} onclick={() => { if (going) going = null; else cancel(); }}><Left size="1.2em" /></button>{/if}
+      <b>{going ? t('pcForgetAsk', { name: going.name }) : adding ? back || t('pcAdd') : t('pcs')}</b>{#if phone && !adding && !going}<b class="here">{t('thisPhone')}</b>{/if}
       <Close label={t('close')} onclick={onclose} />
     </div>
-    {#if adding}
+    {#if going}
+      <p>{t('pcForgetHelp')}</p>
+      {#if going.own}<label><span>{t('pcForgetDesign')}</span><input type="checkbox" role="switch" bind:checked={design} /></label>{/if}
+      <div class="foot end"><button class="go calm" onclick={() => (going = null)}>{t('cancel')}</button><button class="go drop" onclick={forget}>{t('pcForgetYes')}</button></div>
+    {:else if adding}
       {#if wrong}<p class="warn">{t(wrong === 'wifi' ? 'pcWifi' : 'pcBusy')}</p>
       {:else if left > 0 && command}
         <div class="systems">{#each systems as [id, name, Icon]}<button aria-pressed={system === id} onclick={() => pick(id)}><Icon size="1.2em" />{name}</button>{/each}</div>
@@ -87,15 +107,16 @@
         {@const here = p.id === pcs.now?.viewing}
         <div class="row" class:here>
           <button class="pc" aria-current={here ? 'true' : undefined} onclick={() => tap(p)}>
-            <i class:on={p.state === 'on'}></i>
+            <i class:on={p.state === 'on' || p.ready || p.calling}></i>
             <span class="who"><b>{p.name}</b><small>{t(about(p))}</small></span>
             {#if p.asks && !here}<span class="asks"><Shield size="1.1em" />{t('pcAsks')}</span>{/if}
             {#if here}<Check size="1.2em" />{/if}
           </button>
-          {#if p.state === 'off' && !here}<button class="plain" aria-label={t('pcForget', { name: p.name })} onclick={() => pcs.forget(p.id)}><X size="1.1em" /></button>{/if}
+          <button class="plain bin" aria-label={t('pcForget', { name: p.name })} onclick={() => { going = p; design = false; }}><Trash size="1.15em" /></button>
         </div>
       {/each}
       <button class="add" onclick={() => add()}><Plus size="1.2em" />{t('pcAdd')}</button>
+      {#if loose}<button class="add" onclick={() => then(() => pcs.keep(loose.id))}><Pin size="1.2em" />{t('pcKeep')}</button>{/if}
       {#if phone?.linked}
         <button class="add calm" onclick={() => then(() => pcs.settings())}><Gear size="1.2em" />{t('pcSettings')}</button>
         <button class="add calm" onclick={() => then(() => pcs.leave())}><Unplug size="1.2em" />{t('pcLeave')}</button>
@@ -114,12 +135,12 @@
 </div>
 
 <style>
-  .back { position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / .35); animation: fade .15s ease; }
-  .list { position: absolute; top: calc(env(safe-area-inset-top) + 40px); right: calc(env(safe-area-inset-right) + 10px); width: min(21rem, calc(100vw - 20px)); max-height: calc(100dvh - 54px); overflow-y: auto; overscroll-behavior: contain;
-    display: flex; flex-direction: column; gap: 4px; padding: 8px; background: linear-gradient(var(--card), var(--card)), var(--bg); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 14px 40px rgb(0 0 0 / .5); animation: drop .18s ease; }
+  .back { position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / .5); display: flex; align-items: center; justify-content: center; padding: var(--around); }
+  .list { width: min(24rem, 100%); max-height: 100%; overflow-y: auto; overscroll-behavior: contain;
+    display: flex; flex-direction: column; gap: 4px; padding: 8px; background: linear-gradient(var(--card), var(--card)), var(--bg); border: 1px solid var(--line); border-radius: calc(16px * var(--round)); box-shadow: 0 14px 40px rgb(0 0 0 / .5); }
   .col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .list.two { width: min(44rem, calc(100vw - 20px)); }
-  @media (orientation: landscape) { .list.two { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 0; top: calc(env(safe-area-inset-top) + 8px); max-height: calc(100dvh - 16px); } .two .head { grid-column: 1 / -1; } .head b.here { display: block; flex: 1.2; padding-left: 14px; } .phone h3 { display: none; } .phone { border-left: 1px solid var(--line); margin-left: 8px; padding-left: 8px; } }
+  .list.two { width: min(44rem, 100%); }
+  @media (orientation: landscape) { .list.two { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 0; } .two .head { grid-column: 1 / -1; } .head b.here { display: block; flex: 1.2; padding-left: 14px; } .phone h3 { display: none; } .phone { border-left: 1px solid var(--line); margin-left: 8px; padding-left: 8px; } }
   @media (orientation: portrait) { .phone { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; } }
   h3 { margin: 4px 10px 0; font-size: .85rem; font-weight: 600; color: var(--muted); }
   label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 0 10px; }
@@ -128,7 +149,7 @@
   input:checked { background: var(--accent); }
   input:checked::after { left: 22px; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-  .row { display: flex; align-items: center; border-radius: 12px; }
+  .row { display: flex; align-items: center; border-radius: calc(12px * var(--round)); }
   .row.here { background: color-mix(in srgb, var(--accent) 14%, transparent); }
   button { font: inherit; color: inherit; background: none; border: 0; }
   .pc { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 12px; text-align: left; }
@@ -151,13 +172,14 @@
   .head b.here { display: none; }
   p { margin: 0; padding: 0 8px; font-size: .9rem; color: var(--muted); }
   .warn { color: var(--warn); padding-bottom: 8px; }
-  code { margin: 6px 4px; padding: 14px 8px; border-radius: 10px; background: #000; color: #7bd88f; text-align: center; font-size: .95rem; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
+  code { margin: 6px 4px; padding: 14px 8px; border-radius: calc(10px * var(--round)); background: #000; color: #7bd88f; text-align: center; font-size: .95rem; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
   .systems { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 2px 4px 8px; }
-  .systems button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; font-size: .9rem; }
+  .systems button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border: 1px solid var(--line); border-radius: calc(10px * var(--round)); font-size: .9rem; }
   .systems [aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  .bin { color: var(--danger); }
+  .foot.end { justify-content: flex-end; padding-top: 10px; }
+  .go.calm { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+  .go.drop { background: var(--danger); color: #fff; }
   .foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 4px 4px 8px; font-size: .85rem; color: var(--muted); }
-  .go { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px 16px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
-  @keyframes fade { from { opacity: 0; } }
-  @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
-  @media (prefers-reduced-motion: reduce) { .back, .list { animation: none; } }
+  .go { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px 16px; border-radius: var(--pill); background: var(--accent); color: var(--on-accent); font-weight: 600; }
 </style>
