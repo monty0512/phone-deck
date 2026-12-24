@@ -114,9 +114,14 @@ test('held over another group a button goes into it, and is left where it is wan
     await p.run("dispatchEvent(new CustomEvent('config-open',{detail:'buttons'}))"); await until("document.querySelector('.keys [data-sort]')"); await p.wait(500);
     const before = await names(), [l, t, r, b] = await box('.keys [data-sort]'), a: [number, number] = [(l + r) / 2, (t + b) / 2];
     const [tl, tt, tr, tb] = await box('.tabs [data-into]'), tab: [number, number] = [(tl + tr) / 2, (tt + tb) / 2], into = await p.run<string>("document.querySelector('.tabs [data-into]').dataset.sort");
+    // Timed in the page: how long one more step of the test takes depends on the computer.
+    await p.run(`(()=>{const tab=document.querySelector('.tabs [data-sort="${into}"]');window.held=[0,0];
+      addEventListener('pointermove',(e)=>{const r=tab.getBoundingClientRect();if(!held[0]&&e.clientX>r.left&&e.clientX<r.right&&e.clientY>r.top&&e.clientY<r.bottom)held[0]=performance.now()},true);
+      new MutationObserver(()=>{held[1]||=performance.now()}).observe(tab,{attributes:true,attributeFilter:['aria-pressed']})})()`);
     await p.touch('touchStart', ...a); await p.wait(330); await slide(a, tab); await p.wait(200); await shot('group-1');
-    assert.notEqual(await now(), into, 'too soon');
-    await p.wait(700);
+    await until('held[1]'); await p.wait(200);
+    const held = await p.run<number>('held[0]?held[1]-held[0]:0');
+    assert.ok(held > 500, `too soon: ${held} ms`);
     assert.equal(await now(), into);
     const there = await names();
     assert.equal(there.at(-1), before[0]);

@@ -26,7 +26,9 @@ jobs:
       - run: npm run build
       - shell: bash
         run: |
-          npm test > test.txt 2>&1 && ok=1 || ok=0
+          # The Intel Mac is slow: with fewer browsers at a time each has what it needs.
+          few=${{ matrix.os == 'macos-15-intel' && '--test-concurrency=2' || '' }}
+          node --test --test-timeout=240000 $few "test/*.test.ts" > test.txt 2>&1 && ok=1 || ok=0
           cat test.txt
           [ $ok = 1 ] || { echo "::error title=test::$(grep -E -A25 '^ *(✖|not ok)' test.txt | tail -c 3000 | perl -pe 's/%/%25/g; s/\r?\n/%0A/g')"; exit 1; }
       # Music, windows, keys, games and sound, on a Mac nobody is using.

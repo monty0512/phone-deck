@@ -33,6 +33,8 @@ export async function openPage(first: string) {
     const cdp = (method: string, params = {}) => new Promise<any>((r) => { asked.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
     await cdp('Page.enable'); await cdp('Runtime.enable');
     await cdp('Page.addScriptToEvaluateOnNewDocument', { source: first });
+    // DESKPILOT_SLOW=8 looks as a computer eight times slower would.
+    if (process.env.DESKPILOT_SLOW) await cdp('Emulation.setCPUThrottlingRate', { rate: Number(process.env.DESKPILOT_SLOW) });
     return {
       wait, stop, errors,
       size: (width: number, height: number) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true }),
