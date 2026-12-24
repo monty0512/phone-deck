@@ -74,7 +74,7 @@ export const library: [Section, [WidgetType, Key, typeof Clock][]][] = [
   ['games', [['game', 'w_game', Gamepad], ['games', 'w_games', Cards], ['chat', 'w_chat', Twitch]]],
   ['ai', [['claude', 'ai', Claude], ['agents', 'agents', Terminal], ['ask', 'ask', Bubble], ['usage', 'claudeUsage', Bars], ['copilot', 'ai', Copilot], ['codex', 'ai', Codex], ['github', 'ai', Github]]],
   ['work', [['meeting', 'w_meeting', MeetingIcon], ['mic', 'mic', Mic], ['discord', 'w_call', DiscordIcon], ['obs', 'recording', Video], ['windows', 'windows', AppWindow], ['notes', 'notes', Checklist], ['note', 'note', Note], ['clipboard', 'clipboard', ClipboardIcon], ['files', 'sendFiles', FileUpload], ['translator', 'w_translator', Language]]],
-  ['control', [['button', 'w_button', Square], ['buttons', 'w_buttons', Grid], ['capture', 'w_capture', Camera], ['lock', 'lock', Lock], ['profiles', 'profiles', Bolt], ['system', 'systemMedia', Gear], ['stack', 'w_stack', StackIcon], ['config', 'w_config', Tune]]],
+  ['control', [['button', 'w_button', Square], ['buttons', 'w_buttons', Grid], ['app', 'w_app', AppWindow], ['capture', 'w_capture', Camera], ['lock', 'lock', Lock], ['profiles', 'profiles', Bolt], ['system', 'systemMedia', Gear], ['stack', 'w_stack', StackIcon], ['config', 'w_config', Tune]]],
 ];
 /** What people may type for each, besides its name, in both languages. */
 const words: Partial<Record<WidgetType, string>> = {
@@ -84,7 +84,7 @@ const words: Partial<Record<WidgetType, string>> = {
   now: 'inicio resumen home', clock: 'hora time fecha date', weather: 'temperatura lluvia rain forecast pronostico', calendar: 'fecha date mes month agenda eventos', glance: 'reunion meeting agenda evento proximo next', news: 'titulares periodico headlines rss', sports: 'partido futbol match soccer nba marcador score', parcels: 'envio pedido package tracking seguimiento', market: 'acciones stocks bolsa crypto dinero', pomodoro: 'concentracion focus enfoque temporizador timer', frame: 'fotos photos album imagen', home: 'luces lights casa smart tv',
   game: 'fps juego jugando frames', games: 'biblioteca library steam epic riot xbox battle.net ea ubisoft gog tienda store abrir', chat: 'twitch stream directo', claude: 'ia ai limites limits uso usage anthropic', agents: 'permisos permissions claude code terminal', ask: 'claude pregunta chat ia ai', usage: 'tokens claude ia', copilot: 'ia ai github', codex: 'openai ia ai', github: 'pull request codigo code ci',
   meeting: 'reunion videollamada zoom meet teams camara', mic: 'microfono microphone silenciar mute', discord: 'llamada call voz voice', obs: 'grabar record stream escena directo', windows: 'ventanas apps abiertas cambiar', notes: 'lista pendientes todo tareas', note: 'texto recordatorio reminder', clipboard: 'copiar pegar copy paste portapapeles', files: 'enviar archivos send transfer', translator: 'traducir translate idioma',
-  button: 'app abrir atajo shortcut launch', buttons: 'apps grupo carpeta atajos folder', capture: 'pantallazo screenshot foto pantalla', lock: 'bloqueo seguridad candado security', profiles: 'modo escena mode scene', system: 'multimedia suspender apagar', stack: 'pila varios carrusel', config: 'ajustes settings editar',
+  button: 'app abrir atajo shortcut launch', buttons: 'apps grupo carpeta atajos folder', app: 'ventana programa vivo espejo segunda pantalla auxiliar monitor window mirror second screen', capture: 'pantallazo screenshot foto pantalla', lock: 'bloqueo seguridad candado security', profiles: 'modo escena mode scene', system: 'multimedia suspender apagar', stack: 'pila varios carrusel', config: 'ajustes settings editar',
 };
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 /** The widgets that answer to all the words typed, those with it in their name first. */
@@ -99,7 +99,7 @@ export function seekWidgets(query: string, t: T): WidgetType[] {
   return hits.filter((h) => h.rank < 2).sort((a, b) => a.rank - b.rank).map((h) => h.type);
 }
 /** What most people want first; what this PC does not have goes out. */
-const usual: WidgetType[] = ['media', 'vitals', 'now', 'volume', 'clock', 'weather', 'cpu', 'temp', 'glance', 'mic', 'buttons', 'claude', 'game', 'games', 'calendar', 'capture', 'notes', 'screens', 'obs', 'lock'];
+const usual: WidgetType[] = ['media', 'vitals', 'now', 'volume', 'clock', 'weather', 'cpu', 'temp', 'glance', 'mic', 'buttons', 'claude', 'game', 'games', 'calendar', 'app', 'capture', 'notes', 'screens', 'obs', 'lock'];
 export const forYou = (has: (type: WidgetType) => boolean): WidgetType[] => usual.filter(has).slice(0, 14);
 
 /** The size a widget is offered at, in cells: the one it usually has, or in a free place (`fits`) the largest there is room for. */
@@ -120,9 +120,9 @@ const keys = new Map(library.flatMap(([, list]) => list.map(([type, key]) => [ty
 export const widgetName = (type: WidgetType, t: T) => brands[type] ?? t(keys.get(type)!);
 
 const usualPages = allPages();
-const twoWide: WidgetType[] = ['note', 'calendar', 'game', 'games', 'visualizer', 'chat', 'speed', 'status', 'news', 'parcels', 'sports', 'home', 'translator', 'frame', 'capture', 'ask', 'computers', 'lyrics', 'stack'];
+const twoWide: WidgetType[] = ['note', 'calendar', 'game', 'games', 'visualizer', 'chat', 'speed', 'status', 'news', 'parcels', 'sports', 'home', 'translator', 'frame', 'capture', 'app', 'ask', 'computers', 'lyrics', 'stack'];
 /** A month, covers or a list need height: they start two rows tall. */
-const twoTall: WidgetType[] = ['calendar', 'games', 'chat', 'status', 'news', 'parcels', 'sports', 'translator', 'frame', 'computers', 'lyrics', 'stack', 'now', 'player', 'config'];
+const twoTall: WidgetType[] = ['calendar', 'games', 'chat', 'status', 'news', 'parcels', 'sports', 'translator', 'frame', 'app', 'computers', 'lyrics', 'stack', 'now', 'player', 'config'];
 /** A widget just added, as wide as where it usually is. */
 export function freshWidget(type: WidgetType, form: Form, id: string = crypto.randomUUID()): Placed {
   const find = (f: Form) => usualPages.flatMap((p) => p[f]).find((w) => w.type === type);

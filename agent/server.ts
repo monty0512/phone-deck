@@ -627,6 +627,19 @@ export class App {
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'Content-Length': data.length });
       return res.end(data);
     }
+    if (route === 'GET /api/windows/live') {
+      const q = (k: string) => url.searchParams.get(k) ?? '', id = q('id'), seen = q('seen'), px = Number(q('px'));
+      const [x, y, w, h] = ['x', 'y', 'w', 'h'].map((k) => (q(k) ? Number(q(k)) : NaN));
+      if (!/^\d{1,20}$/.test(id) || !/^([0-9a-f]{32})?$/.test(seen) || !Number.isInteger(px) || px < 16 || px > 2000 || [x, y, w, h].some((n) => !(n >= 0 && n <= 1))) throw new HttpError(400, 'bad-window');
+      if (!desktop.live) throw new HttpError(501, 'only-windows');
+      const p = await desktop.live(id, { x, y, w, h, px, seen });
+      if (!p || (p.state !== 'ok' && p.state !== 'same')) throw new HttpError(p?.state === 'gone' ? 404 : p?.state === 'min' ? 409 : 502, p?.state ?? 'failed');
+      const head = { 'Cache-Control': 'no-store', 'X-Window': `${p.width},${p.height},${p.mark}` };
+      if (p.state === 'same') { res.writeHead(204, head); return res.end(); }
+      const data = Buffer.from(p.data ?? '', 'base64');
+      res.writeHead(200, { ...head, 'Content-Type': 'image/jpeg', 'Content-Length': data.length });
+      return res.end(data);
+    }
     if (route === 'GET /api/windows/tabs') {
       const id = url.searchParams.get('id') ?? '';
       if (!/^\d{1,20}$/.test(id)) throw new HttpError(400, 'bad-window');

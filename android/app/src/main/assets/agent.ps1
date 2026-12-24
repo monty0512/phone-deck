@@ -71,6 +71,9 @@ public static class DpLink {
         try { return Send(path, body, timeout, null); } finally { Interlocked.Exchange(ref posted, DateTime.UtcNow.Ticks); }
     }
 
+    /* On a connection of its own, so what is slow or many there does not hold back the readings. */
+    public static string Side(string path, string body, int timeout) { return Send(path, body, timeout, "side"); }
+
     /* Beside the readings: Windows may take seconds to bring the browser up. */
     public static void Open(string address) {
         Thread t = new Thread(delegate () { try { System.Diagnostics.Process.Start(address); } catch { } });
@@ -607,6 +610,26 @@ $claudeScript = {
     @{ out = $out }
 }
 
+# The windows someone looks at on the phone: it asks for the next piece, and gets it. With nobody looking it ends by itself.
+$liveScript = {
+    param($link, $wins)
+    $out = '{}'; $idle = 0; $fails = 0
+    while ($true) {
+        try { $a = $link::Side('/pc/live', $out, 9000) | ConvertFrom-Json; $fails = 0 }
+        catch { $out = '{}'; if ((++$fails) -gt 3) { return }; Start-Sleep -Milliseconds 400; continue }
+        $out = '{}'
+        $j = $a.job
+        if (-not $j) {
+            if ((++$idle) -lt 5) { continue }
+            try { [void]$link::Side('/pc/live', '{"bye":true}', 3000) } catch { }
+            return
+        }
+        $idle = 0
+        $r = try { $wins::Live("$($j.id)", [double]$j.x, [double]$j.y, [double]$j.w, [double]$j.h, [int]$j.px, "$($j.seen)") } catch { @{ state = 'failed' } }
+        $out = '{"n":' + [int]$j.n + ',"result":' + (ConvertTo-Json $r -Compress) + '}'
+    }
+}
+
 # Codex writes its limits and its progress into its own session logs. Only the lines that matter leave the PC.
 function Read-Codex {
     $dir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
@@ -754,6 +777,15 @@ function Invoke-Order($o) {
         }
         'screens' { if (-not $native) { return @{ list = $null } }; return @{ list = @($DpScreens::List()); mode = $DpScreens::CurrentMode() } }
         'thumb' { if (-not $native) { return @{ data = $null } }; return @{ data = $DpWins::Thumb("$($o.id)", [int]$o.width) } }
+        'live' {
+            if (-not $native) { return @{ ok = $false } }
+            if ($script:liveLine -and -not $script:liveLine.handle.IsCompleted) { return @{ ok = $true } }
+            if ($script:liveLine) { $script:liveLine.ps.Dispose() }
+            $ps = [powershell]::Create()
+            [void]$ps.AddScript($liveScript).AddArgument($DpLink).AddArgument($DpWins)
+            $script:liveLine = @{ ps = $ps; handle = $ps.BeginInvoke() }
+            return @{ ok = $true }
+        }
         'tabs' { if (-not $native) { return @{ list = $null } }; $t = $DpTabs::List("$($o.id)"); return @{ list = $(if ($t -ne $null) { ,@($t) } else { $null }) } }
         'tab' { return @{ ok = ($native -and $DpTabs::Act("$($o.id)", [int]$o.i, "$($o.name)", "$($o.action)")) } }
         # A profile: every change on its own, so one that fails does not stop the rest.
@@ -942,4 +974,4 @@ while ($true) {
     if ($left -gt 0) { Start-Sleep -Milliseconds ([int]$left) }
 }
 # However it ends (closed from the phone, connection lost, Ctrl+C), nothing Claude was doing goes on alone.
-} finally { $DpLink::Beat($false); if ($script:DpCrew) { $script:DpCrew::Close() }; if ($DpCalls) { try { $DpCalls::Close() } catch { } } }
+} finally { $DpLink::Beat($false); if ($script:liveLine) { try { [void]$script:liveLine.ps.BeginStop($null, $null) } catch { } }; if ($script:DpCrew) { $script:DpCrew::Close() }; if ($DpCalls) { try { $DpCalls::Close() } catch { } } }

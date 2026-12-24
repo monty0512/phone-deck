@@ -1,4 +1,4 @@
-import type { BrowserTab, DisplayMode, ScreenInfo, WindowAction } from '../shared/desk.ts';
+import type { BrowserTab, DisplayMode, LivePart, LivePicture, ScreenInfo, WindowAction } from '../shared/desk.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FoundFile } from '../shared/search.ts';
@@ -69,6 +69,15 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
 }
 `;
 
+/** Follows the windows someone looks at on a panel. Several pictures a second, so neither a button nor a reading waits behind them. */
+const viewer = `${script.slice(0, script.indexOf('while ('))}
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+  $a = $null
+  try { $r = ConvertFrom-Json $line; $a = [DeskPilot.Wins]::Live([string]$r.id, [double]$r.x, [double]$r.y, [double]$r.w, [double]$r.h, [int]$r.px, [string]$r.seen) } catch { }
+  if ($null -eq $a) { [Console]::Out.WriteLine('null') } else { [Console]::Out.WriteLine((ConvertTo-Json $a -Compress)) }
+}
+`;
+
 /** PowerShell reads its input in the system's old code page, so anything beyond ASCII goes escaped. */
 const ascii = (v: unknown) => JSON.stringify(v).replace(/[\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 
@@ -76,7 +85,16 @@ export class WindowsDesktop implements Desktop {
   // Separate from the readings: a slow one must not hold back a button.
   private readonly shell = new PowerShell(script);
   private ask(request: object): Promise<any> { return this.shell.ask(ascii(request)); }
-  stop(): void { this.shell.stop(); }
+  private readonly viewer = new PowerShell(viewer);
+  private idle: ReturnType<typeof setTimeout> | undefined;
+  stop(): void { clearTimeout(this.idle); this.viewer.stop(); this.shell.stop(); }
+  live(id: string, part: LivePart): Promise<LivePicture | null> {
+    // Nobody looking for a while: it goes, and comes back when it is needed.
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => this.viewer.stop(), 60_000);
+    this.idle.unref?.();
+    return this.viewer.ask(ascii({ id, ...part }));
+  }
 
   audio() { return this.ask({ do: 'audio' }) as Promise<Audio | null>; }
   async setVolume(target: string, { volume, muted }: VolumeChange) {

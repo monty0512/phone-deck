@@ -707,6 +707,67 @@ namespace DeskPilot {
       } catch { return null; }
     }
 
+    [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [ThreadStatic] static Bitmap sheet;
+
+    /// A piece of a window as it looks now, for the panel to follow it: x, y, w and h are parts of the whole (0 to 1) and `px` the
+    /// width wanted. `seen` is the mark of the last picture: nothing travels while it is still the same.
+    /// state: ok, same, min (minimized: Windows does not draw it), gone or failed.
+    public static Hashtable Live(string id, double x, double y, double w, double h, int px, string seen) {
+      long n;
+      if (!long.TryParse(id, out n)) return State("gone");
+      var hwnd = new IntPtr(n);
+      if (!IsWindow(hwnd) || !Apps.Windows().Exists(o => o.Hwnd == hwnd)) return State("gone");
+      if (IsIconic(hwnd)) return State("min");
+      IntPtr was = IntPtr.Zero;
+      // In real pixels, whatever the screen's scale: small letters need them all.
+      try { was = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { }
+      try {
+        Screens.Rect r, f;
+        if (!GetWindowRect(hwnd, out r)) return State("gone");
+        if (DwmGetWindowAttribute(hwnd, 9, out f, Marshal.SizeOf(typeof(Screens.Rect))) != 0) f = r;
+        int ww = r.Right - r.Left, wh = r.Bottom - r.Top;
+        if (ww < 20 || wh < 20 || ww > 16000 || wh > 16000) return State("failed");
+        if (sheet == null || sheet.Width != ww || sheet.Height != wh) { if (sheet != null) sheet.Dispose(); sheet = null; sheet = new Bitmap(ww, wh, PixelFormat.Format32bppRgb); }
+        using (var g = Graphics.FromImage(sheet)) {
+          var hdc = g.GetHdc();
+          bool ok = PrintWindow(hwnd, hdc, 2);
+          g.ReleaseHdc(hdc);
+          if (!ok) return State("failed");
+        }
+        var all = new Rectangle(Math.Max(0, f.Left - r.Left), Math.Max(0, f.Top - r.Top), Math.Min(ww, f.Right - f.Left), Math.Min(wh, f.Bottom - f.Top));
+        if (all.Width < 20 || all.Height < 20 || all.Right > ww || all.Bottom > wh) all = new Rectangle(0, 0, ww, wh);
+        x = Math.Max(0, Math.Min(.98, x)); y = Math.Max(0, Math.Min(.98, y)); w = Math.Max(.02, Math.Min(1 - x, w)); h = Math.Max(.02, Math.Min(1 - y, h));
+        var part = new Rectangle(all.X + (int)(x * all.Width), all.Y + (int)(y * all.Height), Math.Max(8, (int)Math.Round(w * all.Width)), Math.Max(8, (int)Math.Round(h * all.Height)));
+        part.Intersect(all);
+        // Never larger than it is there: that only weighs more.
+        int tw = Math.Max(8, Math.Min(part.Width, Math.Min(2000, px))), th = Math.Max(1, (int)Math.Round(part.Height * (double)tw / part.Width));
+        using (var small = new Bitmap(tw, th, PixelFormat.Format24bppRgb)) {
+          using (var g = Graphics.FromImage(small)) {
+            g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+            g.InterpolationMode = tw == part.Width ? System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor : System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+            g.DrawImage(sheet, new Rectangle(0, 0, tw, th), part, GraphicsUnit.Pixel);
+          }
+          using (var ms = new MemoryStream()) {
+            var codec = Array.Find(ImageCodecInfo.GetImageEncoders(), c => c.MimeType == "image/jpeg");
+            var q = new EncoderParameters(1);
+            q.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 78L);
+            small.Save(ms, codec, q);
+            var bytes = ms.ToArray();
+            string mark;
+            using (var md5 = System.Security.Cryptography.MD5.Create()) mark = BitConverter.ToString(md5.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+            var a = State(mark == seen ? "same" : "ok");
+            a["mark"] = mark; a["width"] = all.Width; a["height"] = all.Height;
+            if (mark != seen) a["data"] = Convert.ToBase64String(bytes);
+            return a;
+          }
+        }
+      } catch { return State("failed"); }
+      finally { if (was != IntPtr.Zero) SetThreadDpiAwarenessContext(was); }
+    }
+    static Hashtable State(string state) { return new Hashtable { { "state", state } }; }
+
     static bool Next(IntPtr hwnd) {
       var all = Screens.All();
       if (all.Count < 2) return false;

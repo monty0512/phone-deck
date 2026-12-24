@@ -1,5 +1,8 @@
 <script lang="ts">
+  import type { WindowInfo } from '../../shared/desk.ts';
   import type { Placed } from '../../shared/layout.ts';
+  import { api } from './api.ts';
+  import { appOf, sourceOf } from './appview.ts';
   import { native as phoneApp } from './dictation.ts';
   import type { Key, T } from './i18n.ts';
   import { widgetName } from './library.ts';
@@ -26,6 +29,9 @@
     const got = JSON.parse(phoneApp.albums());
     albums = Array.isArray(got) ? got : 'permission';
   }
+  /** The apps open on the PC, once each. */
+  let open = $state.raw<[string, string][] | null>(null);
+  $effect(() => { if (w.type === 'app') void api<{ list: WindowInfo[] | null }>('GET', '/api/windows').then((r) => { open = [...new Map((r.list ?? []).map((x): [string, string] => [sourceOf(x), x.app]))]; }, () => {}); });
   const fromPhone = $derived(w.source.startsWith('phone:'));
   $effect(() => { if (w.type !== 'frame') return; if (fromPhone && !albums) loadAlbums(); addEventListener('phonedeck-photos', loadAlbums); return () => removeEventListener('phonedeck-photos', loadAlbums); });
   const putNews = (n: NewsChoice) => edit({ look: w.look === 'here' ? '' : w.look, source: writeNews(n) });
@@ -54,6 +60,8 @@
     <label class="field"><span>{t('chatChannel')}</span><input maxlength="60" value={w.source} placeholder="mi_canal" autocapitalize="off" autocomplete="off" spellcheck="false" oninput={(e) => edit({ source: e.currentTarget.value }, 'source')} /></label>
   {:else if w.type === 'discord'}<small>{t('discordHelp')}</small>
   {:else if w.type === 'speed'}<small>{t('speedHelp')}</small>
+  {:else if w.type === 'app'}<small>{t('appHelp')}</small>
+    {#if open}{@render one(t('appPick'), [...(w.source && !open.some((x) => x[0] === w.source) ? [[w.source, appOf(w.source).name] as [string, string]] : []), ...open])}{/if}
   {:else if w.type === 'capture'}<small>{t('captureHelp')}</small>
   {:else if w.type === 'parcels'}<small>{t('parcelHelp')}</small>
   {:else if w.type === 'status'}{@render several('statusWhich', services.map((s) => [s.id, s.name]), defaultServices, 12)}

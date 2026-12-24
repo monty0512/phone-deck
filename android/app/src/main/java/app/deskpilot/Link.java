@@ -627,6 +627,7 @@ final class Link {
         if (!req.method.equals("POST")) { reply.json(405, "{\"error\":\"method\"}"); return; }
         // Busy with an order or a slow reading, and still there.
         if (req.path.equals("/pc/alive")) { s.alive(); reply.json(200, "{}"); return; }
+        if (req.path.equals("/pc/live")) { s.follow(new JSONObject(req.text()), reply); return; }
         if (!req.path.equals("/pc/sync")) { reply.json(404, "{\"error\":\"not-found\"}"); return; }
         s.sync(new JSONObject(req.text()), reply);
     }
@@ -775,6 +776,13 @@ final class Link {
         private final List<String> orders = new ArrayList<>();
         private final java.util.Map<Integer, JSONObject> results = new java.util.HashMap<>();
         private int nextOrder;
+        /**
+         * The windows someone looks at go on a line of their own, beside the readings: the PC asks for the next piece wanted
+         * and brings it back. `follower` is when that line was last heard, 0 when there is none.
+         */
+        private final java.util.ArrayDeque<JSONObject> jobs = new java.util.ArrayDeque<>();
+        private final java.util.Map<Integer, JSONObject> shots = new java.util.HashMap<>();
+        private long follower;
         private boolean leaving;
         /** Taken off the phone's list while it was connected: it goes as soon as it has left. */
         private volatile boolean gone;
@@ -812,7 +820,7 @@ final class Link {
         private void aiChanged() { try { tell("ai", ai.state().toString()); } catch (Exception ignored) { } }
 
         /** With the lock held. */
-        private void reset() { orders.clear(); results.clear(); }
+        private void reset() { orders.clear(); results.clear(); jobs.clear(); shots.clear(); follower = 0; }
 
         private void hangUp() {
             for (Feed f : streams) f.close();
@@ -947,6 +955,46 @@ final class Link {
                 while (!results.containsKey(id) && on && epoch == mine && System.currentTimeMillis() < until) lock.wait(Math.max(1, until - System.currentTimeMillis()));
                 return results.remove(id);
             }
+        }
+
+        /** A piece of a window as it looks now; null when the PC did not answer. */
+        private JSONObject picture(JSONObject job) throws Exception {
+            synchronized (lock) {
+                if (!on) return null;
+                int n = ++nextOrder, mine = epoch;
+                long now = System.currentTimeMillis(), until = now + 9000;
+                jobs.add(job.put("n", n));
+                if (now - follower > 12_000) {
+                    follower = now;
+                    orders.add(new JSONObject().put("type", "order").put("id", ++nextOrder).put("order", new JSONObject().put("do", "live")).toString());
+                }
+                lock.notifyAll();
+                while (!shots.containsKey(n) && on && epoch == mine && System.currentTimeMillis() < until) lock.wait(Math.max(1, until - System.currentTimeMillis()));
+                jobs.remove(job);
+                return shots.remove(n);
+            }
+        }
+
+        /** The PC's line for them: what it brings, and the next one it has to look at. */
+        private void follow(JSONObject in, Http.Reply reply) throws Exception {
+            JSONObject next = null;
+            synchronized (lock) {
+                follower = in.optBoolean("bye") ? 0 : System.currentTimeMillis();
+                JSONObject r = in.optJSONObject("result");
+                if (r != null) {
+                    // One nobody waits for any more is not kept.
+                    if (shots.size() > 20) shots.clear();
+                    shots.put(in.optInt("n"), r);
+                    lock.notifyAll();
+                }
+                if (follower > 0) {
+                    long until = System.currentTimeMillis() + 5000;
+                    while (on && jobs.isEmpty() && System.currentTimeMillis() < until) lock.wait(Math.max(1, until - System.currentTimeMillis()));
+                    next = jobs.poll();
+                    follower = System.currentTimeMillis();
+                }
+            }
+            reply.json(200, next == null ? "{}" : "{\"job\":" + next + "}");
         }
 
         /** The panel, and with `admin` also the settings page: the same routes a Phone Deck PC serves. */
@@ -1693,6 +1741,19 @@ final class Link {
                     String data = r == null || r.isNull("data") ? "" : r.optString("data", "");
                     if (data.isEmpty()) { reply.json(404, "{\"error\":\"no-thumb\"}"); return true; }
                     reply.send(200, "image/jpeg", android.util.Base64.decode(data, android.util.Base64.DEFAULT));
+                    return true;
+                }
+                case "GET /api/windows/live": {
+                    JSONObject job = new JSONObject();
+                    boolean good = req.param("id").matches("\\d{1,20}") && req.param("seen").matches("([0-9a-f]{32})?") && req.param("px").matches("\\d{2,4}") && Integer.parseInt(req.param("px")) <= 2000;
+                    for (String k : new String[] { "x", "y", "w", "h" }) { good = good && req.param(k).matches("0(\\.\\d{1,8})?|1(\\.0{1,8})?"); if (good) job.put(k, Double.parseDouble(req.param(k))); }
+                    if (!good) { reply.json(400, "{\"error\":\"bad-window\"}"); return true; }
+                    if (!system.equals("windows")) { reply.json(501, "{\"error\":\"only-windows\"}"); return true; }
+                    JSONObject r = picture(job.put("id", req.param("id")).put("px", Integer.parseInt(req.param("px"))).put("seen", req.param("seen")));
+                    String state = r == null ? "failed" : r.optString("state"), about = r == null ? "" : "X-Window: " + r.optInt("width") + "," + r.optInt("height") + "," + r.optString("mark").replaceAll("[^0-9a-f]", "");
+                    if (state.equals("same")) reply.send(204, "image/jpeg", new byte[0], about);
+                    else if (state.equals("ok")) reply.send(200, "image/jpeg", android.util.Base64.decode(r.optString("data"), android.util.Base64.DEFAULT), about);
+                    else reply.json(state.equals("gone") ? 404 : state.equals("min") ? 409 : 502, "{\"error\":\"" + (state.matches("gone|min") ? state : "failed") + "\"}");
                     return true;
                 }
                 case "GET /api/windows/tabs": {

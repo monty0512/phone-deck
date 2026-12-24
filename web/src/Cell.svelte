@@ -49,6 +49,7 @@
   import Player from './Player.svelte';
   import ConfigHome from './ConfigHome.svelte';
   import { lookOf } from './looks.ts';
+  import LiveApp from './LiveApp.svelte';
   import { setLyrics } from './edits.ts';
 
   interface Props {
@@ -73,7 +74,7 @@
     cell?.addEventListener('click', press);
     return { destroy: () => cell?.removeEventListener('click', press) };
   };
-  const enable = () => void setLyrics(live.pages, true);
+  const enable = () => void setLyrics(live.kept, true);
 </script>
 
 <!-- One widget that fails never takes the others with it. -->
@@ -85,6 +86,8 @@
     <Stack {w} {shape} {live} {t} {now} {armed} {showing} {sure} {act} {say} {onkill} />
   {:else if small && w.type === 'capture'}
     <Shot title={w.title} lang={live.settings.lang} {t} {say}>{#snippet mini(take, busy)}<Small {w} cols={span} rows={tallOf(w, shape)} {live} {t} {now} {armed} {sure} {act} {say} {onkill} press={take} {busy} />{/snippet}</Shot>
+  {:else if w.type === 'app'}
+    <LiveApp {w} {live} {t} {act} {say} />
   {:else if small && w.type !== 'button' && !(w.type === 'frame' && w.source)}
     <Small {w} cols={span} rows={tallOf(w, shape)} {live} {t} {now} {armed} {sure} {act} {say} {onkill} />
   {:else if w.type === 'computers'}

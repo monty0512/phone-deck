@@ -8,6 +8,10 @@ export type DisplayMode = (typeof displayModes)[number];
 
 export interface WindowInfo { id: string; pid: number; title: string; app: string; min: boolean; max: boolean; front: boolean; screen: string; icon: string;
   /** The program, as the automatic pages know it. */ exe?: string }
+/** How a window that is followed looks now. `same`: like the last time; `min`: minimized, so nobody draws it. */
+export interface LivePicture { state: 'ok' | 'same' | 'min' | 'gone' | 'failed'; data?: string; mark?: string; width?: number; height?: number }
+/** What part of it is wanted, from 0 to 1, how many pixels wide, and the mark of the last picture. */
+export interface LivePart { x: number; y: number; w: number; h: number; px: number; seen: string }
 export const windowActions = ['focus', 'min', 'max', 'restore', 'next', 'close'] as const;
 export type WindowAction = (typeof windowActions)[number];
 

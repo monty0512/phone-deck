@@ -58,7 +58,7 @@
 {:else if tool === 'before'}<BeforeSheet {shape} lang={settings.lang} {t} {say} onclose={close} />
 {:else if tool === 'buttons'}<ButtonsOrder groups={live.groups} start="" sample={live.sample} lang={settings.lang} {t} {say} onclose={close} />
 {:else if tool === 'report'}<Report snap={live.snap} {settings} {shape} widgets={behind} {t} {say} onclose={close} />
-{:else if tool === 'settings'}<SettingsSheet {settings} lyrics={lyricsOn(live.pages)} {t} {say} setLyrics={(on) => setLyrics(live.pages, on)} onclose={close} />{/if}
+{:else if tool === 'settings'}<SettingsSheet {settings} lyrics={lyricsOn(live.pages)} {t} {say} setLyrics={(on) => setLyrics(live.kept, on)} onclose={close} />{/if}
 
 <style>.alone { order: -1; flex: none; padding: 6px 14px; border-radius: var(--pill); background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); font-size: .88rem; font-weight: 600; white-space: nowrap; }
   .tall { flex: 1; min-height: 15rem; display: flex; }

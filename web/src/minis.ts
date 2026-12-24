@@ -13,7 +13,7 @@ const first: Partial<Record<WidgetType, Mini>> = {
 const rest: Partial<Record<WidgetType, Mini>> = {
   mixer: { name: 'mixer' }, note: { name: 'note' }, machine: { name: 'machine' }, cpuChart: { name: 'cpu' }, gpuChart: { name: 'gpu' }, memDetail: { name: 'memory' }, netChart: { name: 'network' }, disks: { name: 'disk' }, procs: { name: 'w_procs' }, tasks: { name: 'miniApps' }, market: { name: 'w_market' },
   buttons: { name: 'miniGroup' }, system: { name: 'miniSystem' }, windows: { name: 'windows' }, clipboard: { name: 'clipboard' }, files: { name: 'sendFiles' }, notes: { name: 'notes' }, copilot: { name: 'ai' }, codex: { name: 'ai' }, ask: { name: 'miniAsk' }, usage: { name: 'miniTokens' },
-  games: { name: 'w_games' }, micMeter: { name: 'mic' }, visualizer: { name: 'w_visualizer' }, chat: { name: 'miniChat' }, news: { name: 'w_news' }, home: { name: 'miniHouse' }, translator: { name: 'w_translator' }, frame: { name: 'miniPhotos' }, meeting: { name: 'miniMeeting' }, computers: { name: 'miniPcs' },
+  games: { name: 'w_games' }, micMeter: { name: 'mic' }, visualizer: { name: 'w_visualizer' }, chat: { name: 'miniChat' }, news: { name: 'w_news' }, home: { name: 'miniHouse' }, translator: { name: 'w_translator' }, frame: { name: 'miniPhotos' }, app: { name: 'w_app' }, meeting: { name: 'miniMeeting' }, computers: { name: 'miniPcs' },
   lyrics: { name: 'miniLyrics' }, now: { name: 'miniTime' }, vitals: { name: 'pcState' }, player: { name: 'w_media' }, config: { name: 'w_config' },
 };
 export const minis: Partial<Record<WidgetType, Mini>> = { ...first, ...rest };

@@ -8,7 +8,7 @@ export const widgetTypes = [
   'speed', 'status', 'news', 'parcels', 'sports', 'home', 'translator', 'frame', 'capture', 'meeting',
   'computers', 'lyrics', 'stack',
   'now', 'glance', 'vitals', 'player', 'config',
-  'volume', 'mic', 'output', 'lock', 'temp',
+  'volume', 'mic', 'output', 'lock', 'temp', 'app',
 ] as const;
 export type WidgetType = (typeof widgetTypes)[number];
 export type Form = 'phone' | 'tablet';

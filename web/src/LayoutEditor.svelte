@@ -196,7 +196,7 @@
 
   const create = freshWidget;
   /** They need something said before they are of any use. */
-  const asks: WidgetType[] = ['note', 'chat', 'home', 'frame', 'lyrics', 'player'];
+  const asks: WidgetType[] = ['note', 'chat', 'home', 'frame', 'lyrics', 'player', 'app'];
   function add(w: Placed) {
     change(withList(putFree(list, w, shape, rows, 0)));
     chosen = w.id;

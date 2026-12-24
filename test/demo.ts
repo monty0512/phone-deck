@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import http, { type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { defaultAlerts } from '../shared/alerts.ts';
 import { defaultAutoPages } from '../shared/autopages.ts';
 import { homePage, type Page } from '../shared/layout.ts';
@@ -27,6 +28,19 @@ const { ai, calendar, profiles, notes, snapshot, answers: api } = invent('es');
 const cover = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'web', 'public', 'sample.svg'));
 const types: Record<string, string> = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', html: 'text/html', webmanifest: 'application/json', woff2: 'font/woff2' };
 
+/** A made-up window of 1600 x 900: red says how far right it is, green how far down. */
+const crc = (b: Buffer) => { const n = Buffer.alloc(4); n.writeUInt32BE(zlib.crc32(b)); return n; };
+const chunk = (type: string, data: Buffer) => { const n = Buffer.alloc(4), t = Buffer.concat([Buffer.from(type), data]); n.writeUInt32BE(data.length); return Buffer.concat([n, t, crc(t)]); };
+export function drawn(p: { x: number; y: number; w: number; h: number; px: number }): Buffer {
+  const W = Math.min(300, p.px), H = Math.max(1, Math.round(W * (p.h * 900) / (p.w * 1600))), raw = Buffer.alloc(H * (W * 3 + 1));
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const x = p.x + p.w * (i + .5) / W, y = p.y + p.h * (j + .5) / H, line = (x * 10) % 1 < .02 || (y * 6) % 1 < .02;
+    raw.set([Math.round(x * 255), Math.round(y * 255), line ? 255 : 90], j * (W * 3 + 1) + 1 + i * 3);
+  }
+  const head = Buffer.alloc(13); head.writeUInt32BE(W, 0); head.writeUInt32BE(H, 4); head.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
 export async function demo(port = 0) {
   let pages: Page[] = [homePage()];
   const open = new Set<ServerResponse>(), missing = new Set<string>();
@@ -37,6 +51,8 @@ export async function demo(port = 0) {
   let internet: ((url: string, image: boolean) => { body?: string | Buffer; head?: Record<string, string> } | undefined | Promise<{ body: Buffer; head: Record<string, string> }>) | null = null;
   /** The PC's games and the picture of each. */
   let games: { list: unknown[]; cover: (id: string) => { type: string; body: string | Buffer } | null } | null = null;
+  /** The windows open on the PC, and how a piece of one looks; a number is the answer's status. */
+  let windows: unknown[] = [], follows: ((part: { id: string; x: number; y: number; w: number; h: number; px: number; seen: string }) => number | { body: Buffer; about: string }) | null = null;
   const say = (res: ServerResponse, event: string, data: unknown) => void res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   const server = http.createServer((req, res) => {
     const url = new URL(req.url!, 'http://demo');
@@ -88,6 +104,17 @@ export async function demo(port = 0) {
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ list, system: 'windows' }));
       return;
     }
+    if (follows && url.pathname === '/api/windows/live') {
+      const q = url.searchParams, n = (k: string) => Number(q.get(k)), r = follows({ id: q.get('id')!, x: n('x'), y: n('y'), w: n('w'), h: n('h'), px: n('px'), seen: q.get('seen')! });
+      if (typeof r === 'number') { res.writeHead(r).end(); return; }
+      res.writeHead(200, { 'Content-Type': 'image/png', 'X-Window': r.about }).end(r.body);
+      return;
+    }
+    if (follows && url.pathname === '/api/windows') {
+      let text = '';
+      req.on('data', (d) => (text += d)).on('end', () => { if (req.method === 'POST') asked.push(`POST ${url.pathname} ${text}`); res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, list: windows })); });
+      return;
+    }
     if (url.pathname.startsWith('/api/')) {
       const f = api[url.pathname];
       if (!f) missing.add(url.pathname);
@@ -110,6 +137,7 @@ export async function demo(port = 0) {
     /** The internet the widgets see. */
     online(next: NonNullable<typeof internet>) { internet = next; },
     plays(list: unknown[], cover: NonNullable<typeof games>['cover'] = () => null) { games = { list, cover }; },
+    shows(list: unknown[], look: NonNullable<typeof follows>) { windows = list; follows = look; },
     /** Any other news. */
     tells(event: string, data: unknown) { for (const r of open) say(r, event, data); },
     /** Changes what the PC says. */

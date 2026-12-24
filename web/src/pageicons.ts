@@ -50,7 +50,7 @@ export const ofWidget: Record<WidgetType, Icon> = {
   speed: Gauge, status: Heartbeat, news: News, parcels: Package, sports: Ball, home: Home, translator: Language, frame: Photo, capture: Camera,
   computers: Computers, lyrics: Lyrics, stack: Stack,
   now: Star, glance: Calendar, vitals: Heartbeat, player: Lyrics, config: Gear,
-  volume: Music, mic: Mic, output: Music, lock: Gear, temp: Cpu,
+  volume: Music, mic: Mic, output: Music, lock: Gear, temp: Cpu, app: Windows,
 };
 
 /** A page's icon: its own for the pages that come with the app, otherwise that of its largest widget. */

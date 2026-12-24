@@ -11,6 +11,7 @@
   import Shield from '@tabler/icons-svelte/icons/shield-question';
   import { api, ApiError } from './api.ts';
   import AlertStrip from './AlertStrip.svelte';
+  import { following } from './following.svelte.ts';
   import { leaveEvents, onOpening } from './outside.ts';
   import { AutoPager, defaultAutoPages, wantedPage } from '../../shared/autopages.ts';
   import Search from './Search.svelte';
@@ -193,8 +194,10 @@
   let touched = $state(Date.now()), configuring = $state(false);
   const holdToEdit = { fire: () => configure('editor'), on: (x: HTMLElement) => !x.closest('button, a, input, select, textarea, label, [role="slider"], [role="button"], .cover, .keys, .lines') };
   const wake = () => { touched = Date.now(); };
-  const resting = $derived(!!live.settings?.rest && !!live.snap && now - touched > live.settings.rest * 60_000 && !configuring && !dividing && !tips.now && !claude && !live.ai?.permissions.length && !live.notices.length);
+  const resting = $derived(!!live.settings?.rest && !following.full && !!live.snap && now - touched > live.settings.rest * 60_000 && !configuring && !dividing && !tips.now && !claude && !live.ai?.permissions.length && !live.notices.length);
   $effect(() => { if (live.ai?.permissions.length || live.notices.length) wake(); });
+  $effect(() => { following.resting = resting; });
+  $effect(() => { if (!following.full) untrack(wake); });
 
   onMount(() => {
     pcs.sync();
@@ -378,7 +381,7 @@
 {#if choosing && live.settings}<PcList {t} {now} {say} adding={addingPc} onclose={() => { choosing = addingPc = false; }} />{/if}
 {#if live.settings && live.snap}
   <Configure {live} shape={layout} {rows} current={current?.id ?? ''} fresh={fresh7} {now} {t} {armed} {sure} {say} bind:open={configuring} />
-  {#if music}<MusicFull s={live.snap} lyrics={lyricsOn(live.pages)} {now} {t} {act} enable={() => void setLyrics(live.pages, true)} onclose={() => (music = false)} />{/if}
+  {#if music}<MusicFull s={live.snap} lyrics={lyricsOn(live.pages)} {now} {t} {act} enable={() => void setLyrics(live.kept, true)} onclose={() => (music = false)} />{/if}
   {#if resting}<Rest s={live.snap} view={live.calendar} lang={live.settings.lang} {t} {now} onclose={wake} />{/if}
 {/if}
 {#if live.settings}<Tip {t} />{/if}
