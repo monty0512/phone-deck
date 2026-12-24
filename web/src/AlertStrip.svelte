@@ -1,3 +1,10 @@
+<script lang="ts" module>
+  /** Those that already left by themselves, until when: the panel may be drawn again meanwhile. Outside the panel they still count as unread. */
+  const left = $state<Record<string, number>>({});
+  /** The session someone just opened: what it had to say needs no banner. */
+  let visited = { id: '', at: 0 };
+</script>
+
 <script lang="ts">
   import World from '@tabler/icons-svelte/icons/world-check';
   import X from '@tabler/icons-svelte/icons/x';
@@ -29,7 +36,13 @@
     } catch { return {}; }
   }
   const keep = (key: string, until: number) => { quiet[key] = until; localStorage[quietKey()] = JSON.stringify(quiet); leaveQuiet($state.snapshot(quiet)); };
-  const silent = (a: Alert, at: number) => (quiet[a.kind] ?? 0) > at || (quiet[`${a.key}@${a.since}`] ?? 0) > at || ((a.kind === 'disk' || a.kind === 'aiAsk') && (quiet[a.key] ?? 0) > at);
+  /** News is something new each time. The rest is the same thing while it goes on, also after the panel was closed and opened. */
+  const news = (a: Alert) => a.kind === 'aiDone' || a.kind === 'aiReset' || a.kind === 'download' || a.kind === 'net';
+  const nameOf = (a: Alert) => (news(a) ? `${a.key}@${a.since}` : a.key);
+  const hour = 3600_000;
+  /** For how long one that was closed stays closed. */
+  const rest = (a: Alert) => (a.kind === 'gpuTemp' || a.kind === 'cpuTemp' || a.kind === 'mem' ? hour / 2 : a.kind === 'aiLimit' && a.text === 'session' ? 5 * hour : 24 * hour);
+  const silent = (a: Alert, at: number) => [a.kind, nameOf(a)].some((k) => (quiet[k] ?? 0) > at) || (left[nameOf(a)] ?? 0) > at;
 
   const rules = $derived(fullAlerts(settings.alerts));
   $effect(() => {
@@ -37,6 +50,7 @@
     untrack(() => {
       const r = watch.read(s, rules, ai, calendar?.events);
       all = r.all;
+      for (const a of r.fresh) if (a.ref && a.ref === visited.id && Date.now() - visited.at < 10_000) keep(nameOf(a), Date.now() + rest(a));
       const heard = r.fresh.filter((a) => !silent(a, Date.now()));
       if (heard.some((a) => rules[a.kind].vibrate)) buzz();
       if (heard.some((a) => rules[a.kind].sound)) chime(heard.every((a) => good(a)));
@@ -46,7 +60,21 @@
   const good = (a: Alert) => !!a.back || a.kind === 'download' || a.kind === 'aiDone' || a.kind === 'meeting';
   const quota = (label: string) => (label === 'session' ? t('sessionLimit') : label === 'week' ? t('weekLimit') : label);
   const shown = $derived(all.filter((a) => rules[a.kind].banner && !silent(a, now)));
-  const a = $derived(shown[0]);
+  /** One at a time, each until it leaves; what waits for an answer goes first. Between two there is a moment with none, so it is seen that one left. */
+  let current = $state(''), between = $state(false);
+  const a = $derived(between ? undefined : shown.find((x) => nameOf(x) === current) ?? shown.find((x) => x.kind === 'aiAsk') ?? shown[0]);
+  const showing = $derived(a ? nameOf(a) : '');
+  $effect(() => { if (showing) current = showing; });
+  function part() { if (shown.length < 2) return; between = true; setTimeout(() => (between = false), 450); }
+  // It leaves by itself: what is over soon, sooner than what is still going on.
+  $effect(() => {
+    if (!showing) return;
+    const one = untrack(() => a!);
+    let timer: ReturnType<typeof setTimeout>;
+    const go = () => { if (document.hidden) { timer = setTimeout(go, 2000); return; } part(); left[nameOf(one)] = Date.now() + rest(one); };
+    timer = setTimeout(go, news(one) ? 12_000 : 25_000);
+    return () => clearTimeout(timer);
+  });
   const lasting = $derived(a ? Math.max(1, Math.round((snap.t - a.since) / 60_000)) : 0);
   const words = $derived.by((): [string, string] => {
     if (!a) return ['', ''];
@@ -63,13 +91,12 @@
     return [t('alertDownloadNow'), `${a.text} · ${bytes(a.value, settings.lang)}`];
   });
   /** A tap sends it away, and opens what it is about when there is something to open. */
-  const see = () => { const id = a.ref, about = a.ask && a.key.slice('ask:'.length); close(); if (id) openAi(about ? { view: 'ask', id: about } : { view: 'session', id }); };
-  async function join() { const id = a.join!; close(); say(t((await joinCall(id, act)) ? 'joining' : 'joinFailed')); }
+  const see = () => { if (!a) return; const id = a.ref, about = a.ask && a.key.slice('ask:'.length); close(); if (id) openAi(about ? { view: 'ask', id: about } : { view: 'session', id }); };
+  async function join() { const id = a!.join!; close(); say(t((await joinCall(id, act)) ? 'joining' : 'joinFailed')); }
   /** Opened from a notification or a widget: what is being looked at needs no banner any more. */
   function looking(v?: AiView) {
-    const day = Date.now() + 24 * 3600_000;
-    if (v?.view === 'ask') keep(`ask:${v.id}`, day);
-    else if (v?.view === 'session') for (const x of all) if (x.ref === v.id) keep(`${x.key}@${x.since}`, day);
+    if (v?.view === 'ask') keep(`ask:${v.id}`, Date.now() + 24 * hour);
+    else if (v?.view === 'session') { visited = { id: v.id, at: Date.now() }; for (const x of all) if (x.ref === v.id) keep(nameOf(x), Date.now() + rest(x)); }
   }
   $effect(() => {
     untrack(() => looking(lastOpened.view));
@@ -78,18 +105,17 @@
     return () => removeEventListener('ai-open', heard);
   });
   const Icon = $derived(a ? (a.back && a.kind === 'net' ? World : alertIcons[a.kind]) : null);
-  // A full disk stays full for days: closing it is for the day, not until the next reading.
-  const close = () => { if (a.kind === 'disk') keep(a.key, Date.now() + 24 * 3600_000); else keep(`${a.key}@${a.since}`, Date.now() + 24 * 3600_000); };
+  const close = () => { if (!a) return; part(); keep(nameOf(a), Date.now() + rest(a)); };
 </script>
 
-{#if a && Icon}{#key `${a.key}@${a.since}`}
+{#if a && Icon}{#key showing}
   <div class="strip" class:good={good(a)} role="alert" out:leave|global>
     <Icon size="1.25em" />
     <button class="words" class:open={!!a.ref} onclick={see}><b>{words[0]}</b>{#if words[1]}<small>{words[1]}</small>{/if}</button>
     {#if shown.length > 1}<span class="more">+{shown.length - 1}</span>{/if}
     {#if a.ref}<button class="hush" onclick={see}>{t(a.ask ? 'questionAnswer' : 'alertSee')}</button>{/if}
     {#if a.join}<button class="hush" onclick={join}>{t('join')}</button>{/if}
-    <button class="hush" onclick={() => keep(a.kind, Date.now() + 3600_000)}>{t('alertHush')}</button>
+    <button class="hush" onclick={() => { part(); keep(a.kind, Date.now() + hour); }}>{t('alertHush')}</button>
     <button class="x" aria-label={t('close')} onclick={close}><X size="1.15em" /></button>
   </div>
 {/key}{/if}

@@ -2,6 +2,7 @@
   import Mic from '@tabler/icons-svelte/icons/microphone';
   import Send from '@tabler/icons-svelte/icons/send';
   import X from '@tabler/icons-svelte/icons/x';
+  import { flip } from 'svelte/animate';
   import type { Notice, ReplyResult } from '../../shared/notices.ts';
   import type { Lang } from '../../shared/types.ts';
   import { swipeAway } from './swipe.ts';
@@ -21,11 +22,18 @@
   let problem = $state('');
   let box = $state<HTMLTextAreaElement>();
 
-  // Each notice leaves by itself unless it is being answered.
+  // Each notice leaves by itself, counting from when it is seen: others that arrive do not make it stay. One being answered waits.
+  const stay = 15_000, timers = new Map<string, ReturnType<typeof setTimeout>>();
+  function go(id: string) {
+    if (answering) { timers.set(id, setTimeout(() => go(id), 5000)); return; }
+    timers.delete(id);
+    dismiss(id);
+  }
   $effect(() => {
-    const timers = list.filter((n) => n !== answering).map((n) => setTimeout(() => dismiss(n.id), 25_000));
-    return () => timers.forEach(clearTimeout);
+    for (const n of list.slice(0, 3)) if (!timers.has(n.id)) timers.set(n.id, setTimeout(() => go(n.id), stay));
+    for (const [id, timer] of timers) if (!list.some((n) => n.id === id)) { clearTimeout(timer); timers.delete(id); }
   });
+  $effect(() => () => { for (const timer of timers.values()) clearTimeout(timer); });
 
   function listen() {
     problem = '';
@@ -59,7 +67,7 @@
 {#if list.length && !answering}
   <div class="stack" role="log" aria-live="polite">
     {#each list.slice(0, 3) as n (n.id)}
-      <div class="notice" use:swipeAway={() => dismiss(n.id)} out:leave|global>
+      <div class="notice" use:swipeAway={() => dismiss(n.id)} out:leave|global animate:flip={{ duration: 200 }}>
         <span class="app" style:background={gradient(colorFor(n.app))}>{n.app.slice(0, 1)}</span>
         <!-- A tap anywhere on it sends it away, as on a phone. -->
         <button class="body" onclick={() => dismiss(n.id)}>

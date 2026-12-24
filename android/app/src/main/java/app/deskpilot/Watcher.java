@@ -176,7 +176,7 @@ final class Watcher {
         long now = System.currentTimeMillis();
         // One already touched or closed on the panel does not come back when leaving it.
         if (a.kind.equals("aiAsk") || a.kind.equals("meeting")) for (java.util.Iterator<String> k = quiet.keys(); k.hasNext();) { String key = k.next(); if ((key.equals(a.key) || key.startsWith(a.key + "@")) && quiet.optLong(key) > now) return true; }
-        return quiet.optLong(a.kind) > now || (a.kind.equals("disk") && quiet.optLong(a.key) > now);
+        return quiet.optLong(a.kind) > now || quiet.optLong(a.key) > now;
     }
 
     /** What is over goes away by itself (news stays until it is read), and a meeting's minutes are kept right. */

@@ -102,6 +102,43 @@ test('the banner of Claude leaves when it is touched, and does not come back', {
   } finally { await stop(); }
 });
 
+test('notices and banners fade even with less motion, leave by themselves one by one, and one closed stays closed after opening the panel again', { skip, timeout: 90_000 }, async () => {
+  const { pc, p, until, box, stop } = await panel([{ id: 'one', name: 'Uno', fine: true, tablet: [], phone: [w('a', 'clock', 4, 4)] }]);
+  const less = () => p.run("(()=>{const m=matchMedia.bind(window);window.matchMedia=(q)=>q.includes('reduced-motion')?{matches:true,addEventListener(){},removeEventListener(){}}:m(q)})()");
+  const tap = async (css: string) => { const [l, t, , b] = await box(css); await p.touch('touchStart', l + 15, (t + b) / 2); await p.touch('touchEnd'); };
+  /** How many different half-seen moments it went through while leaving. */
+  const watch = (css: string) => p.run(`(()=>{window.half=new Set();const f=()=>{const e=document.querySelector('${css}');if(e){const o=Number(getComputedStyle(e).opacity);if(o>.05&&o<.95)half.add(o.toFixed(2))}requestAnimationFrame(f)};f()})()`);
+  const half = () => p.run<number>('half.size');
+  const notice = (id: string) => pc.tells('notice', { id, app: 'Chat', who: `Persona ${id}`, text: 'Inventado', time: Date.now(), reply: false });
+  const words = () => p.run<string>("document.querySelector('.strip .words')?.textContent??''");
+  const session = (id: string, state: string) => ({ id, tool: 'claude', project: id, state, since: Date.now() });
+  const ai = (sessions: object[], percent = 10) => ({ on: { claude: true, codex: false, copilot: false, github: false, chat: true, tasks: true }, claude: { quotas: [{ label: 'week', percent, resets: null }] }, sessions, permissions: [] });
+  try {
+    await less(); notice('n1'); await until("document.querySelector('.notice')"); await p.wait(500);
+    await watch('.notice'); await tap('.notice .body'); await until("!document.querySelector('.notice')");
+    assert.ok(await half() >= 3, 'the notice fades');
+
+    // Others that keep arriving do not make the first one stay; and two that end together are told one after the other.
+    pc.tells('ai', ai([session('uno', 'working'), session('dos', 'working')])); await p.wait(1500);
+    pc.tells('ai', ai([session('uno', 'done'), session('dos', 'done')]));
+    notice('m1'); await until("document.querySelector('.strip')"); const first = await words(), began = Date.now();
+    await p.wait(5000); notice('m2'); await p.wait(5000); notice('m3');
+    await until("!document.querySelector('.strip')"); assert.ok(Date.now() - began > 9000);
+    await until("document.querySelector('.strip')"); assert.notEqual(await words(), first);
+    await p.wait(Math.max(0, 16_500 - (Date.now() - began)));
+    assert.equal(await p.run("[...document.querySelectorAll('.notice b')].some(b=>b.textContent.includes('m1'))"), false, 'the first one left at its time');
+    await watch('.strip'); await tap('.strip .open'); await until("!document.querySelector('.strip')"); assert.ok(await half() >= 3, 'the banner fades');
+    await p.wait(1500); assert.equal(await words(), '');
+
+    // The limit goes on, but it was already closed: opening the panel again does not bring it back.
+    pc.tells('ai', ai([], 85)); await until("document.querySelector('.strip')"); await p.wait(400);
+    await tap('.strip .words'); await until("!document.querySelector('.strip')");
+    await p.open(pc.url); await until("document.querySelector('.pager article.cell')");
+    pc.tells('ai', ai([], 86)); await p.wait(2500); assert.equal(await words(), '');
+    assert.deepEqual(p.errors, []);
+  } finally { await stop(); }
+});
+
 test('a widget is pulled by any side or corner, moves by its middle, and has no handles', { skip, timeout: 60_000 }, async () => {
   const { p, until, box, slide, shot, stop } = await panel([{ id: 'one', name: 'Uno', fine: true, tablet: [], phone: [w('b', 'vitals', 3, 2, { at: { x: 2, y: 1, s: 0, r: 4 } })] }]);
   const cell = '.editor [data-id=b]', where = () => p.run<string>(`(()=>{const s=document.querySelector('${cell}').style;return s.gridColumn+' '+s.gridRow})()`);
