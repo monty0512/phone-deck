@@ -120,8 +120,10 @@ test('notices and banners fade even with less motion, leave by themselves one by
     pc.tells('ai', ai([session('uno', 'working'), session('dos', 'working')])); await p.wait(1500);
     pc.tells('ai', ai([session('uno', 'done'), session('dos', 'done')]));
     notice('m1'); await until("document.querySelector('.strip')"); const first = await words(), began = Date.now();
+    // The moment between the two is short: the page itself notes it, since asking from outside can miss it.
+    await p.run("(()=>{window.gap=0;new MutationObserver(()=>{if(!gap&&!document.querySelector('.strip'))gap=Date.now()}).observe(document.body,{childList:true,subtree:true})})()");
     await p.wait(5000); notice('m2'); await p.wait(5000); notice('m3');
-    await until("!document.querySelector('.strip')"); assert.ok(Date.now() - began > 9000);
+    await until('gap'); assert.ok(await p.run<number>('gap') - began > 9000);
     await until("document.querySelector('.strip')"); assert.notEqual(await words(), first);
     await p.wait(Math.max(0, 16_500 - (Date.now() - began)));
     assert.equal(await p.run("[...document.querySelectorAll('.notice b')].some(b=>b.textContent.includes('m1'))"), false, 'the first one left at its time');
