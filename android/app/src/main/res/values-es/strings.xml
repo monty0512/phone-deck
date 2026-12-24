@@ -166,4 +166,15 @@
     <string name="wake_how_windows">Conéctala por cable si puedes: por Wi-Fi muchas PC no despiertan.\nEn la PC abre Administrador de dispositivos, Adaptadores de red, y las Propiedades de tu tarjeta.\nEn Administración de energía marca «Permitir que este dispositivo reactive el equipo». En Opciones avanzadas activa «Wake on Magic Packet», si aparece.\nPara encenderla apagada, y no solo suspendida: activa «Wake on LAN» en la BIOS y quita «Inicio rápido» en Panel de control, Opciones de energía, «Elegir el comportamiento de los botones».</string>
     <string name="wake_how_mac">Abre Ajustes del Sistema y busca «Activar para permitir acceso a la red», en Batería o Energía. Déjalo activado.\nUna Mac solo despierta si está en reposo. Apagada, hay que encenderla con su botón.</string>
     <string name="wake_how_linux">Conéctala por cable si puedes: por Wi-Fi muchas computadoras no despiertan.\nActiva «Wake on LAN» en la BIOS.\nEn una terminal escribe: sudo ethtool -s TARJETA wol g (con el nombre de tu tarjeta de red). En algunos sistemas hay que repetirlo en cada inicio.</string>
+    <string name="lang">es</string>
+    <string name="update_chip">Versión %1$s</string>
+    <string name="update_new">Hay una versión nueva</string>
+    <string name="update_have">Phone Deck %1$s · tienes la %2$s</string>
+    <string name="update_all">Ver todo</string>
+    <string name="update_later">Más tarde</string>
+    <string name="update_go">Actualizar</string>
+    <string name="update_doing">Descargando…</string>
+    <string name="update_install">Instalar</string>
+    <string name="update_confirm">Descargada. Android te pide confirmar; la primera vez también pide permitir que Phone Deck instale.</string>
+    <string name="update_failed">No se pudo descargar. Revisa tu conexión e inténtalo de nuevo.</string>
 </resources>

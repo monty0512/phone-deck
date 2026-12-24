@@ -1,4 +1,4 @@
-/** The tutorial, the grid of sizes and the themes that can be deleted, on the built panel. */
+/** The grid of sizes and the themes that can be deleted, on the built panel. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
@@ -37,35 +37,6 @@ async function panel(size: [number, number], first: string) {
     middle: (css: string) => p.run<[number, number]>(`(()=>{const r=document.querySelector(${JSON.stringify(css)}).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`),
     stop: async () => { await p.stop(); pc.stop(); } };
 }
-
-for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`the tutorial, ${size.join(' × ')}`, { skip, timeout: 90_000 }, async () => {
-  const { pc, p, until, shot, click, open, stop } = await panel(size, "try{localStorage.guide='1'}catch{};window.PhoneDeckApp={is:false,locked(){return this.is},lock(on){this.is=on;dispatchEvent(new CustomEvent('phonedeck-lock',{detail:{on,asked:on}}))}}");
-  /** Waits for the bubble about this, looks that it is whole on screen and off what it points at, and says it was understood. */
-  const tip = async (id: string, words: string) => {
-    await until(`document.querySelector('.teach p')?.textContent.includes(${JSON.stringify(words)})`); await p.wait(250); await shot(`tip-${id}`);
-    const fit = await p.run<[boolean, boolean]>("(()=>{const b=document.querySelector('.teach .bubble').getBoundingClientRect(),h=document.querySelector('.teach .hole')?.getBoundingClientRect();return [b.left>=0&&b.top>=0&&b.right<=innerWidth&&b.bottom<=innerHeight,!!h&&h.width>0]})()");
-    assert.deepEqual(fit, [true, true], id);
-    await click('.teach button', 'Entendido'); await until("!document.querySelector('.teach')");
-  };
-  try {
-    await tip('pages', 'cambiar de página');
-    await open('editor'); await tip('editor', 'moverlo');
-    await click('.editor footer .go'); await tip('widget', 'agregarlo');
-    await click('.gallery [data-widget] .size'); await tip('size', 'cuadrícula'); await click('.pop .done');
-    await click('.pop .close'); await open('themes'); await tip('themes', 'probarlo');
-    await open('buttons'); await tip('buttons', 'ordenarlo');
-    await p.run("dispatchEvent(new CustomEvent('config-open',{detail:''}))");
-    pc.tells('notice', { id: 'n1', app: 'Chat', who: 'Persona', text: 'Un mensaje inventado', time: Date.now(), reply: false }); await tip('notice', 'Deslízalo');
-    await click('.lock'); await tip('lock', 'mantén pulsado el candado'); await p.run('PhoneDeckApp.lock(false)');
-    // Once each.
-    await open('themes'); await p.wait(900); assert.equal(await p.run("!!document.querySelector('.teach')"), false);
-    // Asked for again from the settings, and then skipped: all of it.
-    await open('settings'); await click('.row button', 'Ver otra vez'); await until("document.querySelector('.teach')");
-    await click('.teach button', 'Saltar'); await open('editor'); await p.wait(900);
-    assert.equal(await p.run("!!document.querySelector('.teach')"), false); assert.equal(await p.run('localStorage.tips'), 'off');
-    assert.deepEqual(p.errors, []);
-  } finally { await stop(); }
-});
 
 for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`the size grid and the theme bin, ${size.join(' × ')}`, { skip, timeout: 90_000 }, async () => {
   const { pc, p, until, shot, click, open, middle, stop } = await panel(size, "try{localStorage.tips='off'}catch{}");

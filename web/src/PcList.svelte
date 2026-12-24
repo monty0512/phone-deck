@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { teach } from './tips.svelte.ts';
   import Apple from '@tabler/icons-svelte/icons/brand-apple';
   import Windows from '@tabler/icons-svelte/icons/brand-windows';
   import Terminal from '@tabler/icons-svelte/icons/terminal-2';
@@ -76,7 +75,6 @@
   const turns = [['auto', 'rotAuto'], ['landscape', 'rotLand'], ['portrait', 'rotPort']] as const;
   const then = (what: () => void) => { onclose(); what(); };
   const about = (p: PcEntry): Key => (p.calling ? 'pcCalling' : p.state === 'off' && p.kept !== undefined ? (p.ready ? 'pcReady' : p.kept ? 'pcAway' : 'pcByCommand') : p.id === pcs.now?.viewing ? (p.state === 'off' ? 'pcOff' : 'pcHere') : p.state === 'on' ? 'pcOn' : p.state === 'saved' ? 'pcSaved' : 'pcOff');
-  onMount(() => { if (!adding) teach('pcs'); });
 </script>
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') onclose(); }} />

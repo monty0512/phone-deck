@@ -12,6 +12,8 @@
   import { api, ApiError } from './api.ts';
   import AlertStrip from './AlertStrip.svelte';
   import { following } from './following.svelte.ts';
+  import { native } from './dictation.ts';
+  import { lessonsSince } from './lessons.ts';
   import { leaveCards, leaveEvents, onOpening } from './outside.ts';
   import { AutoPager, defaultAutoPages, wantedPage } from '../../shared/autopages.ts';
   import Search from './Search.svelte';
@@ -34,8 +36,6 @@
   import { feel } from './signal.ts';
   import { drawn, type Spot } from './screens.ts';
   import Setup from './Setup.svelte';
-  import Tip from './Tip.svelte';
-  import { againTips, openTips, teach, tips } from './tips.svelte.ts';
   import UpdateStrip from './UpdateStrip.svelte';
   import Configure from './Configure.svelte';
   import { clearUndo, offerUndo } from './bin.svelte.ts';
@@ -48,6 +48,8 @@
   import { trial } from './trial.svelte.ts';
   import { defaultPages, inside, type Page } from '../../shared/layout.ts';
 
+  /** `learning`: the tutorial is over it. */
+  let { learning = false }: { learning?: boolean } = $props();
   const browserLang = navigator.language.startsWith('es') ? 'es' : 'en';
   let pairing = $state(false);
   const live = new Live('/api/stream', () => (pairing = true));
@@ -77,12 +79,25 @@
   let choosing = $state(false);
   /** Opens the list of computers ready to add one. */
   let addingPc = $state(false);
-  /** The first time, right after how the pages are changed: what the panel is for. */
-  function taught(id: string) {
-    if (id !== 'pages') return;
-    let first = false;
-    try { first = !localStorage.guide; localStorage.guide = '1'; } catch { /* private browsing */ }
-    if (first && fresh7) configure('designs');
+  /** The tutorial, on this same page with an invented PC. In the app it was already given before connecting. */
+  function learn(had: string) {
+    const u = new URL(location.href);
+    u.searchParams.set('learn', had); u.searchParams.set('lang', live.settings!.lang);
+    location.assign(u.href);
+  }
+  /** The first time the panel is ready: in a browser, what it can do (all of it for someone new); then, what the panel is for. */
+  let begun = false;
+  $effect(() => { if (live.snap && live.settings && live.kept.length && !live.sample && !learning && !dividing) untrack(begin); });
+  function begin() {
+    if (begun) return;
+    begun = true;
+    try {
+      if (!native) {
+        const had = localStorage.taught ?? (localStorage.guide || localStorage.tips ? '0.5.0' : '');
+        if (had !== __VERSION__) { localStorage.taught = __VERSION__; if (!had || lessonsSince(had, false).length) { learn(had || 'all'); return; } }
+      }
+      if (!localStorage.guide) { localStorage.guide = '1'; if (fresh7) configure('designs'); }
+    } catch { /* private browsing */ }
   }
   const others = $derived(pcs.now?.list.some((p) => p.asks && p.id !== pcs.now!.viewing));
   const pcName = $derived(pcs.now?.list.find((p) => p.id === pcs.now!.viewing)?.name ?? '');
@@ -194,7 +209,7 @@
   let touched = $state(Date.now()), configuring = $state(false);
   const holdToEdit = { fire: () => configure('editor'), on: (x: HTMLElement) => !x.closest('button, a, input, select, textarea, label, [role="slider"], [role="button"], .cover, .keys, .lines') };
   const wake = () => { touched = Date.now(); };
-  const resting = $derived(!!live.settings?.rest && !following.full && !!live.snap && now - touched > live.settings.rest * 60_000 && !configuring && !dividing && !tips.now && !claude && !live.ai?.permissions.length && !live.notices.length);
+  const resting = $derived(!!live.settings?.rest && !following.full && !!live.snap && now - touched > live.settings.rest * 60_000 && !configuring && !dividing && !claude && !live.ai?.permissions.length && !live.notices.length);
   $effect(() => { if (live.ai?.permissions.length || live.notices.length) wake(); });
   $effect(() => { following.resting = resting; });
   $effect(() => { if (!following.full) untrack(wake); });
@@ -226,17 +241,13 @@
     // The app asks for it with its Back button.
     const menu = (e: Event) => { if (!pcs.options()) return; e.preventDefault(); wake(); pcs.sync(); addingPc = false; choosing = true; };
     addEventListener('phonedeck-menu', menu);
-    const again = () => { againTips(); choosing = false; dispatchEvent(new CustomEvent('config-open', { detail: '' })); teach('pages'); };
-    const untaught = openTips(taught);
+    const again = () => learn('all');
     addEventListener('phonedeck-guide', again);
     const opened = onOpening(() => live.ai, openAi);
-    return () => { untaught(); removeEventListener('pointerdown', touch, true); removeEventListener('phonedeck-menu', menu); removeEventListener('music-open', full); clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); clearTimeout(cards); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); removeEventListener('phonedeck-say', told); removeEventListener('phonedeck-pcs', moreOfThem); removeEventListener('phonedeck-guide', again); opened(); };
+    return () => { removeEventListener('pointerdown', touch, true); removeEventListener('phonedeck-menu', menu); removeEventListener('music-open', full); clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); clearTimeout(cards); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); removeEventListener('phonedeck-say', told); removeEventListener('phonedeck-pcs', moreOfThem); removeEventListener('phonedeck-guide', again); opened(); };
   });
 
   // What is explained when it first happens: the panel itself, the lock and the first notice.
-  $effect(() => { if (live.snap && live.settings && !live.sample && !configuring && !choosing && !dividing) teach('pages'); });
-  $effect(() => { if (screenLock.on && !dividing) teach('lock'); });
-  $effect(() => { if (live.notices.length && !dividing) teach('notice'); });
   $effect(() => { feel.on = live.settings?.vibrate !== false; });
   $effect(() => { if (!live.sample) leaveEvents(live.calendar); });
   const minute = $derived(Math.floor(now / 60_000));
@@ -343,6 +354,7 @@
           <i class="status" class:off={!fresh}></i>
           <span class="host">{fresh ? live.snap.host : t('offline')}</span>{#if fresh && latency !== null}<span class="ms">· {latency} ms</span>{/if}
         {/if}
+        {#if live.settings.updates !== false && !live.sample && !learning}<UpdateStrip {t} lang={live.settings.lang} busy={!!configuring || choosing || searching || overview || dividing || screenLock.on} />{/if}
         <button class="lens" aria-haspopup="dialog" aria-label={t('searchPc')} onclick={() => (searching = true)}><Lens size="1.2em" /></button>
         {#if canLock}
           <button class="lock" class:locked={screenLock.on} aria-pressed={screenLock.on} aria-label={t(screenLock.on ? 'unlockScreen' : 'lockScreen')}
@@ -355,7 +367,6 @@
         {#if document.fullscreenEnabled}<button aria-label={t('fullscreen')} onclick={fullscreen}><Maximize size="1.2em" /></button>{/if}
       </span>
     </header>
-    {#if live.settings.updates !== false && !live.sample}<UpdateStrip {t} />{/if}
     <div class="over">{#if !live.sample}<AlertStrip snap={live.snap} ai={live.ai} calendar={live.calendar} settings={live.settings} {now} {t} {act} {say} />{/if}</div>
     <!-- Holding anything that does nothing by itself opens the editor. -->
     <div class="pager" bind:this={pager} onscroll={scrolled} role="presentation" use:longPress={holdToEdit}>
@@ -385,7 +396,6 @@
   {#if music}<MusicFull s={live.snap} lyrics={lyricsOn(live.pages)} {now} {t} {act} enable={() => void setLyrics(live.kept, true)} onclose={() => (music = false)} />{/if}
   {#if resting}<Rest s={live.snap} view={live.calendar} lang={live.settings.lang} {t} {now} onclose={wake} />{/if}
 {/if}
-{#if live.settings}<Tip {t} />{/if}
 {#if dividing}<ScreenSheet {t} onclose={() => mine.choose(mine.size)} />{/if}
 {#if searching && live.settings}<Search lang={live.settings.lang} {t} {say} onclose={() => (searching = false)} />{/if}
 {#if claude && live.settings}<AiDesk view={claude} ai={live.ai} settings={live.settings} {now} {t} {act} {say} go={(v) => (claude = v)} />{/if}
@@ -419,6 +429,9 @@
   .ms { flex: none; margin-left: -.25em; }
   /* A narrow phone has room for one of the two: the computer's name says more. */
   @media (max-width: 480px) { .ms { display: none; } }
+  /* So does it next to the button of a newer version. */
+  @media (max-width: 1000px) { header:has(:global(.new)) .ms { display: none; } }
+  @media (min-width: 641px) { header:has(:global(.new)) .label:last-child { min-width: min-content; } header:has(:global(.new)) .host { min-width: 3.6em; } }
   .app { white-space: pre; margin-right: -6px; }
   /* Upright there is room for the page's name, not the app's. */
   @media (max-width: 480px) { .app { display: none; } }

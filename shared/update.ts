@@ -13,6 +13,19 @@ export function newer(a: string, b: string): boolean {
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
   return false;
 }
+/** How a version is said: 0.6.0 is 0.6. */
+export const saidVersion = (v: string) => v.replace(/^(\d+\.\d+)\.0$/, '$1');
+/** The titles of what is new, in each language, from GitHub's answer: "- **Title:** text" under its heading. */
+export function newsOf(answer: unknown): { es: string[]; en: string[] } {
+  const out = { es: [] as string[], en: [] as string[] }, body = (answer as { body?: unknown } | null)?.body;
+  let into: string[] | null = null;
+  for (const line of typeof body === 'string' ? body.split(/\r?\n/) : []) {
+    const h = /^## (.+)/.exec(line)?.[1].trim().toLowerCase().replace('’', "'");
+    if (h !== undefined) into = h === 'novedades' ? out.es : h === "what's new" ? out.en : null;
+    else if (into && into.length < 12 && /^[-*] /.test(line)) { const t = (/^\*\*(.+?)\*\*/.exec(line.slice(2).trim())?.[1] ?? line.slice(2)).replace(/[*`]|[:.]$/g, '').trim(); if (t) into.push(t.slice(0, 120)); }
+  }
+  return out;
+}
 /** The version GitHub's answer is about, or ''. */
 export function latestOf(answer: unknown): string {
   const a = answer as { tag_name?: unknown; draft?: unknown; prerelease?: unknown } | null;

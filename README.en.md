@@ -21,7 +21,7 @@ Turn your phone or tablet into a control panel for your Windows, Mac or Linux PC
 
 - **Every widget, from 1x1 to the whole screen.** At 1x1 they show an icon and one figure, and a tap opens them whole. When not everything fits, what matters less is hidden.
 - **Sizes are chosen on a grid:** slide your finger and see how it will look.
-- **Tutorial:** a bubble explains each thing the first time you use it. You can skip it, and see it again from the general settings.
+- **Tutorial:** the first time you open the app you practise every feature on the real screens, with an invented PC: nothing you touch changes your PC or your design. You can skip it all, choose a chapter or repeat it from the general settings. After an update you only see what is new.
 - **Themes:** more blurred themes and an editor to make your own. Those you do not use are deleted by dragging them to the bin, and the ones that come with the app can be brought back.
 - **Weather with an animated landscape,** following the weather and the time of day.
 - **The connection comes back by itself** when the PC is away for a moment.
@@ -296,7 +296,7 @@ Everything is turned on in **Settings → AI**.
 
 ## Internet connections
 
-**New version notice:** once a day it asks GitHub for the latest version, without sending any of your data. It comes turned on, nothing installs by itself, and it is turned off in **Settings → General**.
+**New version notice:** once a day it asks GitHub for the latest version, without sending any of your data. A window comes up only once with what changes, and then a small button stays. In the Android app it downloads right there, checks that it is the published file with the same signature, and Android asks you to confirm before installing. On the PC it opens the download page. It comes turned on, nothing installs by itself, and it is turned off in **Settings → General**.
 
 The rest, only if you turn them on: LRCLIB (lyrics; it gets the title, artist, album and length of what is playing), Open-Meteo (weather for the city you choose; on a PC by command the phone asks for it), Yahoo Finance (Market page), `1.1.1.1` (ping), GitHub (PRs and Copilot), the addresses of your calendars, and Claude Code, which asks Anthropic for your limits. Buttons connect to the addresses you give them.
 

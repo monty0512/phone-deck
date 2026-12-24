@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { teach } from './tips.svelte.ts';
   import { untrack } from 'svelte';
   import type { Placed } from '../../shared/layout.ts';
   import Cell from './Cell.svelte';
@@ -20,7 +19,6 @@
   const cell = { w: 92, h: 66, gap: 12 };
   const width = $derived(c * cell.w + (c - 1) * cell.gap), height = $derived(r * cell.h + (r - 1) * cell.gap), scale = $derived(Math.min(1.2, boxW / width, boxH / height));
   const seen = $derived<Placed>({ ...w, w: c, h: r, narrow: 0, up: undefined, at: undefined });
-  onMount(() => teach('size'));
 </script>
 
 <Popup wide tall title={t('sizeOf', { name })} closeLabel={t('close')} {onclose}>

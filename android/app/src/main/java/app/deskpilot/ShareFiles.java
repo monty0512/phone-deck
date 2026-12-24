@@ -14,6 +14,8 @@ import java.io.FileNotFoundException;
 
 /** Lets the app chosen in the "share" menu read the one file being shared, and nothing else. */
 public class ShareFiles extends ContentProvider {
+    static final String APK = "application/vnd.android.package-archive";
+
     static File folder(Context c) {
         File dir = new File(c.getCacheDir(), "share");
         dir.mkdirs();
@@ -36,7 +38,7 @@ public class ShareFiles extends ContentProvider {
         if (old != null) for (File f : old) f.delete();
         return true;
     }
-    @Override public String getType(Uri uri) { return "image/jpeg"; }
+    @Override public String getType(Uri uri) { return String.valueOf(uri.getLastPathSegment()).endsWith(".apk") ? APK : "image/jpeg"; }
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         if (!"r".equals(mode)) throw new FileNotFoundException();
         return ParcelFileDescriptor.open(file(uri), ParcelFileDescriptor.MODE_READ_ONLY);

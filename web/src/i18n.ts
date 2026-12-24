@@ -9,8 +9,8 @@ const es = {
   groupApps: 'Mostrar este grupo al usar', groupAppsHelp: 'Al abrir una de estas apps en la computadora, el panel cambia a este grupo; al salir, vuelve al anterior.',
   setupOnPc: 'Abrir ajustes en la PC', setupOpened: 'Se abrió en el navegador de la PC', setupFailed: 'La PC no pudo abrir los ajustes', vibrateSetting: 'Vibrar al tocar un botón',
   vibrateHelp: 'Una vibración corta en el teléfono, para sentir que lo tocaste.', updatesSetting: 'Avisar cuando haya una versión nueva',
-  updatesHelp: 'Se pregunta a GitHub una vez al día, sin enviar datos tuyos ni de la PC. Nada se instala solo.', updateNew: 'Hay una versión nueva: {v}', updateMine: 'Tienes la {v}',
-  updateLater: 'Ahora no', updateGet: 'Descargar', w_stack: 'Pila de widgets', stackEmpty: 'Agrega widgets a esta pila en Ajustes → Diseño', stackAdd: 'Agregar widget',
+  updatesHelp: 'Se pregunta a GitHub una vez al día, sin enviar datos tuyos ni de la PC. Nada se instala solo.', updateNew: 'Hay una versión nueva', updateMine: 'Phone Deck {v} · tienes la {m}', updateChip: 'Versión {v}', updateOnPc: 'Se descarga y se instala en la PC.',
+  updateLater: 'Más tarde', updateGet: 'Descargar', w_stack: 'Pila de widgets', stackEmpty: 'Agrega widgets a esta pila en Ajustes → Diseño', stackAdd: 'Agregar widget',
   stackTurn: 'Cambiar sola', everySeconds: 'Cada {n} s', everyMinute: 'Cada minuto', makeStack: 'Hacer pila', makeStackHelp: 'Pon varios widgets en este mismo lugar',
   unstack: 'Quitar la pila', w_lyrics: 'Letra de la canción', lyricsOff: 'Las letras están apagadas', lyricsLooking: 'Buscando la letra…',
   lyricsNone: 'LRCLIB no tiene la letra de esta canción', lyricsFailed: 'No se pudo consultar LRCLIB', lyricsInstrumental: 'Es instrumental', lyricsFrom: 'Letra: LRCLIB',
@@ -18,11 +18,11 @@ const es = {
   w_computers: 'Mis computadoras', pcSeeing: 'La estás viendo', pcTapSee: 'Toca para verla', pcMenu: 'Opciones de {name}', pcAddOne: 'Agregar una PC',
   pcSuspendAsk: '¿Suspender {name}? Se desconectará hasta que la enciendas.', clipIn: 'En {name}', clipCopiedIn: 'Copiado en {name}', clipOpenedIn: 'Abierto en {name}',
   clipOpenIn: 'Abrir en {name}',
- 
+
   tryAgain: 'Reintentar', stackNever: 'No',
   dragToSort: 'Arrastra para ordenar', done: 'Listo', orderSaved: 'Cambios guardados',
-  
-  
+
+
   phoneToken: 'Aquí hace falta un token: lo usa tu teléfono para consultar GitHub y se guarda en el teléfono.',
   phoneKept: 'Estos ajustes se guardan en tu teléfono y te acompañan a cualquier PC. Ahora estás en {name}, conectada por comando.',
   home: 'Inicio', system: 'Sistema', connecting: 'Conectando…', offline: 'Sin conexión con la PC. Reintentando…', fullscreen: 'Pantalla completa',
@@ -310,15 +310,15 @@ const es = {
   widgetBroken: 'Este widget falló. Toca para reintentar', glanceNext: 'Lo que sigue', vitalsMemory: 'Memoria', shuffle: 'Aleatorio', repeat: 'Repetir', repeat_off: 'apagado', repeat_all: 'toda la lista', repeat_one: 'esta canción',
   musicFull: 'Música en pantalla completa', musicEmpty: 'Pon algo en la computadora y aparecerá aquí.', playerLyrics: 'Letra', playerVisualizer: 'Visualizador',
   gameStore: 'Tienda', allStores: 'Todas', sortBy: 'Orden', gameArtHelp: 'Ponle la imagen que quieras. Se guarda en este dispositivo.', gameArtPick: 'Elegir imagen', gameArtDrop: 'Quitar mi imagen', gameArtBad: 'Ese archivo no es una imagen', gameArtDone: 'Imagen cambiada', gameArtFull: 'No queda espacio para más imágenes',
-  tip_games: 'Toca un juego para abrirlo en tu PC. Mantenlo pulsado para ponerle tu propia imagen.',
+
   gamesEmpty: 'Tus juegos aparecerán aquí cuando instales alguno en la computadora.', gamesLook: 'Buscar de nuevo', setupHere: 'Abrir ajustes', customize: 'Personalizar',
   oled: 'Negro OLED', graphite: 'Grafito', ocean: 'Océano', neon: 'Neón', arcade: 'Arcade', cream: 'Crema', pastel: 'Pastel', aurora: 'Aurora', cover: 'Carátula',
   kindDark: 'Oscuros', kindVivid: 'Neón y juegos', kindLight: 'Claros', kindBlur: 'Difuminados', sunset: 'Atardecer', lagoon: 'Laguna', forest: 'Bosque', galaxy: 'Galaxia', ember: 'Brasa', cherry: 'Cerezo', dawn: 'Amanecer', sky: 'Cielo', bl_create: 'Crear difuminado', bl_new: 'Mi difuminado', bl_copy: 'Personalizar', th_change: 'Editar', bl_colors: 'Colores', bl_color: 'Color', bl_tone: 'Tono', bl_light: 'Luz', bl_diagonal: 'Diagonal', bl_across: 'Horizontal', bl_down: 'Vertical', bl_centre: 'Desde el centro', bl_any: 'Sorpréndeme', bl_dim: 'Con estos colores se lee poco. Cambia la luz o las tarjetas.', bl_removed: 'Tema borrado', bl_sure: '¿Borrar?', bl_full: 'Ya tienes 20 temas propios. Borra uno para crear otro.', themesMine: 'Hechos por ti', themeKept: 'Tema guardado', themeBack: 'Volver', themeUse: 'Usar este tema',
-  tipOk: 'Entendido', tipSkip: 'Saltar', tutorial: 'Tutorial', tutorialHelp: 'Explica cada cosa la primera vez que la usas', tutorialAgain: 'Ver otra vez',
-  tip_pages: 'Desliza a los lados para cambiar de página, o toca un ícono de esta barra.', tip_editor: 'Mantén pulsado un widget para moverlo. Tócalo para cambiar su tamaño. Para borrarlo, arrástralo a la papelera.',
-  tip_widget: 'Toca un widget para agregarlo, o mantenlo pulsado y llévalo al lugar que quieras.', tip_size: 'Desliza el dedo por la cuadrícula hasta el tamaño que quieras. Al lado ves cómo queda.',
-  tip_buttons: 'Con + creas un botón. Mantén pulsado uno para ordenarlo, o llévalo a otro grupo de arriba.', tip_themes: 'Toca un tema para probarlo. Con Crear haces el tuyo. Para borrar uno, mantenlo pulsado y arrástralo a la papelera.',
-  tip_lock: 'La pantalla quedó bloqueada. Para desbloquearla, mantén pulsado el candado.', tip_pcs: 'Aquí conectas otra computadora. Para pasar a una que ya está en la lista, tócala.', tip_notice: 'Este es un aviso de tu PC. Deslízalo a un lado para quitarlo.',
+  tutorial: 'Tutorial', tutorialHelp: 'Practica cada función en un panel de ejemplo', tutorialAgain: 'Ver otra vez',
+
+
+
+
   themeLast: 'Es el único tema que queda: siempre debe haber al menos uno', themesRecover: 'Recuperar temas ({n})', themesBack: 'Los temas volvieron',
   themeDay: 'Usar de día', themeNight: 'Usar de noche', themeAuto: 'Cambiar solo de día y de noche', themeAutoHint: 'De 7 a 19 h: {day}. El resto: {night}. Toca un tema para elegirlo de día o de noche.', dayThemeLabel: 'Tema de día', nightThemeLabel: 'Tema de noche',
   screenYours: 'Tu pantalla', screenMeasured: 'Mide {size} píxeles. Así la dividimos para que los widgets la llenen justo.', cellsSize: 'Tamaño de las celdas', cellsLarge: 'Grande', cellsNormal: 'Recomendada', cellsSmall: 'Pequeña', cellsButton: 'Cuadrícula', screenLater: 'Puedes cambiarla después en el modo editor.', editorTitle: 'Modo editor', editorHelp: 'Mueve, agrega y cambia los widgets con el dedo', editorOf: 'Editando {name}', editorAdd: 'Agregar', editorHint: 'Toca para cambiar, mantén para mover', macTitle: 'Permiso del Mac', macNeeds: 'Falta un permiso', macNeedsScreen: 'Falta el permiso de pantalla para ver las imágenes de las ventanas.', macNeedsAccess: 'Falta el permiso de Accesibilidad para manejar las ventanas.', macOpen: 'Abrir en el Mac', macOpenAgain: 'Abrir otra vez en el Mac',
@@ -365,20 +365,20 @@ const en: Record<Key, string> = {
   groupApps: 'Show this group when using', groupAppsHelp: 'When one of these apps comes to the front on the computer, the panel changes to this group; when you leave it, it goes back.',
   setupOnPc: 'Open settings on the PC', setupOpened: 'Opened in the PC’s browser', setupFailed: 'The PC couldn’t open the settings', vibrateSetting: 'Vibrate when a button is pressed',
   vibrateHelp: 'A short vibration on the phone, so you feel the press.', updatesSetting: 'Tell me when there is a new version',
-  updatesHelp: 'GitHub is asked once a day, without sending anything about you or the PC. Nothing installs by itself.', updateNew: 'There is a new version: {v}', updateMine: 'You have {v}',
-  updateLater: 'Not now', updateGet: 'Download', w_stack: 'Widget stack', stackEmpty: 'Add widgets to this stack in Settings → Layout', stackAdd: 'Add widget', stackTurn: 'Change by itself',
+  updatesHelp: 'GitHub is asked once a day, without sending anything about you or the PC. Nothing installs by itself.', updateNew: 'There is a new version', updateMine: 'Phone Deck {v} · you have {m}', updateChip: 'Version {v}', updateOnPc: 'It is downloaded and installed on the PC.',
+  updateLater: 'Later', updateGet: 'Download', w_stack: 'Widget stack', stackEmpty: 'Add widgets to this stack in Settings → Layout', stackAdd: 'Add widget', stackTurn: 'Change by itself',
   everySeconds: 'Every {n} s', everyMinute: 'Every minute', makeStack: 'Make a stack', makeStackHelp: 'Put several widgets in this same place', unstack: 'Undo the stack',
   w_lyrics: 'Song lyrics', lyricsOff: 'Lyrics are off', lyricsLooking: 'Looking for the lyrics…', lyricsNone: 'LRCLIB doesn’t have the lyrics of this song',
   lyricsFailed: 'LRCLIB couldn’t be reached', lyricsInstrumental: 'It is instrumental', lyricsFrom: 'Lyrics: LRCLIB', lyricsOn: 'Show lyrics',
   lyricsHelp: 'To find them, the title, artist, album and length of what is playing are sent to LRCLIB, a free service. Nothing else.', w_computers: 'My computers',
   pcSeeing: 'You’re viewing it', pcTapSee: 'Tap to view it', pcMenu: 'Options for {name}', pcAddOne: 'Add a PC', pcSuspendAsk: 'Put {name} to sleep? It will disconnect until you wake it.',
   clipIn: 'On {name}', clipCopiedIn: 'Copied on {name}', clipOpenedIn: 'Opened on {name}', clipOpenIn: 'Open on {name}',
- 
- 
+
+
   tryAgain: 'Try again', stackNever: 'No',
   dragToSort: 'Drag to reorder', done: 'Done', orderSaved: 'Changes saved',
-  
-  
+
+
   phoneToken: 'A token is needed here: your phone uses it to ask GitHub, and it is kept on the phone.',
   phoneKept: 'These settings are kept on your phone and come with you to any PC. You are on {name}, connected by command.',
   home: 'Home', system: 'System', connecting: 'Connecting…', offline: 'Lost connection to the PC. Retrying…', fullscreen: 'Full screen',
@@ -666,15 +666,15 @@ const en: Record<Key, string> = {
   widgetBroken: 'This widget failed. Tap to try again', glanceNext: 'What’s next', vitalsMemory: 'Memory', shuffle: 'Shuffle', repeat: 'Repeat', repeat_off: 'off', repeat_all: 'the whole list', repeat_one: 'this song',
   musicFull: 'Full-screen music', musicEmpty: 'Play something on the computer and it will show here.', playerLyrics: 'Lyrics', playerVisualizer: 'Visualizer',
   gameStore: 'Store', allStores: 'All', sortBy: 'Order', gameArtHelp: 'Give it any picture you like. It is kept on this device.', gameArtPick: 'Choose a picture', gameArtDrop: 'Remove my picture', gameArtBad: 'That file is not a picture', gameArtDone: 'Picture changed', gameArtFull: 'There is no room for more pictures',
-  tip_games: 'Tap a game to open it on your PC. Hold it to give it your own picture.',
+
   gamesEmpty: 'Your games will show here once you install one on the computer.', gamesLook: 'Look again', setupHere: 'Open settings', customize: 'Customize',
   oled: 'OLED black', graphite: 'Graphite', ocean: 'Ocean', neon: 'Neon', arcade: 'Arcade', cream: 'Cream', pastel: 'Pastel', aurora: 'Aurora', cover: 'Album cover',
   kindDark: 'Dark', kindVivid: 'Neon and games', kindLight: 'Light', kindBlur: 'Blurred', sunset: 'Sunset', lagoon: 'Lagoon', forest: 'Forest', galaxy: 'Galaxy', ember: 'Ember', cherry: 'Cherry', dawn: 'Dawn', sky: 'Sky', bl_create: 'Create blurred', bl_new: 'My blurred theme', bl_copy: 'Customize', th_change: 'Edit', bl_colors: 'Colors', bl_color: 'Color', bl_tone: 'Hue', bl_light: 'Light', bl_diagonal: 'Diagonal', bl_across: 'Horizontal', bl_down: 'Vertical', bl_centre: 'From the center', bl_any: 'Surprise me', bl_dim: 'These colors are hard to read on. Change the light or the cards.', bl_removed: 'Theme deleted', bl_sure: 'Delete?', bl_full: 'You already have 20 themes of your own. Delete one to create another.', themesMine: 'Made by you', themeKept: 'Theme saved', themeBack: 'Back', themeUse: 'Use this theme',
-  tipOk: 'Got it', tipSkip: 'Skip', tutorial: 'Tutorial', tutorialHelp: 'Explains each thing the first time you use it', tutorialAgain: 'See it again',
-  tip_pages: 'Swipe sideways to change pages, or tap an icon on this bar.', tip_editor: 'Hold a widget to move it. Tap it to change its size. To delete it, drag it to the bin.',
-  tip_widget: 'Tap a widget to add it, or hold it and take it where you want.', tip_size: 'Slide your finger over the grid to the size you want. Beside it you see how it will look.',
-  tip_buttons: 'Create a button with +. Hold one to move it, or take it to another group above.', tip_themes: 'Tap a theme to try it. Create makes your own. To delete one, hold it and drag it to the bin.',
-  tip_lock: 'The screen is locked. To unlock it, hold the padlock.', tip_pcs: 'Connect another computer here. To switch to one on the list, tap it.', tip_notice: 'This is an alert from your PC. Swipe it aside to dismiss it.',
+  tutorial: 'Tutorial', tutorialHelp: 'Practise every feature on a sample panel', tutorialAgain: 'See it again',
+
+
+
+
   themeLast: 'It is the only theme left: there must always be at least one', themesRecover: 'Bring back themes ({n})', themesBack: 'The themes are back',
   themeDay: 'Use by day', themeNight: 'Use by night', themeAuto: 'Switch between day and night', themeAutoHint: 'From 7 to 19: {day}. The rest: {night}. Tap a theme to choose it for day or night.', dayThemeLabel: 'Day theme', nightThemeLabel: 'Night theme',
   screenYours: 'Your screen', screenMeasured: 'It has {size} pixels. This is how we divide it, so widgets fill it exactly.', cellsSize: 'Size of the cells', cellsLarge: 'Large', cellsNormal: 'Recommended', cellsSmall: 'Small', cellsButton: 'Grid', screenLater: 'You can change it later in the editor.', editorTitle: 'Editor', editorHelp: 'Move, add and change widgets with your finger', editorOf: 'Editing {name}', editorAdd: 'Add', editorHint: 'Tap to change, hold to move', macTitle: 'Mac permission', macNeeds: 'Permission needed', macNeedsScreen: 'Screen permission is needed to see the windows’ pictures.', macNeedsAccess: 'Accessibility permission is needed to control the windows.', macOpen: 'Open on the Mac', macOpenAgain: 'Open again on the Mac',

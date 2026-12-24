@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { teach } from './tips.svelte.ts';
   import Before from '@tabler/icons-svelte/icons/chevron-left';
   import Next from '@tabler/icons-svelte/icons/chevron-right';
   import Lens from '@tabler/icons-svelte/icons/search';
@@ -66,7 +65,6 @@
   function measure() { if (body && row) edges = { left: body.scrollLeft > 2, right: body.scrollLeft + body.clientWidth < body.scrollWidth - 2 }; }
   $effect(() => { void shown; if (!body || !row) return; const o = new ResizeObserver(measure); o.observe(body); measure(); return () => o.disconnect(); });
   const slide = (by: number) => body?.scrollBy({ left: by * body.clientWidth * .8, behavior: 'smooth' });
-  onMount(() => { if (!fits) teach('widget'); });
 </script>
 
 {#snippet find()}<label class="find"><Lens size="1.15em" /><input type="search" maxlength="60" placeholder={t('widFind')} aria-label={t('searchWidget')} bind:value={query} /></label>{/snippet}

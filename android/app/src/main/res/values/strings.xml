@@ -166,4 +166,15 @@
     <string name="wake_how_windows">Use a network cable if you can: over Wi-Fi many PCs don\'t wake up.\nOn the PC open Device Manager, Network adapters, and the Properties of your card.\nUnder Power Management tick “Allow this device to wake the computer”. Under Advanced turn on “Wake on Magic Packet”, if it is there.\nTo turn it on when it is off, not just asleep: turn on “Wake on LAN” in the BIOS, and turn off “Fast startup” in Control Panel, Power Options, “Choose what the power buttons do”.</string>
     <string name="wake_how_mac">Open System Settings and look for “Wake for network access”, under Battery or Energy. Leave it on.\nA Mac only wakes up from sleep. When it is off, use its power button.</string>
     <string name="wake_how_linux">Use a network cable if you can: over Wi-Fi many computers don\'t wake up.\nTurn on “Wake on LAN” in the BIOS.\nIn a terminal type: sudo ethtool -s CARD wol g (with the name of your network card). Some systems need it again after every start.</string>
+    <string name="lang">en</string>
+    <string name="update_chip">Version %1$s</string>
+    <string name="update_new">There is a new version</string>
+    <string name="update_have">Phone Deck %1$s · you have %2$s</string>
+    <string name="update_all">See everything</string>
+    <string name="update_later">Later</string>
+    <string name="update_go">Update</string>
+    <string name="update_doing">Downloading…</string>
+    <string name="update_install">Install</string>
+    <string name="update_confirm">Downloaded. Android asks you to confirm; the first time, it also asks to allow Phone Deck to install.</string>
+    <string name="update_failed">It could not be downloaded. Check your connection and try again.</string>
 </resources>

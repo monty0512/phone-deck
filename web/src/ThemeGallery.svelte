@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { teach } from './tips.svelte.ts';
   import Restore from '@tabler/icons-svelte/icons/restore';
   import Pencil from '@tabler/icons-svelte/icons/pencil';
   import Plus from '@tabler/icons-svelte/icons/plus';
@@ -60,7 +59,6 @@
     trial.theme = '';
   }
   const step = (by: number) => { trial.theme = all[(all.indexOf(trial.theme) + by + all.length) % all.length]; };
-  onMount(() => teach('themes'));
 </script>
 
 {#snippet card(id: string)}

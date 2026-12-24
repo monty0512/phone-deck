@@ -71,13 +71,3 @@ for (const size of [[850, 390], [390, 800]] as [number, number][]) test(`games b
   } finally { await p.stop(); pc.stop(); }
 });
 
-test('the games explain themselves once', { skip, timeout: 60_000 }, async () => {
-  const pc = await demo(), p = await openPage("try{localStorage.tips??='pages'}catch{}");
-  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
-  try {
-    pc.plays(list); pc.show([{ id: 'g', name: 'Juegos', fine: true, tablet: [], phone: [{ ...place('g', 'games', 8, 8), h: 4 }] }]);
-    await p.size(850, 390); await p.open(pc.url);
-    await until("document.querySelector('.teach p')?.textContent.includes('Mantenlo pulsado')");
-    await p.run("document.querySelector('.teach .go').click()"); assert.equal(await p.run('localStorage.tips'), 'pages games');
-  } finally { await p.stop(); pc.stop(); }
-});

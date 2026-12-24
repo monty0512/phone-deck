@@ -95,6 +95,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("deskpilot", MODE_PRIVATE);
+        dueLessons();
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         root = new FrameLayout(this);
@@ -105,6 +106,25 @@ public class MainActivity extends Activity {
         link.listen(linkWatch);
         arrivals = link.arrivals();
         if (opens(getIntent())) return;
+        if (!prefs.getString("teach", "").isEmpty() && showLessons()) return;
+        begin();
+    }
+
+    // ---- The tutorial ----
+
+    /** The version of the last lessons there are: web/src/lessons.ts. */
+    private static final String LESSONS = "0.6.0";
+    /** Decides, before anything is kept, what this phone still has to be taught: "all" without anything of ours on it, or what came after the version it had. */
+    private void dueLessons() {
+        if (prefs.contains("teach")) return;
+        String had = prefs.getString("taught", prefs.getAll().isEmpty() ? "all" : "0.5.0");
+        if (had.equals("all") || Updates.newer(LESSONS, had)) prefs.edit().putString("teach", had).apply();
+    }
+    /** The tutorial, on the panel without a PC. It comes back until it is finished or skipped. */
+    private boolean showLessons() { return showAlone("&first=1&learn=" + prefs.getString("teach", "all")); }
+
+    /** Straight to where this phone was. */
+    private void begin() {
         if (link.state() == Link.State.CONNECTED) { showLinkedPanel(); return; }
         // Straight back to how the phone was used last: the same PC, or the command for a PC without the program.
         Pc last = Pc.current(prefs);
@@ -217,7 +237,7 @@ public class MainActivity extends Activity {
         second.setLayoutParams(p);
     }
 
-    private View header() {
+    private LinearLayout header() {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         ImageView logo = new ImageView(this);
@@ -446,6 +466,121 @@ public class MainActivity extends Activity {
         middle(d[0]);
     }
 
+    // ---- A newer version of the app ----
+
+    private AlertDialog updating;
+
+    /** The small button that stays while there is a newer version. */
+    private void updateChip(LinearLayout top) {
+        org.json.JSONObject u = Updates.waiting(this, prefs);
+        if (u == null || top.findViewWithTag("update") != null) return;
+        TextView b = text(getString(R.string.update_chip, Updates.said(u.optString("version"))), 14, TEXT, true);
+        b.setTag("update");
+        b.setSingleLine(true);
+        b.setGravity(Gravity.CENTER_VERTICAL);
+        b.setPadding(dp(14), 0, dp(16), 0);
+        b.setMinHeight(dp(44));
+        b.setBackground(box(CARD, LINE, 22));
+        GradientDrawable dot = box(ACCENT, 0, 5);
+        dot.setBounds(0, 0, dp(9), dp(9));
+        b.setCompoundDrawablesRelative(dot, null, null, null);
+        b.setCompoundDrawablePadding(dp(8));
+        b.setOnClickListener(v -> openUpdate());
+        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        top.addView(b);
+    }
+
+    /** Tells of a newer version, once for each, where nothing else is going on. Then its button stays. */
+    private void offerUpdate() {
+        if (isFinishing() || isDestroyed() || !resumed || pinned() || Link.SAMPLE.equals(shownId) || (updating != null && updating.isShowing())) return;
+        org.json.JSONObject u = Updates.waiting(this, prefs);
+        if (u == null || u.optString("version").equals(prefs.getString("updateSeen", ""))) return;
+        openUpdate();
+    }
+
+    private void lookForUpdate() {
+        work.execute(() -> {
+            Updates.check(this, prefs);
+            main.post(() -> {
+                if (isDestroyed()) return;
+                if (panelUrl != null) { if (web != null) web.evaluateJavascript("dispatchEvent(new Event('phonedeck-update'))", null); }
+                else if (root.findViewWithTag("home") != null) updateChip(root.findViewWithTag("home"));
+                offerUpdate();
+            });
+        });
+    }
+
+    /** What is new, and its download right here; then Android asks. */
+    private void openUpdate() {
+        org.json.JSONObject u = Updates.waiting(this, prefs);
+        if (u == null || (updating != null && updating.isShowing())) return;
+        String version = u.optString("version");
+        prefs.edit().putString("updateSeen", version).apply();
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.addView(text(getString(R.string.update_have, Updates.said(version), Updates.said(Updates.mine(this))), 14, MUTED, false));
+        org.json.JSONArray news = u.optJSONArray(getString(R.string.lang));
+        for (int i = 0; news != null && i < Math.min(5, news.length()); i++) {
+            TextView t = text(news.optString(i), 15, TEXT, false);
+            GradientDrawable dot = box(ACCENT, 0, 4);
+            dot.setBounds(0, 0, dp(7), dp(7));
+            t.setCompoundDrawablesRelative(dot, null, null, null);
+            t.setCompoundDrawablePadding(dp(10));
+            body.addView(t, gap(i == 0 ? 12 : 7));
+        }
+        TextView more = text(getString(R.string.update_all), 14, ACCENT, true);
+        more.setPadding(0, dp(12), dp(16), dp(12));
+        more.setOnClickListener(v -> Phone.browse(this, Updates.PAGE));
+        body.addView(more, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        android.widget.ProgressBar bar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        bar.setVisibility(View.GONE);
+        body.addView(bar);
+        TextView says = text("", 14, MUTED, false);
+        says.setVisibility(View.GONE);
+        body.addView(says, gap(4));
+        AlertDialog[] d = new AlertDialog[1];
+        boolean[] going = { false };
+        java.io.File[] file = { null };
+        TextView no = button(R.string.update_later, false, v -> d[0].dismiss()), yes = button(R.string.update_go, true, v -> { });
+        Runnable install = () -> {
+            says.setVisibility(View.VISIBLE);
+            says.setText(R.string.update_confirm);
+            yes.setText(R.string.update_install);
+            try { Updates.install(this, file[0]); } catch (Exception e) { Phone.browse(this, Updates.PAGE); }
+        };
+        yes.setOnClickListener(v -> {
+            if (going[0]) return;
+            if (file[0] != null && file[0].isFile()) { install.run(); return; }
+            // Published without the file for phones, or without its mark: its page has it.
+            if (u.optString("url").isEmpty()) { Phone.browse(this, Updates.PAGE); d[0].dismiss(); return; }
+            going[0] = true;
+            yes.setAlpha(.6f);
+            yes.setText(R.string.update_doing);
+            bar.setProgress(0);
+            bar.setVisibility(View.VISIBLE);
+            says.setVisibility(View.GONE);
+            work.execute(() -> {
+                java.io.File got = null;
+                try { got = Updates.download(this, u, part -> { main.post(() -> bar.setProgress(part)); return d[0].isShowing(); }); } catch (Exception ignored) { }
+                java.io.File is = got;
+                main.post(() -> {
+                    going[0] = false;
+                    if (isDestroyed() || !d[0].isShowing()) return;
+                    yes.setAlpha(1);
+                    bar.setVisibility(View.GONE);
+                    file[0] = is;
+                    if (is != null) { install.run(); return; }
+                    yes.setText(R.string.update_go);
+                    says.setVisibility(View.VISIBLE);
+                    says.setText(R.string.update_failed);
+                });
+            });
+        });
+        popup(d, getString(R.string.update_new), body, no, yes);
+        updating = d[0];
+    }
+
     /** In the middle of the screen itself, not of what the camera leaves free on one side. */
     private static void middle(AlertDialog d) {
         android.view.Window w = d.getWindow();
@@ -459,7 +594,11 @@ public class MainActivity extends Activity {
 
     private void showFinder() {
         LinearLayout col = screen(this::finish);
-        col.addView(header());
+        LinearLayout top = header();
+        col.addView(top);
+        top.setTag("home");
+        updateChip(top);
+        main.post(this::offerUpdate);
         LinearLayout doors = new LinearLayout(this);
         doors.setBaselineAligned(false);
         doors.addView(door(R.drawable.ic_plug, R.string.home_connect, R.string.home_connect_help, true, v -> showCommand()), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
@@ -920,21 +1059,23 @@ public class MainActivity extends Activity {
     }
 
     /** The panel set up on this phone, without any PC: the same page, with invented readings. */
-    private void showAlone() {
+    private void showAlone() { showAlone(""); }
+    private boolean showAlone(String query) {
         leavePanel();
         searchRun++;
         main.removeCallbacks(tick);
-        try { link.openAlone(); } catch (Exception e) { Toast.makeText(this, R.string.link_busy, Toast.LENGTH_LONG).show(); return; }
+        try { link.openAlone(); } catch (Exception e) { Toast.makeText(this, R.string.link_busy, Toast.LENGTH_LONG).show(); return false; }
         back = this::backOnPanel;
         root.removeAllViews();
         shownId = Link.SAMPLE;
         panelUrl = "http://127.0.0.1:" + Link.PANEL_PORT + "/";
         WebView w = webView();
         root.addView(w, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        w.loadUrl(panelUrl + "?pc=" + Link.SAMPLE);
+        w.loadUrl(panelUrl + "?pc=" + Link.SAMPLE + query);
         fullScreen(true);
         applyScreenOptions();
         // No lock here, not even the one that comes by itself: there is no panel to protect.
+        return true;
     }
 
     private void showLinkEnded() {
@@ -1099,6 +1240,16 @@ public class MainActivity extends Activity {
             public void leavePc() { if (linked) main.post(() -> link.disconnect(link.viewing())); }
             @android.webkit.JavascriptInterface
             public void finder() { main.post(() -> showFinder()); }
+            // The tutorial is over: where to go now. Somebody who already had the app goes back to where they were.
+            @android.webkit.JavascriptInterface
+            public void taught(String version) { if (version.matches("[0-9.]{1,20}")) prefs.edit().putString("taught", version).remove("teach").apply(); }
+            @android.webkit.JavascriptInterface
+            public void begin(String to) { main.post(() -> { if (to.equals("connect")) showCommand(); else if (to.equals("finder")) showFinder(); else MainActivity.this.begin(); }); }
+            // A newer version of the app: which, and its window.
+            @android.webkit.JavascriptInterface
+            public String newVersion() { org.json.JSONObject u = Updates.waiting(MainActivity.this, prefs); return u == null ? "" : Updates.said(u.optString("version")); }
+            @android.webkit.JavascriptInterface
+            public void showUpdate() { main.post(() -> openUpdate()); }
         }, "PhoneDeckApp");
         web.setWebChromeClient(new android.webkit.WebChromeClient() {
             @Override
@@ -1655,7 +1806,7 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onStart() { super.onStart(); work.execute(() -> link.front(true)); }
+    protected void onStart() { super.onStart(); work.execute(() -> link.front(true)); lookForUpdate(); }
 
     @Override
     protected void onStop() { super.onStop(); link.front(false); }

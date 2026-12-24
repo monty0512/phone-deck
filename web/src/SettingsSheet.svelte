@@ -44,7 +44,7 @@
     <div class="row"><span><b>{t('restScreen')}</b><small>{t('restHelp')}</small></span><Picker title={t('restScreen')} help={t('restHelp')} value={s.rest} options={restMinutes.map((n): [number, string] => [n, minutes(n)])} {t} onpick={(rest) => set({ rest })} /></div>
     <label class="row"><span><b>{t('vibrateSetting')}</b><small>{t('vibrateHelp')}</small></span><input type="checkbox" role="switch" checked={s.vibrate !== false} onchange={(e) => set({ vibrate: e.currentTarget.checked })} /></label>
     <label class="row"><span><b>{t('lyricsOn')}</b><small>{t('lyricsHelp')}</small></span><input type="checkbox" role="switch" checked={lyrics} onchange={async (e) => { if (!(await setLyrics(e.currentTarget.checked))) say(t('actionFailed')); }} /></label>
-    <div class="row"><span><b>{t('tutorial')}</b><small>{t('tutorialHelp')}</small></span><button class="soft" onclick={() => dispatchEvent(new Event('phonedeck-guide'))}>{t('tutorialAgain')}</button></div>
+    <div class="row again"><span><b>{t('tutorial')}</b><small>{t('tutorialHelp')}</small></span><button class="soft" onclick={() => dispatchEvent(new Event('phonedeck-guide'))}>{t('tutorialAgain')}</button></div>
     <AutoBackup {t} lang={s.lang} path="/api/edit/backup" onphone />
   </div>
 </Sheet>

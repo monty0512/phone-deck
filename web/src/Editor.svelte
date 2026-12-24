@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { teach } from './tips.svelte.ts';
   import Left from '@tabler/icons-svelte/icons/arrow-left';
   import Right from '@tabler/icons-svelte/icons/arrow-right';
   import Undo from '@tabler/icons-svelte/icons/arrow-back-up';
@@ -394,7 +393,6 @@
     if (was && dropped) { tap(); if (chosen === was.id) chosen = ''; else { pageId = here.id; chosen = was.id; } drawer = ''; leaving = false; }
   }
   const none = async () => null;
-  onMount(() => teach('editor'));
 </script>
 
 <svelte:window onpointermove={move} onpointerup={up} onpointercancel={up} onkeydown={(e) => { if (e.key === 'Escape' && !adding && !dividing && drawer !== 'content') leave(); }} />

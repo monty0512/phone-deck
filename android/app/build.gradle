@@ -11,8 +11,8 @@ android {
         // getX509Certificate(), used to recognise the PC's certificate, arrived in Android 10.
         minSdk 29
         targetSdk 35
-        versionCode 16
-        versionName '0.5.1'
+        versionCode 17
+        versionName '0.6.0'
     }
 
     buildTypes {

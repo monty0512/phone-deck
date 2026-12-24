@@ -10,7 +10,6 @@
   import Popup from './Popup.svelte';
   import { longPress } from './sortable.ts';
   import StoreMark from './StoreMark.svelte';
-  import { teach } from './tips.svelte.ts';
 
   /** The installed games as covers; a tap opens one on the PC through its store. */
   interface Props { title: string; /** The PC whose games these are. */ host: string; running: string | null; t: T; act: <R = { ok: boolean }>(path: string, body: object) => Promise<R | null>; say: (text: string) => void }
@@ -70,12 +69,6 @@
     say(!made ? t('gameArtBad') : setPicture(g.id, made) ? t('gameArtDone') : t('gameArtFull'));
     if (file) file.value = '';
   }
-  /** Explained once it is really in front of somebody, never in the editor. */
-  function met(node: HTMLElement) {
-    const o = new IntersectionObserver((l) => { if (l.at(-1)!.isIntersecting && node.closest('.pager')) teach('games'); }, { threshold: .7 });
-    o.observe(node);
-    return { destroy: () => o.disconnect() };
-  }
 </script>
 
 {#snippet storeList()}
@@ -105,7 +98,7 @@
       {#each letters as l (l)}<button class="l" class:on={letter === l} onclick={() => choose(l)}>{l}</button>{/each}
     </div>
   {:else}
-    <div class="shelf" bind:this={shelf} bind:clientHeight={shelfHeight} bind:clientWidth={shelfWidth} use:met style:--rows={rows} style:--cover="{coverWidth}px">
+    <div class="shelf" bind:this={shelf} bind:clientHeight={shelfHeight} bind:clientWidth={shelfWidth} style:--rows={rows} style:--cover="{coverWidth}px">
       {#each shown as g (g.id)}
         <button class="box" class:on={g.id === running} aria-label={g.name} title={g.name} use:longPress={() => (changing = g)} onclick={() => open(g)}><GameCover game={g} mark={from.length > 1 && !only} /></button>
       {/each}

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { teach } from './tips.svelte.ts';
   import Bolt from '@tabler/icons-svelte/icons/bolt';
   import Plus from '@tabler/icons-svelte/icons/plus';
   import { onDestroy, onMount, untrack } from 'svelte';
@@ -173,7 +172,6 @@
     return ok;
   }
   async function done() { if (!dirty || (await store())) onclose(); }
-  onMount(() => teach('buttons'));
 </script>
 
 <svelte:window onresize={() => (most = 0)} />

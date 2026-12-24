@@ -21,7 +21,7 @@ Convierte tu teléfono o tablet en un panel de control para tu PC con Windows, M
 
 - **Todos los widgets, desde 1x1 hasta la pantalla completa.** En 1x1 muestran un ícono y un dato, y al tocarlos se abren enteros. Cuando no cabe todo, se oculta lo secundario.
 - **El tamaño se elige en una cuadrícula:** deslizas el dedo y ves cómo queda.
-- **Tutorial:** un globo explica cada cosa la primera vez que la usas. Puedes saltarlo, y volver a verlo desde los ajustes generales.
+- **Tutorial:** al abrir la app por primera vez practicas cada función en las pantallas reales, con una PC inventada: nada de lo que toques cambia tu PC ni tu diseño. Puedes saltarlo todo, elegir un capítulo o repetirlo desde los ajustes generales. Al actualizar solo ves lo nuevo.
 - **Temas:** más temas difuminados y un editor para crear los tuyos. Los que no uses se borran arrastrándolos a la papelera, y los de la app se pueden recuperar.
 - **Juegos de todas tus tiendas:** Steam, Riot, Epic, Xbox, Battle.net, EA, Ubisoft y GOG, con filtro por tienda. Mantén pulsado uno para ponerle tu propia imagen.
 - **Clima con paisaje animado,** según el tiempo y la hora.
@@ -296,7 +296,7 @@ Todo se activa en **Ajustes → IA**.
 
 ## Conexiones a internet
 
-**Aviso de versión nueva:** una vez al día se pregunta a GitHub cuál es la última versión, sin enviar datos tuyos. Viene activado, nada se instala solo y se apaga en **Ajustes → General**.
+**Aviso de versión nueva:** una vez al día se pregunta a GitHub cuál es la última versión, sin enviar datos tuyos. Sale una ventana una sola vez con lo que cambia, y después queda un botón pequeño. En la app de Android se descarga ahí mismo, se comprueba que sea el archivo publicado y firmado igual, y Android te pide confirmar antes de instalar. En la PC se abre la página de descarga. Viene activado, nada se instala solo y se apaga en **Ajustes → General**.
 
 Las demás, solo si las activas: LRCLIB (letras; recibe el título, el artista, el álbum y la duración de lo que suena), Open-Meteo (clima de la ciudad elegida; en una PC por comando lo pide el teléfono), Yahoo Finance (página Mercado), `1.1.1.1` (ping), GitHub (PR y Copilot), las direcciones de tus calendarios y Claude Code, que consulta tus límites a Anthropic. Los botones se conectan a las direcciones que tú pongas.
 
