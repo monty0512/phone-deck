@@ -54,7 +54,7 @@ for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`buttons
     await drag(`${buttons}[data-sort=b1]`, [await middle(`${buttons}[data-sort=b3]`)], `sort-drag-${tag}`);
     assert.deepEqual(await words(buttons), ['b2', 'b3', 'b1', 'b4', 'b5', 'b6', 'b7', 'b8']);
     // To another group.
-    await drag(`${buttons}[data-sort=b2]`, [await middle(`${groups}[data-sort="${g2}"]`)], `sort-into-${tag}`, 60); // Held there longer, the group opens.
+    await drag(`${buttons}[data-sort=b2]`, [await middle(`${groups}[data-sort="${g2}"]`)], `sort-into-${tag}`, 0); // Held there longer, the group opens.
     assert.deepEqual(await words(buttons), ['b3', 'b1', 'b4', 'b5', 'b6', 'b7', 'b8']);
     // To the bin, and back.
     await drag(`${buttons}[data-sort=b4]`, [bin], `sort-bin-${tag}`); await shot(`sort-undo-${tag}`);

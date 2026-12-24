@@ -9,19 +9,35 @@ Convierte tu teléfono o tablet en un panel de control para tu PC con Windows, M
 | | |
 |---|---|
 | <img src="docs/imagenes/control.png" alt="Botones, mezclador y controles del sistema"><br>**Control**: botones para tus apps y volumen de cada programa | <img src="docs/imagenes/musica.png" alt="Reproductor con la letra de la canción"><br>**Música**: letra, visualizador, aleatorio y repetir |
-| <img src="docs/imagenes/editor.png" alt="Editor en el teléfono con los tipos de gráfico"><br>**Editor**: cambia todo desde el teléfono, también el gráfico de cada widget | <img src="docs/imagenes/graficos.png" alt="Los mismos datos como línea, anillo, barra y calor"><br>**Gráficos**: la PC, la red y la IA como tú quieras verlas |
-| <img src="docs/imagenes/ia.png" alt="Conversación con Claude, sesiones y límites"><br>**IA**: habla con Claude y mira tus límites | <img src="docs/imagenes/calendario.png" alt="El mes y la agenda"><br>**Calendario**: el mes, tu agenda y unirte a las llamadas |
-| <img src="docs/imagenes/computadoras.png" alt="Tarjetas de dos computadoras y su portapapeles"><br>**Computadoras**: todas a la vez, y lo que copias pasa de una a otra | <img src="docs/imagenes/carpetas.png" alt="Grupos de botones como carpetas"><br>**Grupos de botones**: cambian solos con la app que usas |
+| <img src="docs/imagenes/editor.png" alt="Editor en el teléfono, con los widgets de Inicio"><br>**Editor**: mueve, agrega y cambia de tamaño los widgets desde el teléfono | <img src="docs/imagenes/graficos.png" alt="Los mismos datos como línea, anillo, barra y calor"><br>**Gráficos**: la PC, la red y la IA como tú quieras verlas |
+| <img src="docs/imagenes/ia.png" alt="Conversación con Claude, sesiones y límites"><br>**IA**: habla con Claude y mira tus límites | <img src="docs/imagenes/calendario.png" alt="Los eventos de un día, con el botón para unirse"><br>**Calendario**: toca un día para ver lo que hay y unirte a las llamadas |
+| <img src="docs/imagenes/computadoras.png" alt="Lista de tus computadoras y opciones del teléfono"><br>**Computadoras**: todas a la vez, y lo que copias pasa de una a otra | <img src="docs/imagenes/carpetas.png" alt="Grupos de botones como carpetas"><br>**Grupos de botones**: cambian solos con la app que usas |
 | <img src="docs/imagenes/temas.png" alt="Galería de temas"><br>**Temas**: veinte, y los que tú crees | <img src="docs/imagenes/configuracion.png" alt="Editor, temas, páginas, botones y ajustes"><br>**Ajustes**: todo se personaliza desde el teléfono |
 | <img src="docs/imagenes/escritorio.png" alt="Perfiles y pantallas"><br>**Escritorio**: perfiles, brillo y pantallas | <img src="docs/imagenes/mercado.png" alt="Acciones, fondos y monedas"><br>**Mercado**: acciones, fondos y monedas |
+| <img src="docs/imagenes/app-en-vivo.png" alt="Una ventana de la PC que se toca desde el teléfono"><br>**App en vivo**: mira y toca una ventana de tu PC con Windows | <img src="docs/imagenes/juegos.png" alt="El juego abierto y los juegos instalados"><br>**Juegos**: los de todas tus tiendas, con FPS y temperatura |
+| <img src="docs/imagenes/botones.png" alt="Galería de apps y acciones para agregar"><br>**Galería de botones**: busca una app o una acción y tócala | <img src="docs/imagenes/encender.png" alt="Aviso de PC apagada con el botón Encender"><br>**Encender la PC**: despiértala desde el teléfono |
 
 *Imágenes con datos de ejemplo.*
+
+## Nuevo en la 0.6
+
+- **App en vivo:** una ventana de tu PC con Windows, entera o solo un pedazo, como una pequeña segunda pantalla. También puedes tocarla, bajar por ella y escribir desde el teléfono. Tiene su propia página.
+- **Encender la PC** suspendida o apagada desde el teléfono, si ya la conectaste una vez con **Recordar** y su tarjeta de red lo permite.
+- **Cambiar de micrófono,** también durante una llamada, en Windows, Mac y Linux.
+- **Calendario:** los días con eventos se distinguen, y al tocar uno se abre lo que hay ese día.
+- **Tutorial:** al abrir la app por primera vez practicas cada función en las pantallas reales, con una PC inventada: nada de lo que toques cambia tu PC ni tu diseño. Puedes saltarlo todo, elegir un capítulo o repetirlo desde los ajustes generales. Al actualizar solo ves lo nuevo.
+- **Aviso de versión nueva** con lo que cambia; en Android se descarga desde la misma app.
+- **Cuadrícula a la medida de tu pantalla,** en teléfonos y tablets.
+- **Avisos** que se van al tocarlos y no vuelven, y un teclado que ya no tapa lo que escribes.
+
+| | |
+|---|---|
+| <img src="docs/imagenes/tutorial.png" alt="El tutorial pide deslizar el panel"><br>**Tutorial**: aprendes usándolo | <img src="docs/imagenes/microfono.png" alt="Lista de micrófonos"><br>**Micrófono**: elige cuál usa tu PC |
 
 ## Nuevo en la 0.5
 
 - **Todos los widgets, desde 1x1 hasta la pantalla completa.** En 1x1 muestran un ícono y un dato, y al tocarlos se abren enteros. Cuando no cabe todo, se oculta lo secundario.
 - **El tamaño se elige en una cuadrícula:** deslizas el dedo y ves cómo queda.
-- **Tutorial:** al abrir la app por primera vez practicas cada función en las pantallas reales, con una PC inventada: nada de lo que toques cambia tu PC ni tu diseño. Puedes saltarlo todo, elegir un capítulo o repetirlo desde los ajustes generales. Al actualizar solo ves lo nuevo.
 - **Temas:** más temas difuminados y un editor para crear los tuyos. Los que no uses se borran arrastrándolos a la papelera, y los de la app se pueden recuperar.
 - **Juegos de todas tus tiendas:** Steam, Riot, Epic, Xbox, Battle.net, EA, Ubisoft y GOG, con filtro por tienda. Mantén pulsado uno para ponerle tu propia imagen.
 - **Clima con paisaje animado,** según el tiempo y la hora.
@@ -64,7 +80,7 @@ En [Releases](https://github.com/monty0512/phone-deck/releases/latest) están la
 - **Sin instalar nada en la PC:** instala la app `PhoneDeck-….apk` en el teléfono, elige tu sistema y escribe en la PC el comando que aparece. [Más detalles](#una-pc-sin-phone-deck-instalado).
 - **Instalado en la PC:** descarga el paquete de tu sistema y sigue los pasos de abajo.
 
-<p align="center"><img src="docs/imagenes/conectar.png" width="640" alt="La app muestra el comando para conectar un Mac"></p>
+<p align="center"><img src="docs/imagenes/conectar.png" width="640" alt="El comando para conectar una PC con Windows, Mac o Linux"></p>
 
 ## Instalarlo en Windows
 

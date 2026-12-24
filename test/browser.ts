@@ -9,7 +9,7 @@ export const browser = [process.env.CHROME ?? '', 'C:/Program Files/Google/Chrom
   '/usr/bin/google-chrome', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((f) => f && fs.existsSync(f));
 
 /** `first` runs before the page does. How the screen is divided counts as already seen; without "screen" in `localStorage`, it is asked. Nor is the tutorial given, unless `taught` is taken away. */
-export async function openPage(first: string) {
+export async function openPage(first: string, scale = 1) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phonedeck-page-'));
   const child = spawn(browser!, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--disable-gpu', ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -38,8 +38,8 @@ export async function openPage(first: string) {
     // DESKPILOT_SLOW=8 looks as a computer eight times slower would.
     if (process.env.DESKPILOT_SLOW) await cdp('Emulation.setCPUThrottlingRate', { rate: Number(process.env.DESKPILOT_SLOW) });
     return {
-      wait, stop, errors,
-      size: (width: number, height: number) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true }),
+      wait, stop, errors, cdp,
+      size: (width: number, height: number) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: true }),
       open: (url: string) => cdp('Page.navigate', { url }),
       async run<R>(expression: string): Promise<R> {
         const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });

@@ -9,19 +9,35 @@ Turn your phone or tablet into a control panel for your Windows, Mac or Linux PC
 | | |
 |---|---|
 | <img src="docs/images/control.png" alt="Buttons, mixer and system controls"><br>**Control**: buttons for your apps and the volume of each program | <img src="docs/images/music.png" alt="Player with the lyrics of the song"><br>**Music**: lyrics, visualizer, shuffle and repeat |
-| <img src="docs/images/editor.png" alt="Editor on the phone with the kinds of chart"><br>**Editor**: change everything from the phone, even the chart of each widget | <img src="docs/images/charts.png" alt="The same data as a line, a ring, a bar and heat"><br>**Charts**: the PC, the network and AI, drawn the way you like |
-| <img src="docs/images/ai.png" alt="A chat with Claude, sessions and limits"><br>**AI**: talk to Claude and check your limits | <img src="docs/images/calendar.png" alt="The month and the agenda"><br>**Calendar**: the month, your agenda and joining calls |
-| <img src="docs/images/computers.png" alt="Cards for two computers and their clipboard"><br>**Computers**: all at once, and what you copy goes from one to another | <img src="docs/images/folders.png" alt="Groups of buttons as folders"><br>**Groups of buttons**: they change with the app you use |
+| <img src="docs/images/editor.png" alt="Editor on the phone, with the widgets of Home"><br>**Editor**: move, add and resize widgets from the phone | <img src="docs/images/charts.png" alt="The same data as a line, a ring, a bar and heat"><br>**Charts**: the PC, the network and AI, drawn the way you like |
+| <img src="docs/images/ai.png" alt="A chat with Claude, sessions and limits"><br>**AI**: talk to Claude and check your limits | <img src="docs/images/calendar.png" alt="The events of one day, with the button to join"><br>**Calendar**: tap a day to see what it has and join calls |
+| <img src="docs/images/computers.png" alt="List of your computers and the phone's options"><br>**Computers**: all at once, and what you copy goes from one to another | <img src="docs/images/folders.png" alt="Groups of buttons as folders"><br>**Groups of buttons**: they change with the app you use |
 | <img src="docs/images/themes.png" alt="Theme gallery"><br>**Themes**: twenty, plus the ones you make | <img src="docs/images/settings.png" alt="Editor, themes, pages, buttons and settings"><br>**Settings**: everything is customized from the phone |
 | <img src="docs/images/desk.png" alt="Profiles and screens"><br>**Desk**: profiles, brightness and screens | <img src="docs/images/market.png" alt="Stocks, funds and currencies"><br>**Market**: stocks, funds and currencies |
+| <img src="docs/images/live-app.png" alt="A window of the PC, touched from the phone"><br>**Live app**: see and touch a window of your Windows PC | <img src="docs/images/games.png" alt="The game being played and the ones installed"><br>**Games**: those of all your stores, with FPS and temperature |
+| <img src="docs/images/buttons.png" alt="Gallery of apps and actions to add"><br>**Button gallery**: find an app or an action and tap it | <img src="docs/images/turn-on.png" alt="A PC that is off, with the Turn on button"><br>**Turn the PC on**: wake it from the phone |
 
 *Pictures with sample data.*
+
+## New in 0.6
+
+- **Live app:** a window of your Windows PC, whole or just a piece of it, like a small second screen. You can also touch it, scroll it and type in it from the phone. It has a page of its own.
+- **Turn the PC on** from the phone when it is asleep or off, if you connected it once with **Remember** and its network card allows it.
+- **Change the microphone,** during a call too, on Windows, Mac and Linux.
+- **Calendar:** days with events stand out, and tapping one opens what it has.
+- **Tutorial:** the first time you open the app you practise every feature on the real screens, with an invented PC: nothing you touch changes your PC or your design. You can skip it all, choose a chapter or repeat it from the general settings. After an update you only see what is new.
+- **New version notice** with what changes; on Android it downloads inside the app.
+- **A grid measured for your screen,** on phones and tablets.
+- **Alerts** that leave when tapped and stay away, and a keyboard that no longer covers what you type.
+
+| | |
+|---|---|
+| <img src="docs/images/tutorial.png" alt="The tutorial asks to swipe the panel"><br>**Tutorial**: learn by using it | <img src="docs/images/microphone.png" alt="List of microphones"><br>**Microphone**: choose the one your PC uses |
 
 ## New in 0.5
 
 - **Every widget, from 1x1 to the whole screen.** At 1x1 they show an icon and one figure, and a tap opens them whole. When not everything fits, what matters less is hidden.
 - **Sizes are chosen on a grid:** slide your finger and see how it will look.
-- **Tutorial:** the first time you open the app you practise every feature on the real screens, with an invented PC: nothing you touch changes your PC or your design. You can skip it all, choose a chapter or repeat it from the general settings. After an update you only see what is new.
 - **Themes:** more blurred themes and an editor to make your own. Those you do not use are deleted by dragging them to the bin, and the ones that come with the app can be brought back.
 - **Weather with an animated landscape,** following the weather and the time of day.
 - **The connection comes back by itself** when the PC is away for a moment.
@@ -64,7 +80,7 @@ From 0.2:
 - **Without installing anything on the PC:** install the `PhoneDeck-….apk` app on the phone, choose your system and type on the PC the command it shows. [More details](#a-pc-without-phone-deck-installed).
 - **Installed on the PC:** download the package for your system and follow the steps below.
 
-<p align="center"><img src="docs/images/connect.png" width="640" alt="The app shows the command to connect a Mac"></p>
+<p align="center"><img src="docs/images/connect.png" width="640" alt="The command to connect a Windows, Mac or Linux PC"></p>
 
 ## Install on Windows
 
