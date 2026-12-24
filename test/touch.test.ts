@@ -70,10 +70,8 @@ test('a notice slides away to either side, and comes back when let go too soon',
     assert.ok(await p.run<boolean>("Number(document.querySelector('.notice').style.opacity)<1"));
     await p.touch('touchEnd'); await p.wait(400);
     assert.equal(await count(), 2);
-    await p.touch('touchStart', x, y); await slide([x, y], [x + 260, y]); await p.touch('touchEnd'); await p.wait(400);
-    assert.equal(await count(), 1);
-    await p.touch('touchStart', x, y); await slide([x, y], [x - 260, y]); await p.touch('touchEnd'); await p.wait(400);
-    assert.equal(await count(), 0);
+    await p.touch('touchStart', x, y); await slide([x, y], [x + 260, y]); await p.touch('touchEnd'); await until("document.querySelectorAll('.notice').length===1"); await p.wait(400);
+    await p.touch('touchStart', x, y); await slide([x, y], [x - 260, y]); await p.touch('touchEnd'); await until("document.querySelectorAll('.notice').length===0"); await p.wait(400);
     // A tap sends it away too, fading.
     pc.tells('notice', { id: 'n3', app: 'Chat', who: 'Persona n3', text: 'Otro inventado', time: Date.now(), reply: true });
     await until("document.querySelectorAll('.notice').length===1"); await p.wait(400);
