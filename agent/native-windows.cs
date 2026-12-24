@@ -714,6 +714,12 @@ namespace DeskPilot {
     /// width wanted. `seen` is the mark of the last picture: nothing travels while it is still the same.
     /// state: ok, same, min (minimized: Windows does not draw it), gone or failed.
     public static Hashtable Live(string id, double x, double y, double w, double h, int px, string seen) {
+      var a = See(id, x, y, w, h, px, seen);
+      if (a.ContainsKey("bytes")) { a["data"] = Convert.ToBase64String((byte[])a["bytes"]); a.Remove("bytes"); }
+      return a;
+    }
+    /// The same with the picture as it is. Several threads may ask at once, each with its own sheet.
+    public static Hashtable See(string id, double x, double y, double w, double h, int px, string seen) {
       long n;
       if (!long.TryParse(id, out n)) return State("gone");
       var hwnd = new IntPtr(n);
@@ -742,29 +748,65 @@ namespace DeskPilot {
         part.Intersect(all);
         // Never larger than it is there: that only weighs more.
         int tw = Math.Max(8, Math.Min(part.Width, Math.Min(2000, px))), th = Math.Max(1, (int)Math.Round(part.Height * (double)tw / part.Width));
-        using (var small = new Bitmap(tw, th, PixelFormat.Format24bppRgb)) {
-          using (var g = Graphics.FromImage(small)) {
-            g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
-            g.InterpolationMode = tw == part.Width ? System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor : System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
-            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
-            g.DrawImage(sheet, new Rectangle(0, 0, tw, th), part, GraphicsUnit.Pixel);
-          }
+        using (var small = tw == part.Width ? sheet.Clone(part, PixelFormat.Format32bppRgb) : Smaller(sheet, part, tw, th)) {
           using (var ms = new MemoryStream()) {
             var codec = Array.Find(ImageCodecInfo.GetImageEncoders(), c => c.MimeType == "image/jpeg");
             var q = new EncoderParameters(1);
-            q.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 78L);
+            q.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 74L);
             small.Save(ms, codec, q);
             var bytes = ms.ToArray();
             string mark;
             using (var md5 = System.Security.Cryptography.MD5.Create()) mark = BitConverter.ToString(md5.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
             var a = State(mark == seen ? "same" : "ok");
             a["mark"] = mark; a["width"] = all.Width; a["height"] = all.Height;
-            if (mark != seen) a["data"] = Convert.ToBase64String(bytes);
+            if (mark != seen) a["bytes"] = bytes;
             return a;
           }
         }
       } catch { return State("failed"); }
       finally { if (was != IntPtr.Zero) SetThreadDpiAwarenessContext(was); }
+    }
+    /// GDI+ shrinks one picture at a time however many threads ask, and a video needs several; this does it on each thread.
+    static Bitmap Smaller(Bitmap from, Rectangle part, int tw, int th) {
+      int pw = part.Width, ph = part.Height;
+      var src = new int[pw * ph];
+      var d = from.LockBits(part, ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+      try { for (int y = 0; y < ph; y++) Marshal.Copy(new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), src, y * pw, pw); }
+      finally { from.UnlockBits(d); }
+      var dst = new int[tw * th];
+      if (tw * 2 > pw) {
+        // Between the four nearest points.
+        var xs = new int[tw]; var fx = new int[tw];
+        for (int x = 0; x < tw; x++) { double at = Math.Max(0, (x + .5) * pw / tw - .5); xs[x] = Math.Min((int)at, Math.Max(0, pw - 2)); fx[x] = Math.Min(256, (int)((at - xs[x]) * 256)); }
+        int next = pw > 1 ? 1 : 0;
+        for (int y = 0; y < th; y++) {
+          double at = Math.Max(0, (y + .5) * ph / th - .5);
+          int y0 = Math.Min((int)at, Math.Max(0, ph - 2)), fy = Math.Min(256, (int)((at - y0) * 256)), up = y0 * pw, down = Math.Min(ph - 1, y0 + 1) * pw, row = y * tw;
+          for (int x = 0; x < tw; x++) {
+            int i = xs[x], f = fx[x], a = src[up + i], b = src[up + i + next], c = src[down + i], e = src[down + i + next];
+            int w3 = f * fy >> 8, w1 = f - w3, w2 = fy - w3, w0 = 256 - f - w2;
+            int red = ((a >> 16 & 255) * w0 + (b >> 16 & 255) * w1 + (c >> 16 & 255) * w2 + (e >> 16 & 255) * w3) >> 8;
+            int green = ((a >> 8 & 255) * w0 + (b >> 8 & 255) * w1 + (c >> 8 & 255) * w2 + (e >> 8 & 255) * w3) >> 8;
+            int blue = ((a & 255) * w0 + (b & 255) * w1 + (c & 255) * w2 + (e & 255) * w3) >> 8;
+            dst[row + x] = red << 16 | green << 8 | blue;
+          }
+        }
+      } else {
+        // Much smaller: the average of what falls in each point, so thin letters do not break up.
+        for (int y = 0; y < th; y++) {
+          int y0 = (int)((long)y * ph / th), y1 = Math.Max(y0 + 1, (int)((long)(y + 1) * ph / th));
+          for (int x = 0; x < tw; x++) {
+            int x0 = (int)((long)x * pw / tw), x1 = Math.Max(x0 + 1, (int)((long)(x + 1) * pw / tw)), r = 0, g = 0, b = 0, n = (x1 - x0) * (y1 - y0);
+            for (int j = y0; j < y1; j++) for (int i = x0, k = j * pw; i < x1; i++) { int c = src[k + i]; r += c >> 16 & 255; g += c >> 8 & 255; b += c & 255; }
+            dst[y * tw + x] = r / n << 16 | g / n << 8 | b / n;
+          }
+        }
+      }
+      var small = new Bitmap(tw, th, PixelFormat.Format32bppRgb);
+      var o = small.LockBits(new Rectangle(0, 0, tw, th), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb);
+      try { for (int y = 0; y < th; y++) Marshal.Copy(dst, y * tw, new IntPtr(o.Scan0.ToInt64() + (long)y * o.Stride), tw); }
+      finally { small.UnlockBits(o); }
+      return small;
     }
     static Hashtable State(string state) { return new Hashtable { { "state", state } }; }
 

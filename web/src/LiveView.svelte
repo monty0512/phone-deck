@@ -33,7 +33,7 @@
     if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
     const g = canvas.getContext('2d')!, vh = heightOf(now, shape, box);
     g.clearRect(0, 0, cw, ch);
-    g.imageSmoothingQuality = 'high';
+    g.imageSmoothingQuality = moving ? 'low' : 'high';
     for (const l of [base, sharp]) if (l) g.drawImage(l.picture, (l.x - now.x) / now.w * cw, (l.y - now.y) / vh * ch, l.w / now.w * cw, l.h / vh * ch);
   }
   $effect(() => { void now; void width; void height; draw(); });
@@ -41,11 +41,13 @@
 
   let last: State = 'loading', marks = { base: '', sharp: '' }, asked = '';
   const tell = (s: State) => { if (s !== last) { last = s; onstate?.(s); } };
+  /** Pictures arrive several at a time: one that was asked before the one on screen comes too late. */
+  let count = 0, onscreen = { base: 0, sharp: 0 };
   async function look(kind: 'base' | 'sharp', part: { x: number; y: number; w: number; h: number }, px: number): Promise<State | 'same'> {
     const what = [part.x, part.y, part.w, part.h].map((n) => n.toFixed(5));
     // The mark is only of use for that same piece.
-    if (kind === 'sharp' && asked !== `${what}`) { asked = `${what}`; marks.sharp = ''; }
-    const mine = id;
+    if (kind === 'sharp' && asked !== `${what} ${px}`) { asked = `${what} ${px}`; marks.sharp = ''; }
+    const mine = id, n = ++count, was = asked;
     let r: Response;
     try { r = await fetch(`/api/windows/live?id=${mine}&x=${what[0]}&y=${what[1]}&w=${what[2]}&h=${what[3]}&px=${px}&seen=${marks[kind]}`, { cache: 'no-store' }); } catch { return 'failed'; }
     if (r.status === 404) return 'gone';
@@ -56,32 +58,44 @@
     const [w, h, mark] = (r.headers.get('X-Window') ?? '').split(',');
     const picture = await createImageBitmap(await r.blob()).catch(() => null);
     if (!picture) return 'failed';
-    if (!alive || mine !== id) { picture.close(); return 'same'; }
-    marks[kind] = mark ?? '';
+    if (!alive || mine !== id || n < onscreen[kind]) { picture.close(); return 'same'; }
+    onscreen[kind] = n;
+    if (kind === 'base' || was === asked) marks[kind] = mark ?? '';
     if (kind === 'base') { base?.picture.close(); base = { picture, ...part }; } else { sharp?.picture.close(); sharp = { picture, ...part }; }
     if (+w && +h && Math.abs(app - +w / +h) > .001) app = +w / +h;
     draw();
     return 'ok';
   }
 
+  /** A video, or anything that keeps changing: then it is followed closely. What stays still is only looked at now and then. */
+  let moving = false;
   async function follow() {
-    let baseAt = 0;
-    while (alive) {
-      const busy = fast || Date.now() - touched < 1500, began = performance.now();
-      let rest = busy ? 30 : 1000;
-      if (!seen || document.hidden || following.resting || (following.full && !fast)) rest = 1000;
-      else {
-        // The window's own shape comes with its first picture.
-        let s: State | 'same' = 'same';
-        if (!app || (!whole && Date.now() - baseAt > 6000)) { baseAt = Date.now(); s = await look('base', { x: 0, y: 0, w: 1, h: 1 }, 640); }
-        if (alive && app && (s === 'ok' || s === 'same')) {
-          const x = Math.max(0, now.x), y = Math.max(0, now.y), w = Math.min(1 - x, now.w), h = Math.min(1 - y, heightOf(now, shape, box));
-          s = await look('sharp', { x, y, w, h }, Math.max(16, Math.min(fast ? 1600 : 1200, Math.round(w / now.w * width * ratio))));
-        }
-        if (s === 'same') { if (busy) rest = 80; tell('ok'); } else { tell(s); if (s !== 'ok') { rest = 2500; if (s === 'gone') app = 0; } }
-        rest = Math.max(10, rest - (s === 'ok' && !busy ? performance.now() - began : 0));
+    let baseAt = 0, flying = 0, changes = 0, still = 0, hold = 0, landed = () => {};
+    const wait = (ms: number) => new Promise<void>((go) => { const timer = setTimeout(go, ms); nudge = () => { clearTimeout(timer); go(); }; });
+    const heard = (s: State | 'same') => {
+      if (s === 'ok' || s === 'same') {
+        tell('ok');
+        if (s === 'ok') { changes++; still = 0; if (changes >= 3) moving = true; }
+        else if (++still >= (moving ? 5 : 1)) { changes = 0; moving = false; }
+        return;
       }
-      await new Promise<void>((go) => { const timer = setTimeout(go, rest); nudge = () => { clearTimeout(timer); go(); }; });
+      if (s === 'gone') { app = 0; marks = { base: '', sharp: '' }; }
+      moving = false; changes = 0; hold = Date.now() + 2500;
+      tell(s);
+    };
+    while (alive) {
+      if (!seen || document.hidden || following.resting || (following.full && !fast)) { moving = false; await wait(1000); continue; }
+      if (hold > Date.now()) { await wait(hold - Date.now()); continue; }
+      // The window's own shape comes with its first picture.
+      if (!app) { baseAt = Date.now(); const s = await look('base', { x: 0, y: 0, w: 1, h: 1 }, 640); if (s === 'same') { await wait(200); continue; } if (s !== 'ok' || !app) { heard(s); continue; } }
+      else if (!whole && Date.now() - baseAt > 6000) { baseAt = Date.now(); void look('base', { x: 0, y: 0, w: 1, h: 1 }, 640); }
+      const finger = Date.now() - touched < 1200, close = moving || finger;
+      if (flying >= (!close ? 1 : fast ? 3 : 2)) { await new Promise<void>((go) => { landed = go; setTimeout(go, 1000); }); continue; }
+      const x = Math.max(0, now.x), y = Math.max(0, now.y), w = Math.min(1 - x, now.w), h = Math.min(1 - y, heightOf(now, shape, box));
+      // In movement nobody counts the pixels, and lighter pictures arrive sooner; as soon as it stops it is sharp again.
+      flying++;
+      void look('sharp', { x, y, w, h }, Math.max(16, Math.min(moving ? (fast ? 1280 : 800) : fast ? 2000 : 1200, Math.round(w / now.w * width * ratio)))).then((s) => { flying--; if (alive) heard(s); landed(); });
+      await wait(close ? (fast ? 33 : 50) : fast ? 100 : changes ? 150 : 1000);
     }
   }
   onMount(() => {
@@ -93,7 +107,7 @@
     return () => { alive = false; nudge(); size.disconnect(); sight.disconnect(); base?.picture.close(); sharp?.picture.close(); };
   });
   let shown = '';
-  $effect(() => { if (id === shown) return; shown = id; marks = { base: '', sharp: '' }; asked = ''; app = 0; last = 'loading'; nudge(); });
+  $effect(() => { if (id === shown) return; shown = id; marks = { base: '', sharp: '' }; asked = ''; app = 0; last = 'loading'; moving = false; nudge(); });
 
   // ---- The finger ----
   const fingers = new Map<number, { x: number; y: number }>();

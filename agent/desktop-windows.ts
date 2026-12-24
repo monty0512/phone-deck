@@ -85,15 +85,18 @@ export class WindowsDesktop implements Desktop {
   // Separate from the readings: a slow one must not hold back a button.
   private readonly shell = new PowerShell(script);
   private ask(request: object): Promise<any> { return this.shell.ask(ascii(request)); }
-  private readonly viewer = new PowerShell(viewer);
+  /** Three, so that while one picture is on its way the next is being taken; those that are not needed do not start. */
+  private readonly viewers = [0, 1, 2].map(() => ({ shell: new PowerShell(viewer), busy: 0 }));
   private idle: ReturnType<typeof setTimeout> | undefined;
-  stop(): void { clearTimeout(this.idle); this.viewer.stop(); this.shell.stop(); }
+  stop(): void { clearTimeout(this.idle); for (const v of this.viewers) v.shell.stop(); this.shell.stop(); }
   live(id: string, part: LivePart): Promise<LivePicture | null> {
     // Nobody looking for a while: it goes, and comes back when it is needed.
     clearTimeout(this.idle);
-    this.idle = setTimeout(() => this.viewer.stop(), 60_000);
+    this.idle = setTimeout(() => { for (const v of this.viewers) v.shell.stop(); }, 60_000);
     this.idle.unref?.();
-    return this.viewer.ask(ascii({ id, ...part }));
+    const v = this.viewers.reduce((a, b) => (b.busy < a.busy ? b : a));
+    v.busy++;
+    return (v.shell.ask(ascii({ id, ...part })) as Promise<LivePicture | null>).finally(() => v.busy--);
   }
 
   audio() { return this.ask({ do: 'audio' }) as Promise<Audio | null>; }

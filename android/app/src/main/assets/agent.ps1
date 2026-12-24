@@ -30,6 +30,8 @@ public static class DpLink {
     public static void Setup(string address, string certPin, string secret) {
         root = address; pin = certPin; key = secret;
         ServicePointManager.Expect100Continue = false;
+        // What is sent goes at once: waiting to fill a packet would hold every picture back.
+        ServicePointManager.UseNagleAlgorithm = false;
         // The readings, the settings page and its live previews each hold a connection to the phone.
         ServicePointManager.DefaultConnectionLimit = 64;
         ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
@@ -72,7 +74,7 @@ public static class DpLink {
     }
 
     /* On a connection of its own, so what is slow or many there does not hold back the readings. */
-    public static string Side(string path, string body, int timeout) { return Send(path, body, timeout, "side"); }
+    public static string Side(string path, byte[] body, int timeout) { return Send(path, body, timeout, "side"); }
 
     /* Beside the readings: Windows may take seconds to bring the browser up. */
     public static void Open(string address) {
@@ -82,7 +84,8 @@ public static class DpLink {
         t.Start();
     }
 
-    static string Send(string path, string body, int timeout, string line) {
+    static string Send(string path, string body, int timeout, string line) { return Send(path, Encoding.UTF8.GetBytes(body), timeout, line); }
+    static string Send(string path, byte[] data, int timeout, string line) {
         HttpWebRequest r = (HttpWebRequest)WebRequest.Create(root + path);
         // Straight to the phone, and on connections of its own: one that got stuck or died with the settings page is not used here.
         r.Proxy = null;
@@ -93,11 +96,60 @@ public static class DpLink {
         r.Timeout = timeout;
         r.ReadWriteTimeout = timeout;
         r.ServerCertificateValidationCallback = Check;
-        byte[] data = Encoding.UTF8.GetBytes(body);
         r.ContentLength = data.Length;
         using (Stream s = r.GetRequestStream()) s.Write(data, 0, data.Length);
         using (HttpWebResponse res = (HttpWebResponse)r.GetResponse())
         using (StreamReader rd = new StreamReader(res.GetResponseStream(), Encoding.UTF8)) return rd.ReadToEnd();
+    }
+}
+
+/*
+ * The windows someone looks at on the phone. It asks for a piece and gets it, three at a time, so a video moves as one:
+ * while one picture travels the next is being taken. With nobody looking they end by themselves.
+ */
+public static class DpFollow {
+    static readonly object gate = new object();
+    static int alive;
+
+    public static bool Start(Func<string, double, double, double, double, int, string, System.Collections.Hashtable> see) {
+        lock (gate) {
+            if (alive > 0) return true;
+            alive = 3;
+        }
+        for (int i = 0; i < 3; i++) {
+            Thread t = new Thread(delegate () {
+                try { Follow(see); } catch { }
+                bool last;
+                lock (gate) last = --alive == 0;
+                if (last) try { DpLink.Side("/pc/live?bye=1", new byte[0], 3000); } catch { }
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+        return true;
+    }
+
+    static void Follow(Func<string, double, double, double, double, int, string, System.Collections.Hashtable> see) {
+        System.Globalization.CultureInfo plain = System.Globalization.CultureInfo.InvariantCulture;
+        string path = "/pc/live";
+        byte[] body = new byte[0];
+        int idle = 0, fails = 0;
+        while (true) {
+            string answer;
+            try { answer = DpLink.Side(path, body, 9000); fails = 0; }
+            catch { answer = null; }
+            path = "/pc/live"; body = new byte[0];
+            if (answer == null) { if (++fails > 3) return; Thread.Sleep(400); continue; }
+            // Which one, the window, the piece of it, how wide, and the mark of the last picture.
+            string[] j = answer.Split(' ');
+            if (j.Length != 8) { if (++idle < 4) continue; return; }
+            idle = 0;
+            System.Collections.Hashtable r;
+            try { r = see(j[1], double.Parse(j[2], plain), double.Parse(j[3], plain), double.Parse(j[4], plain), double.Parse(j[5], plain), int.Parse(j[6]), j[7] == "-" ? "" : j[7]); }
+            catch { r = new System.Collections.Hashtable(); r["state"] = "failed"; }
+            path = "/pc/live?n=" + j[0] + "&state=" + r["state"] + "&width=" + r["width"] + "&height=" + r["height"] + "&mark=" + r["mark"];
+            if (r["bytes"] != null) body = (byte[])r["bytes"];
+        }
     }
 }
 
@@ -279,8 +331,8 @@ public static class DpSys {
     public static ulong Uptime() { return GetTickCount64() / 1000; }
     public static void Minimize() { IntPtr w = GetConsoleWindow(); if (w != IntPtr.Zero) ShowWindow(w, 6); }
 }
-'@ -replace '\bDp(Link|Bridge|Sys)\b', "Dp`$1$dpTag")
-$DpLink = [type]"DpLink$dpTag"; $DpBridge = [type]"DpBridge$dpTag"; $DpSys = [type]"DpSys$dpTag"
+'@ -replace '\bDp(Link|Bridge|Follow|Sys)\b', "Dp`$1$dpTag")
+$DpLink = [type]"DpLink$dpTag"; $DpBridge = [type]"DpBridge$dpTag"; $DpFollow = [type]"DpFollow$dpTag"; $DpSys = [type]"DpSys$dpTag"
 
 $DpLink::Setup("https://${dpHost}:$dpPort", $dpPin, $dpKey)
 # Volume, keys and app icons: the same helper the installed Phone Deck uses.
@@ -610,26 +662,6 @@ $claudeScript = {
     @{ out = $out }
 }
 
-# The windows someone looks at on the phone: it asks for the next piece, and gets it. With nobody looking it ends by itself.
-$liveScript = {
-    param($link, $wins)
-    $out = '{}'; $idle = 0; $fails = 0
-    while ($true) {
-        try { $a = $link::Side('/pc/live', $out, 9000) | ConvertFrom-Json; $fails = 0 }
-        catch { $out = '{}'; if ((++$fails) -gt 3) { return }; Start-Sleep -Milliseconds 400; continue }
-        $out = '{}'
-        $j = $a.job
-        if (-not $j) {
-            if ((++$idle) -lt 5) { continue }
-            try { [void]$link::Side('/pc/live', '{"bye":true}', 3000) } catch { }
-            return
-        }
-        $idle = 0
-        $r = try { $wins::Live("$($j.id)", [double]$j.x, [double]$j.y, [double]$j.w, [double]$j.h, [int]$j.px, "$($j.seen)") } catch { @{ state = 'failed' } }
-        $out = '{"n":' + [int]$j.n + ',"result":' + (ConvertTo-Json $r -Compress) + '}'
-    }
-}
-
 # Codex writes its limits and its progress into its own session logs. Only the lines that matter leave the PC.
 function Read-Codex {
     $dir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
@@ -779,12 +811,8 @@ function Invoke-Order($o) {
         'thumb' { if (-not $native) { return @{ data = $null } }; return @{ data = $DpWins::Thumb("$($o.id)", [int]$o.width) } }
         'live' {
             if (-not $native) { return @{ ok = $false } }
-            if ($script:liveLine -and -not $script:liveLine.handle.IsCompleted) { return @{ ok = $true } }
-            if ($script:liveLine) { $script:liveLine.ps.Dispose() }
-            $ps = [powershell]::Create()
-            [void]$ps.AddScript($liveScript).AddArgument($DpLink).AddArgument($DpWins)
-            $script:liveLine = @{ ps = $ps; handle = $ps.BeginInvoke() }
-            return @{ ok = $true }
+            $see = [Delegate]::CreateDelegate([Func[string, double, double, double, double, int, string, Collections.Hashtable]], $DpWins.GetMethod('See'))
+            return @{ ok = $DpFollow::Start($see) }
         }
         'tabs' { if (-not $native) { return @{ list = $null } }; $t = $DpTabs::List("$($o.id)"); return @{ list = $(if ($t -ne $null) { ,@($t) } else { $null }) } }
         'tab' { return @{ ok = ($native -and $DpTabs::Act("$($o.id)", [int]$o.i, "$($o.name)", "$($o.action)")) } }
@@ -974,4 +1002,4 @@ while ($true) {
     if ($left -gt 0) { Start-Sleep -Milliseconds ([int]$left) }
 }
 # However it ends (closed from the phone, connection lost, Ctrl+C), nothing Claude was doing goes on alone.
-} finally { $DpLink::Beat($false); if ($script:liveLine) { try { [void]$script:liveLine.ps.BeginStop($null, $null) } catch { } }; if ($script:DpCrew) { $script:DpCrew::Close() }; if ($DpCalls) { try { $DpCalls::Close() } catch { } } }
+} finally { $DpLink::Beat($false); if ($script:DpCrew) { $script:DpCrew::Close() }; if ($DpCalls) { try { $DpCalls::Close() } catch { } } }

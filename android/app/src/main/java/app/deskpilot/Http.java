@@ -54,8 +54,9 @@ final class Http {
             for (String e : extra) h.append(e).append("\r\n");
             h.append(keep ? "Connection: keep-alive\r\n\r\n" : "Connection: close\r\n\r\n");
             synchronized (out) {
-                out.write(h.toString().getBytes(StandardCharsets.UTF_8));
-                out.write(body);
+                byte[] head = h.toString().getBytes(StandardCharsets.UTF_8), all = java.util.Arrays.copyOf(head, head.length + body.length);
+                System.arraycopy(body, 0, all, head.length, body.length);
+                out.write(all);
                 out.flush();
             }
             sent = true;
@@ -110,6 +111,8 @@ final class Http {
             while (!server.isClosed()) {
                 try {
                     Socket s = server.accept();
+                    // What is answered goes at once: waiting to fill a packet would hold every picture back.
+                    try { s.setTcpNoDelay(true); } catch (IOException ignored) { }
                     pool.execute(() -> connection(s, handler));
                 } catch (IOException e) {
                     if (server.isClosed()) return;

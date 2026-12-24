@@ -43,8 +43,8 @@ test('chosen, framed, moved with the finger, seen whole, closed and open again',
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
   const win = (id: string, app: string, exe: string, min = false) => ({ id, pid: 5, app, exe, title: `${app} de ejemplo`, min, max: false, front: false, screen: '', icon: '' });
   const list = [win('11', 'Correo', 'mail'), win('12', 'Mapas', 'maps')];
-  let status = 0, looked = 0;
-  pc.shows(list, (q) => { looked++; return status || { body: drawn(q), about: `1600,900,${String(looked).padStart(32, '0')}` }; });
+  let status = 0, looked = 0, video = false;
+  pc.shows(list, (q) => { looked++; return status || (!video && q.seen ? 204 : 0) || { body: drawn(q), about: `1600,900,${String(looked).padStart(32, '0')}` }; });
   const cell = place('v', 'app', 4, 4), pages = (source: string): Page[] => [{ id: 'p1', name: 'Uno', icon: '', phone: [{ ...cell, h: 4, source }, { ...place('n', 'note', 4, 4), h: 4 }], tablet: [] } as unknown as Page, { id: 'p2', name: 'Dos', icon: '', phone: [{ ...place('c', 'clock', 8, 4), h: 4 }], tablet: [] } as unknown as Page];
   pc.show(pages(''));
   const until = async (what: string) => { for (let i = 0; i < 80; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
@@ -103,9 +103,11 @@ test('chosen, framed, moved with the finger, seen whole, closed and open again',
     const full = await box('.whole .live');
     assert.deepEqual([full.x, full.y, full.w, full.h], [0, 0, 844, 390]);
     await p.wait(400); await shot('app-full');
-    looked = 0; await p.wait(1500); assert.ok(looked > 8, `only ${looked} pictures`);
     await p.touch('touchStart', 420, 300); await p.touch('touchEnd'); await until("document.querySelector('.whole .bar.off')");
     await p.touch('touchStart', 420, 300); await p.touch('touchEnd'); await until("!document.querySelector('.whole .bar.off')");
+    // What stays still is looked at calmly; a video, many times a second.
+    looked = 0; await p.wait(1500); assert.ok(looked > 8 && looked < 20, `${looked} pictures of something still`);
+    video = true; await p.wait(700); looked = 0; await p.wait(1500); assert.ok(looked > 25, `only ${looked} pictures of a video`); video = false;
     await click('.whole button', 'frente'); await p.wait(200);
     assert.ok(pc.asked.some((a) => a === 'POST /api/windows {"id":"12","action":"focus"}'), pc.asked.filter((a) => a.includes('/api/windows')).join());
     assert.equal(pc.asked.filter((a) => a.startsWith('POST /api/windows')).length, 1);
@@ -113,6 +115,8 @@ test('chosen, framed, moved with the finger, seen whole, closed and open again',
 
     // With the panel in sight, about once a second; on another page, not at all.
     await p.wait(1700); looked = 0; await p.wait(3000); assert.ok(looked >= 2 && looked <= 5, `${looked} in three seconds`);
+    video = true; await p.wait(1800); looked = 0; await p.wait(2000); assert.ok(looked > 22, `only ${looked} of a video in the widget`);
+    video = false; await p.wait(1500); looked = 0; await p.wait(2000); assert.ok(looked <= 4, `${looked} once it stops`);
     await p.run("document.querySelector('.pager').scrollTo({left:9999,behavior:'instant'})"); await p.wait(1500);
     looked = 0; await p.wait(1500); assert.equal(looked, 0);
     await p.run("document.querySelector('.pager').scrollTo({left:0,behavior:'instant'})");
