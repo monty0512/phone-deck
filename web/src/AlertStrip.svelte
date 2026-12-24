@@ -4,10 +4,11 @@
   import { untrack } from 'svelte';
   import { AlertWatch, fullAlerts, type Alert } from '../../shared/alerts.ts';
   import type { AiState, CalendarView, Settings, Snapshot } from '../../shared/types.ts';
-  import { openAi } from './aidesk.ts';
+  import { lastOpened, openAi, type AiView } from './aidesk.ts';
   import { alertIcons } from './alerts.ts';
   import { bytes, duration } from './format.ts';
   import type { T } from './i18n.ts';
+  import { leave } from './leave.ts';
   import { joinCall } from './meeting.ts';
   import { leaveQuiet } from './outside.ts';
   import { quietKey } from './pcs.svelte.ts';
@@ -28,7 +29,7 @@
     } catch { return {}; }
   }
   const keep = (key: string, until: number) => { quiet[key] = until; localStorage[quietKey()] = JSON.stringify(quiet); leaveQuiet($state.snapshot(quiet)); };
-  const silent = (a: Alert, at: number) => (quiet[a.kind] ?? 0) > at || (quiet[`${a.key}@${a.since}`] ?? 0) > at || (a.kind === 'disk' && (quiet[a.key] ?? 0) > at);
+  const silent = (a: Alert, at: number) => (quiet[a.kind] ?? 0) > at || (quiet[`${a.key}@${a.since}`] ?? 0) > at || ((a.kind === 'disk' || a.kind === 'aiAsk') && (quiet[a.key] ?? 0) > at);
 
   const rules = $derived(fullAlerts(settings.alerts));
   $effect(() => {
@@ -61,25 +62,37 @@
     if (a.kind === 'aiReset') return [t('alertAiReset'), quota(a.text)];
     return [t('alertDownloadNow'), `${a.text} · ${bytes(a.value, settings.lang)}`];
   });
-  const see = () => { const id = a.ref!, about = a.ask && a.key.slice('ask:'.length); if (a.kind === 'aiDone') close(); openAi(about ? { view: 'ask', id: about } : { view: 'session', id }); };
+  /** A tap sends it away, and opens what it is about when there is something to open. */
+  const see = () => { const id = a.ref, about = a.ask && a.key.slice('ask:'.length); close(); if (id) openAi(about ? { view: 'ask', id: about } : { view: 'session', id }); };
   async function join() { const id = a.join!; close(); say(t((await joinCall(id, act)) ? 'joining' : 'joinFailed')); }
+  /** Opened from a notification or a widget: what is being looked at needs no banner any more. */
+  function looking(v?: AiView) {
+    const day = Date.now() + 24 * 3600_000;
+    if (v?.view === 'ask') keep(`ask:${v.id}`, day);
+    else if (v?.view === 'session') for (const x of all) if (x.ref === v.id) keep(`${x.key}@${x.since}`, day);
+  }
+  $effect(() => {
+    untrack(() => looking(lastOpened.view));
+    const heard = (e: Event) => looking((e as CustomEvent<AiView>).detail);
+    addEventListener('ai-open', heard);
+    return () => removeEventListener('ai-open', heard);
+  });
   const Icon = $derived(a ? (a.back && a.kind === 'net' ? World : alertIcons[a.kind]) : null);
   // A full disk stays full for days: closing it is for the day, not until the next reading.
   const close = () => { if (a.kind === 'disk') keep(a.key, Date.now() + 24 * 3600_000); else keep(`${a.key}@${a.since}`, Date.now() + 24 * 3600_000); };
 </script>
 
-{#if a && Icon}
-  <div class="strip" class:good={good(a)} role="alert">
+{#if a && Icon}{#key `${a.key}@${a.since}`}
+  <div class="strip" class:good={good(a)} role="alert" out:leave|global>
     <Icon size="1.25em" />
-    {#if a.ref}<button class="words open" onclick={see}><b>{words[0]}</b>{#if words[1]}<small>{words[1]}</small>{/if}</button>
-    {:else}<span class="words"><b>{words[0]}</b>{#if words[1]}<small>{words[1]}</small>{/if}</span>{/if}
+    <button class="words" class:open={!!a.ref} onclick={see}><b>{words[0]}</b>{#if words[1]}<small>{words[1]}</small>{/if}</button>
     {#if shown.length > 1}<span class="more">+{shown.length - 1}</span>{/if}
     {#if a.ref}<button class="hush" onclick={see}>{t(a.ask ? 'questionAnswer' : 'alertSee')}</button>{/if}
     {#if a.join}<button class="hush" onclick={join}>{t('join')}</button>{/if}
     <button class="hush" onclick={() => keep(a.kind, Date.now() + 3600_000)}>{t('alertHush')}</button>
     <button class="x" aria-label={t('close')} onclick={close}><X size="1.15em" /></button>
   </div>
-{/if}
+{/key}{/if}
 
 <style>
   .strip { --tone: var(--warn); position: absolute; z-index: 8; top: 2px; left: 10px; right: 10px; display: flex; align-items: center; gap: 10px; padding: 3px 4px 3px 14px; min-height: 46px;
@@ -96,5 +109,6 @@
   @media (max-width: 480px) { .words { flex-direction: column; gap: 0; } .words small { max-width: 100%; } }
   @keyframes drop { from { transform: translateY(-12px); opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .strip { animation: none; } }
-  .open { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: left; }
+  button.words { border: 0; padding: 0; background: none; font: inherit; text-align: left; }
+  button.open { color: inherit; }
 </style>

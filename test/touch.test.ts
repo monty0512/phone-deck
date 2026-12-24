@@ -74,6 +74,30 @@ test('a notice slides away to either side, and comes back when let go too soon',
     assert.equal(await count(), 1);
     await p.touch('touchStart', x, y); await slide([x, y], [x - 260, y]); await p.touch('touchEnd'); await p.wait(400);
     assert.equal(await count(), 0);
+    // A tap sends it away too, fading.
+    pc.tells('notice', { id: 'n3', app: 'Chat', who: 'Persona n3', text: 'Otro inventado', time: Date.now(), reply: true });
+    await until("document.querySelectorAll('.notice').length===1"); await p.wait(400);
+    const [l3, , , b3] = await box('.notice .body');
+    await p.touch('touchStart', l3 + 20, b3 - 8); await p.touch('touchEnd');
+    await until("document.querySelectorAll('.notice').length===0");
+    assert.deepEqual(p.errors, []);
+  } finally { await stop(); }
+});
+
+test('the banner of Claude leaves when it is touched, and does not come back', { skip, timeout: 60_000 }, async () => {
+  const { pc, p, until, box, shot, stop } = await panel([{ id: 'one', name: 'Uno', fine: true, tablet: [], phone: [w('a', 'clock', 4, 4)] }]);
+  const ask = (id: string) => ({ id, session: 'claude:9', project: 'web', tool: 'AskUserQuestion', text: '', cut: false, always: '', since: Date.now(), questions: [{ question: '¿Cuál?', header: 'Color', multi: false, options: [{ label: 'Azul', about: '' }, { label: 'Verde', about: '' }] }] });
+  const state = (permissions: object[]) => ({ on: { claude: true, codex: false, copilot: false, github: false, chat: true, tasks: true }, claude: null, sessions: [], permissions });
+  const banner = "document.querySelector('.strip .open')", tap = async (css: string) => { const [l, t, , b] = await box(css); await p.touch('touchStart', l + 15, (t + b) / 2); await p.touch('touchEnd'); };
+  try {
+    pc.tells('ai', state([ask('q-1')])); await until(banner); await p.wait(400); await shot('banner');
+    await tap('.strip .open'); await until(`!${banner}`); await until("document.querySelector('[aria-modal=true]')");
+    await p.wait(2300);
+    assert.equal(await p.run(`!!${banner}`), false, 'still waiting for an answer, but already seen');
+    await p.run("dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))"); await p.wait(300);
+    // Another question is another banner; opened from its notification, it needs none.
+    pc.tells('ai', state([ask('q-1'), ask('q-2')])); await until(banner);
+    await p.run("dispatchEvent(new CustomEvent('ai-open',{detail:{view:'ask',id:'q-2'}}))"); await until(`!${banner}`);
     assert.deepEqual(p.errors, []);
   } finally { await stop(); }
 });

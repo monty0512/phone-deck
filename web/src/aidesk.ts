@@ -4,7 +4,9 @@ import type { Key, T } from './i18n.ts';
 
 /** The windows for Claude, opened from a widget or an alert. The panel holds the only copy of them. */
 export type AiView = { view: 'chat' } | { view: 'task' } | { view: 'usage' } | { view: 'session'; id: string } | { view: 'ask'; id: string };
-export const openAi = (v: AiView) => { dispatchEvent(new CustomEvent('ai-open', { detail: v })); };
+/** The last view opened from outside its own window, for who arrives after the event. */
+export const lastOpened: { view?: AiView } = {};
+export const openAi = (v: AiView) => { lastOpened.view = v; dispatchEvent(new CustomEvent('ai-open', { detail: v })); };
 
 const known = ['missing', 'old', 'login', 'limit', 'busy', 'too-many', 'bad-project', 'gone', 'disabled', 'only-windows'];
 export const problemKey = (error: string): Key => `aiProblem_${known.includes(error) ? error.replace('-', '_') : 'failed'}` as Key;

@@ -15,7 +15,7 @@
   import { AutoPager, defaultAutoPages, wantedPage } from '../../shared/autopages.ts';
   import Search from './Search.svelte';
   import AiDesk from './AiDesk.svelte';
-  import type { AiView } from './aidesk.ts';
+  import { openAi, type AiView } from './aidesk.ts';
   import Cell from './Cell.svelte';
   import Notices from './Notices.svelte';
   import { translator, type Key } from './i18n.ts';
@@ -225,7 +225,7 @@
     const again = () => { againTips(); choosing = false; dispatchEvent(new CustomEvent('config-open', { detail: '' })); teach('pages'); };
     const untaught = openTips(taught);
     addEventListener('phonedeck-guide', again);
-    const opened = onOpening(() => live.ai, (v) => { claude = v; });
+    const opened = onOpening(() => live.ai, openAi);
     return () => { untaught(); removeEventListener('pointerdown', touch, true); removeEventListener('phonedeck-menu', menu); removeEventListener('music-open', full); clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); removeEventListener('phonedeck-say', told); removeEventListener('phonedeck-pcs', moreOfThem); removeEventListener('phonedeck-guide', again); opened(); };
   });
 

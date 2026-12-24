@@ -6,6 +6,7 @@
   import type { Lang } from '../../shared/types.ts';
   import { swipeAway } from './swipe.ts';
   import Popup from './Popup.svelte';
+  import { leave } from './leave.ts';
   import { colorFor, gradient } from './tiles.ts';
   import { canListen, listen as dictate } from './dictation.ts';
   import type { Key, T } from './i18n.ts';
@@ -58,13 +59,14 @@
 {#if list.length && !answering}
   <div class="stack" role="log" aria-live="polite">
     {#each list.slice(0, 3) as n (n.id)}
-      <div class="notice" use:swipeAway={() => dismiss(n.id)}>
+      <div class="notice" use:swipeAway={() => dismiss(n.id)} out:leave|global>
         <span class="app" style:background={gradient(colorFor(n.app))}>{n.app.slice(0, 1)}</span>
-        <span class="body">
+        <!-- A tap anywhere on it sends it away, as on a phone. -->
+        <button class="body" onclick={() => dismiss(n.id)}>
           <small>{n.app} · {time(n.time)}</small>
           <b>{n.who}</b>
           {#if n.text}<span class="text">{n.text}</span>{/if}
-        </span>
+        </button>
         <span class="actions">
           {#if n.reply}<button class="reply" onclick={() => open(n)}>{t('reply')}</button>{/if}
           <button class="x" aria-label={t('close')} onclick={() => dismiss(n.id)}><X size="1em" /></button>
@@ -99,6 +101,7 @@
   @media (prefers-reduced-motion: reduce) { .notice { animation: none; } }
   .app { width: 2.3rem; height: 2.3rem; flex: none; border-radius: var(--icon); display: grid; place-items: center; font-weight: 700; color: #fff; }
   .body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  button.body { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: left; align-items: stretch; justify-content: center; }
   .body small { color: var(--muted); font-size: .72rem; }
   .body b { font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .text { font-size: .85rem; color: var(--text); opacity: .85; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

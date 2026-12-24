@@ -865,6 +865,7 @@ public class MainActivity extends Activity {
         if (pc == null) return false;
         i.removeExtra("pc");
         i.removeExtra("view");
+        Watcher.touched(this, i);
         boolean about = view != null && id != null && view.matches("ask|session");
         try { opening = about ? new org.json.JSONObject().put("view", view).put("id", id).toString() : ""; } catch (org.json.JSONException e) { opening = ""; }
         if (!goTo(pc)) { opening = ""; return false; }

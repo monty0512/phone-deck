@@ -167,8 +167,15 @@ final class Watcher {
     private String tag(AlertWatch.Alert a) { return id + "|" + a.key; }
     private boolean mine(StatusBarNotification n) { return n.getId() == ID && n.getTag() != null && n.getTag().startsWith(id + "|"); }
 
+    /** Android takes a notification away when its text is touched, not when one of its buttons is. */
+    static void touched(Context context, Intent i) {
+        if (i.getData() != null && "phonedeck".equals(i.getData().getScheme())) context.getSystemService(NotificationManager.class).cancel(i.getData().getSchemeSpecificPart(), ID);
+    }
+
     private static boolean silent(JSONObject quiet, AlertWatch.Alert a) {
         long now = System.currentTimeMillis();
+        // One already touched or closed on the panel does not come back when leaving it.
+        if (a.kind.equals("aiAsk") || a.kind.equals("meeting")) for (java.util.Iterator<String> k = quiet.keys(); k.hasNext();) { String key = k.next(); if ((key.equals(a.key) || key.startsWith(a.key + "@")) && quiet.optLong(key) > now) return true; }
         return quiet.optLong(a.kind) > now || (a.kind.equals("disk") && quiet.optLong(a.key) > now);
     }
 
