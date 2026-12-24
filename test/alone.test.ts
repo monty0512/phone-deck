@@ -10,7 +10,7 @@ const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build
 const page: Page = { id: 'home', name: '', fine: true, tablet: [], phone: [place('a', 'vitals', 4, 4), place('b', 'media', 4, 4)] };
 
 test('without a PC the panel shows sample data, and what is saved goes to the design chosen', { skip, timeout: 60_000 }, async () => {
-  const phone = await demo(), p = await openPage("window.PhoneDeckApp={pcs:()=>JSON.stringify({viewing:'edit',list:[],command:'',until:0}),finder:()=>{window.left=(window.left||0)+1}}");
+  const phone = await demo(), p = await openPage("try{localStorage.tips='off'}catch{};window.PhoneDeckApp={pcs:()=>JSON.stringify({viewing:'edit',list:[],command:'',until:0}),finder:()=>{window.left=(window.left||0)+1}}");
   const click = (text: string) => p.run<boolean>(`(()=>{const all=[...document.querySelectorAll('button')].filter((b)=>(b.innerText||b.ariaLabel||'').trim().split('\\n')[0]===${JSON.stringify(text)});all.at(-1)?.click();return !!all.length})()`);
   const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } assert.fail(`never: ${what}\n${await p.run('document.body.innerText')}`); };
   const title = (name: string) => until(`document.querySelector('[role=dialog]')?.ariaLabel===${JSON.stringify(name)}`);

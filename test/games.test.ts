@@ -47,6 +47,8 @@ for (const size of [[850, 390], [390, 800]] as [number, number][]) test(`games b
     const first = await names();
     assert.equal(first[0], 'Castillos'); assert.ok(first.length >= 12);
     if (!tall) {
+      // Its letter is there until its logo is.
+      await until("[...document.querySelectorAll('.stores button')].find(b=>b.textContent.includes('Riot')).querySelector('img')");
       assert.deepEqual(await p.run("[...document.querySelector('.stores').children].map(b=>b.textContent.replace(/\\s+/g,' ').trim())"), ['Todas12', 'Steam7', 'Riot3', 'EEpic1', 'Xbox1'], 'the row of stores');
       await click('.stores button', 'Riot');
     } else { await click('.which'); await until("document.querySelector('.pop .stores')"); await shot('games-stores'); await click('.pop .stores button', 'Riot'); }
