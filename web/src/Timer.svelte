@@ -45,4 +45,5 @@
   .chips.row { display: flex; flex-wrap: nowrap; gap: 6px; flex: 1 1 0; min-height: 0; max-height: 3.4rem; }
   .chips.row .chip.chip { flex: 1 1 0; min-width: 0; min-height: 0; padding: 4px 6px; justify-content: center; text-align: center;
     white-space: nowrap; line-height: 1.1; font-size: clamp(.78rem, 5cqmin, 1rem); }
+  @container cell (max-width: 13rem) { .chips.row { gap: 4px; } .chips.row .chip.chip { padding: 4px 2px; font-size: .72rem; letter-spacing: -.01em; } }
 </style>

@@ -93,6 +93,10 @@ html.phone :where(.screen) .desk .chip { min-height: 44px; padding: 10px 16px; f
 html.phone :where(.screen) .desk .ghost { min-width: 44px; }
 html.phone :where(.screen) .desk .item { min-height: 52px; }
 
+/* On a tablet a widget is as tall as what it shows, so it adapts to its width alone. */
+:where(.screen .grid .cell) { container: cell / inline-size; }
+:where(html:not(.phone) .screen .grid .cell) .clock { font-size: clamp(2.2rem, 20cqw, 5.2rem); }
+:where(html:not(.phone) .screen .grid .cell) .clock.small { font-size: clamp(1.8rem, 16cqw, 4.2rem); }
 /* Each widget on a phone has a fixed space (screens.ts), so it can adapt to it: when short, the secondary
    details give way, rows of buttons slide sideways instead of wrapping, and lists show the rows that fit (fit.ts). */
 html.phone :where(.screen) .grid.split .cell { container: cell / size; }

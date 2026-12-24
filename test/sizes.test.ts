@@ -12,7 +12,7 @@ const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build
 /** DESKPILOT_FONT=Verdana looks with another letter: each system has its own, some much wider. */
 const font = process.env.DESKPILOT_FONT;
 const keep = process.env.DESKPILOT_LOOK, only = process.env.DESKPILOT_ONLY?.split(',');
-const phones: [number, number][] = [[800, 360], [640, 360], [360, 740]];
+const screens: [number, number][] = [[800, 360], [640, 360], [360, 740], [1280, 800], [800, 1280]];
 const spans: [number, number][] = [[2, 2], [4, 2], [2, 4], [4, 4], [8, 4], [3, 2], [2, 3], [3, 3], [5, 2], [4, 3], [3, 4], [6, 4], [1, 1], [2, 1], [1, 2], [4, 1], [1, 4], [8, 1]];
 const types = widgetTypes.filter((t) => t !== 'stack' && (!only || only.includes(t)));
 
@@ -51,38 +51,36 @@ const look = `(() => {
   return found;
 })()`;
 
-test('nothing to touch is cut or covered, at any size', { skip, timeout: 240_000 }, async () => {
+for (const [width, height] of screens) test(`nothing to touch is cut or covered, at any size, ${width} × ${height}`, { skip, timeout: 240_000 }, async () => {
+  const tablet = Math.min(width, height) >= 600, upright = width < height;
   const pc = await demo();
   const page = await openPage(`try{localStorage.tips='off'}catch{}${font ? `addEventListener('DOMContentLoaded',()=>document.head.insertAdjacentHTML('beforeend','<style>*{font-family:${font}!important}</style>'))` : ''}`);
   const wrong = new Map<string, string[]>();
   try {
-    await page.size(...phones[0]);
+    await page.size(width, height);
     await page.open(pc.url);
     for (let i = 0; i < 80 && !(await page.run<boolean>("!!document.querySelector('.pager article.cell')")); i++) await page.wait(100);
     if (keep) fs.mkdirSync(keep, { recursive: true });
     let round = 0;
-    for (const [width, height] of phones) {
-      await page.size(width, height);
-      for (const [w, h] of spans) {
-        if (width < height && w > 4) continue;
-        // Each its own page of the same widget repeated to fill it, so that no widget is stretched over the room of others.
-        const some = types;
-        const cols = width < height ? 4 : 8, rows = width < height ? 8 : 4, id = `t${++round}`;
-        const fills = Math.max(1, Math.floor(cols / w) * Math.floor(rows / h)), pages: Page[] = [];
-        for (let i = 0; i < some.length; i += fills) pages.push({ id: `${id}-${i}`, name: '', fine: true, tablet: [], phone: Array.from({ length: fills }, (_, k) => some[(i + k) % some.length]).map((type: WidgetType, k) => ({ ...place(`${id}-${i}-${k}`, type, w, w), h, source: type === 'player' ? 'on' : '' })) });
-        pc.show(pages);
-        await page.wait(1500);
-        for (const line of await page.run<string[]>(look)) {
-          const where = wrong.get(line.replace(/\d+px/, '')) ?? [];
-          where.push(`${w}×${h} on ${width}×${height}`);
-          wrong.set(line.replace(/\d+px/, ''), where);
-        }
-        if (keep) for (let i = 0; ; i++) {
-          const more = await page.run<boolean>(`(() => { const p = document.querySelector('.pager'); p.scrollTo({ left: ${i} * p.clientWidth, behavior: 'instant' }); return p.scrollLeft < p.scrollWidth - p.clientWidth - 5; })()`);
-          await page.wait(150);
-          fs.writeFileSync(path.join(keep, `${width}x${height}_${w}x${h}_${String(i).padStart(2, '0')}.png`), await page.picture());
-          if (!more) break;
-        }
+    for (const [w, h] of spans) {
+      if (upright && w > (tablet ? 8 : 4)) continue;
+      // Each its own page of the same widget repeated to fill it, so that no widget is stretched over the room of others.
+      const some = types;
+      const cols = tablet ? (upright ? 8 : 12) : upright ? 4 : 8, rows = tablet || upright ? 8 : 4, id = `t${++round}`;
+      const fills = Math.max(1, Math.floor(cols / w) * Math.floor(rows / h)), pages: Page[] = [];
+      for (let i = 0; i < some.length; i += fills) pages.push({ id: `${id}-${i}`, name: '', fine: true, phone: [], tablet: [], [tablet ? 'tablet' : 'phone']: Array.from({ length: fills }, (_, k) => some[(i + k) % some.length]).map((type: WidgetType, k) => ({ ...place(`${id}-${i}-${k}`, type, w, w), h, source: type === 'player' ? 'on' : '' })) });
+      pc.show(pages);
+      await page.wait(1500);
+      for (const line of await page.run<string[]>(look)) {
+        const where = wrong.get(line.replace(/\d+px/, '')) ?? [];
+        where.push(`${w}×${h} on ${width}×${height}`);
+        wrong.set(line.replace(/\d+px/, ''), where);
+      }
+      if (keep) for (let i = 0; ; i++) {
+        const more = await page.run<boolean>(`(() => { const p = document.querySelector('.pager'); p.scrollTo({ left: ${i} * p.clientWidth, behavior: 'instant' }); return p.scrollLeft < p.scrollWidth - p.clientWidth - 5; })()`);
+        await page.wait(150);
+        fs.writeFileSync(path.join(keep, `${width}x${height}_${w}x${h}_${String(i).padStart(2, '0')}.png`), await page.picture());
+        if (!more) break;
       }
     }
     assert.deepEqual(page.errors, []);

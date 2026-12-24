@@ -109,6 +109,8 @@
   .row { display: grid; grid-template-columns: 2.1rem minmax(0, 1fr) 3.6rem auto; gap: 10px; align-items: center; width: 100%; text-align: left;
     background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 2px; color: var(--text); min-height: 0; }
   .row:active { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  /* Narrow: the name and the price before the line. */
+  @container (max-width: 15rem) { .list .row { grid-template-columns: 2.1rem minmax(0, 1fr) auto; gap: 8px; } .list .spark { display: none; } }
   .badge { width: 2.1rem; height: 2.1rem; border-radius: calc(9px * var(--round)); display: grid; place-items: center; font-size: .6rem; font-weight: 700; letter-spacing: .02em;
     background: hsl(var(--h) 55% 30%); color: hsl(var(--h) 80% 88%); }
   .badge.large { width: 2.6rem; height: 2.6rem; font-size: .72rem; }

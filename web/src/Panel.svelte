@@ -364,7 +364,7 @@
         {:else}
         <section class="grid" use:fitScreen={p.fit !== false} class:stale={!fresh} style:grid-template-columns="repeat({layout.columns}, minmax(0, 1fr))" aria-label={pageName(p, t)}>
           {#each s.screen as { w, col, row, cols, rows: h } (w.id)}
-            <article class="cell" class:plain={w.plain} style:grid-column="{col} / span {cols}" style:grid-row="{row} / span {h}" style={cardStyle(w)}>
+            <article class="cell" data-type={w.type} class:plain={w.plain} style:grid-column="{col} / span {cols}" style:grid-row="{row} / span {h}" style={cardStyle(w)}>
               <Cell {w} shape={layout} {live} {t} {now} {armed} {sure} {act} {say} onkill={(p) => (asking = p)} />
             </article>
           {/each}
