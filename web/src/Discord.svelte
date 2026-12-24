@@ -7,6 +7,7 @@
   import type { DiscordAction, Snapshot } from '../../shared/types.ts';
   import type { T } from './i18n.ts';
   import { Playback } from './levels.svelte.ts';
+  import Sound from './Sound.svelte';
 
   /**
    * A call, in one widget: the microphone (its live level inside the button; a tap mutes it in Windows, so in
@@ -40,6 +41,7 @@
     <div class="head">
       <span class="label"><Phone size="1.1em" /><span class="title">{title || t('w_call')}</span>{#if !title}<span class="from">· Discord</span>{/if}</span>
       {#if s.discord === true}<span class="state on">● {t('inCall')}</span>{:else if s.discord === false}<span class="state">{t('noCall')}</span>{/if}
+      <span class="which"><Sound kind="input" audio={s.audio} {t} {act} brief /></span>
     </div>
     <button class="mic" class:off={muted} onclick={mic} aria-label={t(muted ? 'micOn' : 'micOff')} aria-pressed={muted === true}>
       <span class="name">{#if muted}<MicOff size="1.2em" />{:else}<Mic size="1.2em" />{/if}<span>{t('micLevel')}</span></span>
@@ -78,6 +80,10 @@
     .name span, .db { display: none; }
     .key.key { flex-direction: column; gap: 2px; }
   }
+  .head .label { margin-right: auto; }
+  .which { display: flex; margin: -6px 0; }
+  .which:empty { display: none; }
+  @container call (max-width: 13rem) { .which { display: none; } }
   .label { min-width: 0; overflow: hidden; white-space: nowrap; }
   @container call (max-width: 13rem) { .from { display: none; } .state { font-size: .72rem; } }
   @container call (max-height: 6.5rem) { .head { display: none; } }

@@ -767,6 +767,8 @@ function Invoke-Order($o) {
         'media' { return @{ ok = (Invoke-Media $o.action $o.at $o.mode) } }
         'audio' {
             if ($o.output) { return @{ ok = ($native -and $DpNative::SetOutput($o.output)) } }
+            if ($o.input) { return @{ ok = ($native -and $DpNative::SetInput($o.input)) } }
+            if ($o.settings) { return @{ ok = $false } }
             return @{ ok = (Set-Volume $o.target $o.volume $o.muted) }
         }
         'system' { return @{ ok = (Invoke-System $o.action) } }

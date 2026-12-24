@@ -1,6 +1,7 @@
 <script lang="ts">
   import AppWindow from '@tabler/icons-svelte/icons/app-window';
   import Crop from '@tabler/icons-svelte/icons/crop';
+  import Stop from '@tabler/icons-svelte/icons/player-stop';
   import Swap from '@tabler/icons-svelte/icons/switch-horizontal';
   import Maximize from '@tabler/icons-svelte/icons/maximize';
   import { onMount } from 'svelte';
@@ -11,8 +12,8 @@
   import LiveView from './LiveView.svelte';
 
   /** The app on the whole screen, with nothing else: a touch shows what can be done and hides it again. */
-  interface Props { id: string; name: string; view: View | null; box: number; t: T; front: () => void; onstate: (s: string) => void; zone: () => void; change: () => void; onclose: () => void }
-  let { id, name, view, box, t, front, onstate, zone, change, onclose }: Props = $props();
+  interface Props { id: string; name: string; view: View | null; box: number; t: T; front: () => void; stop: () => void; onstate: (s: string) => void; zone: () => void; change: () => void; onclose: () => void }
+  let { id, name, view, box, t, front, stop, onstate, zone, change, onclose }: Props = $props();
   let bar = $state(true), status = $state(''), mine = $state.raw<View | null>(null), placed = false, root = $state<HTMLElement>();
   /** The same piece the widget has, in the shape of this screen. Moving it here does not change the widget. */
   function begin(app: number, here: number) { if (placed) return; placed = true; if (view) mine = carryView(view, app, box, here); }
@@ -35,6 +36,7 @@
     <button aria-label={t('appZone')} onclick={zone}><Crop size="1.2em" /><span>{t('appZone')}</span></button>
     <button aria-label={t('appChange')} onclick={change}><Swap size="1.2em" /><span>{t('appChange')}</span></button>
     <button aria-label={t('appFront')} onclick={front}><AppWindow size="1.2em" /><span>{t('appFront')}</span></button>
+    <button class="stop" aria-label={t('appStop')} onclick={stop}><Stop size="1.2em" /><span>{t('appStop')}</span></button>
     <Close label={t('close')} onclick={onclose} />
   </div>
 </div>
@@ -47,6 +49,7 @@
   b { flex: 1; min-width: 0; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bar button:not(:global(.close)) { flex: none; min-height: 44px; min-width: 44px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 14px; border: 0; border-radius: var(--pill); background: rgb(255 255 255 / .16); color: #fff; font: inherit; font-size: .92rem; font-weight: 600; }
   p { position: absolute; left: 50%; top: 50%; translate: -50% -50%; margin: 0; padding: 12px 20px; border-radius: 14px; background: rgb(12 14 20 / .88); text-align: center; }
-  @media (max-width: 60rem) { .bar button span { display: none; } }
+  @media (max-width: 60rem) { .bar button:not(.stop) span { display: none; } }
+  @media (max-width: 30rem) { .bar .stop span { display: none; } }
   @media (prefers-reduced-motion: reduce) { .bar { transition: none; } }
 </style>

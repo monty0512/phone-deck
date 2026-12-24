@@ -1,11 +1,9 @@
 <script lang="ts">
-  import Check from '@tabler/icons-svelte/icons/check';
-  import Device from '@tabler/icons-svelte/icons/device-speaker';
   import Speaker from '@tabler/icons-svelte/icons/volume';
   import Quiet from '@tabler/icons-svelte/icons/volume-off';
   import type { Snapshot } from '../../shared/types.ts';
   import type { T } from './i18n.ts';
-  import Popup from './Popup.svelte';
+  import Sound from './Sound.svelte';
   import { tap } from './signal.ts';
   import { sourceApp } from './source.ts';
 
@@ -49,10 +47,6 @@
     }
     sending = false;
   }
-
-  const outputs = $derived(s.audio?.outputs ?? []);
-  let choosing = $state(false);
-  function choose(id: string) { choosing = false; void act('/api/audio', { output: id }); }
 </script>
 
 {#if level}
@@ -60,13 +54,8 @@
     <button class="mute" aria-pressed={muted} aria-label={t(muted ? 'soundOn' : 'soundOff')} title={t(muted ? 'soundOn' : 'soundOff')} onclick={mute}>{#if muted || volume === 0}<Quiet size="1.35em" />{:else}<Speaker size="1.35em" />{/if}</button>
     <input class="range" type="range" min="0" max="100" step="1" value={volume} aria-label={t('appVolume').replace('{app}', level.name)} oninput={slide} style:--done="{volume}%" />
     <span class="n">{volume}</span>
-    {#if outputs.length > 1}<button aria-haspopup="dialog" aria-label={t('output')} title={outputs.find((o) => o.current)?.name} onclick={() => (choosing = true)}><Device size="1.35em" /></button>{/if}
+    <Sound kind="output" audio={s.audio} {t} {act} brief />
   </div>
-{/if}
-{#if choosing}
-  <Popup title={t('output')} closeLabel={t('close')} onclose={() => (choosing = false)}>
-    {#each outputs as o (o.id)}<button class="out" aria-pressed={o.current} onclick={() => choose(o.id)}><Device size="1.3em" /><span>{o.name}</span>{#if o.current}<Check size="1.2em" />{/if}</button>{/each}
-  </Popup>
 {/if}
 
 <style>
@@ -74,8 +63,6 @@
   .muted .range, .muted .n { opacity: .45; }
   .volume .mute[aria-pressed='true'] { color: var(--danger); }
   .n { min-width: 1.6em; text-align: right; font-size: .85rem; font-variant-numeric: tabular-nums; }
+  .volume > :global(.device) { border: 0; background: none; color: var(--muted); }
   .volume button { flex: none; background: none; border: 0; color: var(--text); padding: 6px; display: grid; place-items: center; border-radius: 50%; min-width: 40px; }
-  .out { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; text-align: left; background: none; color: var(--text); border: 1px solid var(--line); border-radius: calc(12px * var(--round)); font: inherit; }
-  .out span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .out[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
 </style>

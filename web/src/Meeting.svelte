@@ -11,6 +11,7 @@
   import type { CalendarView, CallAction, Lang, Snapshot } from '../../shared/types.ts';
   import { canListen, listen } from './dictation.ts';
   import type { Key, T } from './i18n.ts';
+  import Sound from './Sound.svelte';
   import { eventOf, joinCall, nextEvents } from './meeting.ts';
   import './desk.css';
 
@@ -80,13 +81,14 @@
 <div class="box">
   {#if call}
     <div class="desk in">
-      <span class="top"><b>{name}</b><span class="small">{names[call.app]} · {call.live ? clock : t('callOpening')}</span></span>
+      <span class="top"><b>{name}</b><span class="small">{names[call.app]} · {call.live ? clock : t('callOpening')}</span><span class="quick"><Sound kind="input" audio={s.audio} {t} {act} brief always /></span></span>
       <div class="keys">
         <button disabled={!!busy} onclick={() => press('mic')}><Mic size="1.5em" /><span>{t('callMic')}</span></button>
         <button class:on={call.cam} disabled={!!busy} onclick={() => press('camera')}><Video size="1.5em" /><span>{t('callCamera')}</span></button>
         <button disabled={!!busy} onclick={() => press('hand')}><Hand size="1.5em" /><span>{t('callHand')}</span></button>
         <button class="leave" disabled={!!busy} onclick={() => press('leave')}><Leave size="1.5em" /><span>{t('callLeave')}</span></button>
       </div>
+      <div class="devices"><Sound kind="input" audio={s.audio} {t} {act} always /><Sound kind="output" audio={s.audio} {t} {act} always /></div>
       <form onsubmit={(e) => { e.preventDefault(); void add(); }}>
         <NotesIcon size="1.1em" />
         <input bind:value={text} maxlength="500" placeholder={t('meetingNote')} aria-label={t('meetingNote')} />
@@ -126,6 +128,15 @@
   .top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex: none; }
   .top b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .top .small { flex: none; font-variant-numeric: tabular-nums; }
+  .devices { flex: none; display: flex; gap: 8px; }
+  .devices:empty { display: none; }
+  .devices > :global(.device) { flex: 1 1 0; min-height: 42px; }
+  .quick { display: none; }
+  /* Too short for a row of their own: the microphone is up there, by its icon. */
+  @container meeting (max-height: 15.5rem) { .devices { display: none; } .top { align-items: center; } .quick { display: flex; margin: -6px 0; } .top .small { margin-left: auto; } }
+  @container meeting (max-height: 9.5rem) { .in form, .in .list { display: none; } .keys.keys { flex: 1; min-height: 0; } .keys.keys button { min-height: 0; } }
+  @container meeting (max-width: 12rem) { .top .small { display: none; } .top b { flex: 1; } .keys { gap: 5px; } .keys span { position: absolute; clip-path: inset(50%); } }
+  @container meeting (max-width: 6rem) { .quick.quick { display: none; } }
   .keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; flex: none; }
   .keys button { min-height: clamp(56px, 28cqh, 92px); padding: 6px 2px; border: 0; border-radius: calc(16px * var(--round)); background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; font-size: .8rem;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; transition: transform .12s; }

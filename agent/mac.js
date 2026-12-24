@@ -210,9 +210,62 @@ function allow(o) {
   return { ok: true };
 }
 
+// ---- Where it sounds and what listens ----
+var listens = false, named = {};
+/** What an audio device says of itself: the numbers, or null. */
+function told(id, what, scope, size) {
+  var a = memory(asked(what, scope)), room = memory(new Uint32Array([size]).buffer), out = $.NSMutableData.dataWithLength(size);
+  if ($.AudioObjectGetPropertyData(id, a.mutableBytes, 0, a.mutableBytes, room.mutableBytes, out.mutableBytes) !== 0) return null;
+  var got = new DataView(unpacked(room, 4)).getUint32(0, true);
+  return got ? unpacked(out, got) : new ArrayBuffer(0);
+}
+function four(t) { return (t.charCodeAt(0) << 24 | t.charCodeAt(1) << 16 | t.charCodeAt(2) << 8 | t.charCodeAt(3)) >>> 0; }
+function asked(what, scope) { return new Uint32Array([four(what), four(scope), 0]).buffer; }
+function first(b) { return b && b.byteLength >= 4 ? new DataView(b).getUint32(0, true) : null; }
+/** A device's words. Kept, as each one that is asked for has to be let go. */
+function words(id, what) {
+  var b = told(id, what, 'glob', 8), at = b && b.byteLength === 8 ? Number(new DataView(b).getBigUint64(0, true)) : 0;
+  if (!at) return '';
+  var d = $.NSMutableData.dataWithLength(2048), t = '';
+  if ($.CFStringGetCString(at, d.mutableBytes, 2048, 0x08000100)) t = $.NSString.stringWithUTF8String(d.mutableBytes).js;
+  return String(t || '');
+}
+function devices(kind) {
+  var all = told(1, 'dev#', 'glob', 1024), scope = kind === 'input' ? 'inpt' : 'outp', now = first(told(1, kind === 'input' ? 'dIn ' : 'dOut', 'glob', 4)), list = [], seen = {};
+  if (!all) return [];
+  new Uint32Array(all).forEach(function (id) {
+    var streams = told(id, 'stm#', scope, 256);
+    // One that cannot be the usual one is some app's own.
+    if (!streams || !streams.byteLength || first(told(id, 'dflt', scope, 4)) === 0) return;
+    var n = seen[id] = named[id] || { id: words(id, 'uid '), name: words(id, 'lnam') };
+    if (n.id) list.push({ at: id, id: n.id, name: n.name || n.id, current: id === now });
+  });
+  for (var k in seen) if (seen[k].id) named[k] = seen[k];
+  return list;
+}
+function sound(o) {
+  if (!listens) {
+    ObjC.import('CoreAudio');
+    bind('AudioObjectGetPropertyData', 'int', ['uint32', 'void *', 'uint32', 'void *', 'void *', 'void *']);
+    bind('AudioObjectSetPropertyData', 'int', ['uint32', 'void *', 'uint32', 'void *', 'uint32', 'void *']);
+    bind('CFStringGetCString', 'bool', ['unsigned long', 'void *', 'long', 'uint32']);
+    listens = true;
+  }
+  var kind = o.input ? 'input' : o.output ? 'output' : '';
+  var tidy = function (list) { return list.map(function (d) { return { id: d.id, name: d.name, current: d.current }; }); };
+  if (!kind) return { inputs: tidy(devices('input')), outputs: tidy(devices('output')) };
+  var d = devices(kind).filter(function (x) { return x.id === o[kind]; })[0];
+  if (!d) return { ok: false };
+  var a = memory(asked(kind === 'input' ? 'dIn ' : 'dOut', 'glob')), v = memory(new Uint32Array([d.at]).buffer);
+  if ($.AudioObjectSetPropertyData(1, a.mutableBytes, 0, a.mutableBytes, 4, v.mutableBytes) !== 0) return { ok: false };
+  // It says yes before it is done.
+  for (var i = 0; i < 10; i++) { if (devices(kind).some(function (x) { return x.at === d.at && x.current; })) return { ok: true }; $.NSThread.sleepForTimeInterval(0.1); }
+  return { ok: false };
+}
+
 function serve() {
   var stdin = $.NSFileHandle.fileHandleWithStandardInput, rest = '';
-  var orders = { media: media, art: art, 'media-act': mediaAct, windows: windows, window: windowAct, key: key, allow: allow,
+  var orders = { media: media, art: art, 'media-act': mediaAct, windows: windows, window: windowAct, key: key, allow: allow, sound: sound,
     quit: function (o) { var a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(o.pid); return { ok: a.js !== undefined && !!a.terminate }; } };
   while (true) {
     var d = stdin.availableData;
@@ -248,8 +301,9 @@ function unpacked(d, length) {
   }
   return out.buffer.slice(0, length);
 }
-function floats(list) {
-  var b = new Uint8Array(new Float64Array(list).buffer), t = '';
+function floats(list) { return memory(new Float64Array(list).buffer); }
+function memory(from) {
+  var b = new Uint8Array(from), t = '';
   for (var i = 0; i < b.length; i += 3) {
     var v = b[i] << 16 | (b[i + 1] || 0) << 8 | (b[i + 2] || 0);
     t += letters[v >> 18 & 63] + letters[v >> 12 & 63] + (i + 1 < b.length ? letters[v >> 6 & 63] : '=') + (i + 2 < b.length ? letters[v & 63] : '=');

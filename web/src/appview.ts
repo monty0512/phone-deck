@@ -41,7 +41,7 @@ export function findWindow<W extends Pick<WindowInfo, 'id' | 'title' | 'app' | '
 }
 
 /** What this device remembers of each widget: which window it was, and the part chosen. Titles say much, so they do not leave it. */
-export interface Kept { id?: string; title?: string; source?: string; view?: View | null; box?: number }
+export interface Kept { id?: string; title?: string; source?: string; view?: View | null; box?: number; /** Its owner stopped it: it stays so until asked for again. */ stopped?: boolean }
 const place = 'apps';
 function all(): Record<string, Kept> { try { return JSON.parse(localStorage[place] ?? '{}') ?? {}; } catch { return {}; } }
 export function keptOf(id: string, source: string): Kept { const k = all()[id]; return k && k.source === source ? k : {}; }

@@ -121,6 +121,17 @@ test('chosen, framed, moved with the finger, seen whole, closed and open again',
     looked = 0; await p.wait(1500); assert.equal(looked, 0);
     await p.run("document.querySelector('.pager').scrollTo({left:0,behavior:'instant'})");
 
+    // Stopped, nothing more is asked for, not even after opening the panel again; until it is wanted.
+    await click('[data-type=app] .stop'); await until("document.querySelector('[data-type=app] .see')"); await p.wait(400); await shot('app-stopped');
+    looked = 0; await p.wait(1500); assert.equal(looked, 0);
+    await p.open(pc.url); await until("document.querySelector('[data-type=app] .see')"); await p.wait(1500); assert.equal(looked, 0);
+    await click('[data-type=app] .see'); await until("document.querySelector('[data-type=app] .on')");
+    const p3 = await box('[data-type=app] .place');
+    await p.touch('touchStart', p3.x + 60, p3.y + 60); await p.touch('touchEnd'); await until("document.querySelector('.whole canvas')"); await p.wait(400);
+    await p.run("document.querySelector('.whole [aria-label=Detener]').click()"); await until("!document.querySelector('.whole') && document.querySelector('[data-type=app] .see')");
+    looked = 0; await p.wait(1200); assert.equal(looked, 0);
+    await click('[data-type=app] .see'); await until("document.querySelector('[data-type=app] .on')");
+
     status = 409; await until("document.querySelector('[data-type=app] .note')?.textContent.includes('Minimizada')"); await shot('app-min');
     const gone = list.splice(1, 1)[0]; status = 404;
     await until("document.querySelector('[data-type=app] .note')?.textContent.includes('cerrada')");

@@ -6,7 +6,7 @@
   import VolumeOff from '@tabler/icons-svelte/icons/volume-off';
   import type { Audio, Volume } from '../../shared/types.ts';
   import type { T } from './i18n.ts';
-  import Picker from './Picker.svelte';
+  import Sound from './Sound.svelte';
 
   interface Props { title: string; audio: Audio | null; problem?: string | null; t: T; now: number; act: (path: string, body: object) => Promise<{ ok: boolean } | null> }
   let { title, audio, problem = null, t, now, act }: Props = $props();
@@ -26,7 +26,6 @@
       ...apps.map((a) => ({ name: a.name, ...shown(`app:${a.id}`, a), id: `app:${a.id}` })),
     ];
   });
-  const output = $derived(audio?.outputs.find((o) => o.current)?.id ?? '');
 
   // One column, whatever the number of apps, so nothing changes place when one opens or closes. Only a strip
   // too short for that has more, and those depend on its width alone. Rows shrink to fit, and slide when too thin.
@@ -65,9 +64,7 @@
 
 <span class="label split">
   <span class="label"><Sliders size="1.1em" />{title || t('mixer')}</span>
-  {#if audio && audio.outputs.length > 1}
-    <span class="out"><Picker title={t('output')} value={output} options={audio.outputs.map((o): [string, string] => [o.id, o.name])} {t} small onpick={(id) => act('/api/audio', { output: id })} /></span>
-  {/if}
+  <span class="out"><Sound kind="input" {audio} {t} {act} brief /><Sound kind="output" {audio} {t} {act} /></span>
 </span>
 <div class="rows" style:--n={rows.length} bind:clientHeight={height} bind:clientWidth={width}>
  <div class="in" class:slides={fit.slides} class:roomy={width / fit.cols >= 300} style:--h="{fit.row}px" style:grid-template-columns="repeat({fit.cols}, minmax(0, 1fr))">
@@ -86,7 +83,7 @@
 <style>
   /* Narrow: where it sounds is chosen with the whole widget open. */
   @container cell (max-width: 13rem) { .out.out { display: none; } .rows .in .row button.row-mute { display: none; } .in .row.row > span { width: 50%; } .muted.muted > span { color: var(--danger); } }
-  .out { min-width: 0; max-width: 60%; display: flex; }
+  .out { min-width: 0; max-width: 64%; display: flex; gap: 6px; }
   .rows { flex: 1 1 0; position: relative; min-height: calc(var(--n) * 1.7rem); }
   :global(html.phone .split) .rows, :global(.grid.phone) .rows { min-height: 0; }
   .in { position: absolute; inset: 0; display: grid; grid-auto-rows: var(--h); align-content: space-evenly; column-gap: 18px; overflow: clip; scrollbar-width: none; }

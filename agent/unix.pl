@@ -415,8 +415,9 @@ sub audio {
         my ($vol, $muted, $in) = split /,\s*/, $o;
         my $mic;
         if ($in =~ /^\d+$/) { $micLevel = $in + 0 if $in > 0; $mic = { volume => $in + 0, muted => yes($in == 0) } }
+        my $d = mac_ask({ do => 'sound' }, 3) || {};
         # A screen or an interface with its own knob says "missing value".
-        return { master => $vol =~ /^\d+$/ ? { volume => $vol + 0, muted => yes($muted eq 'true') } : undef, mic => $mic, apps => [], outputs => [] };
+        return { master => $vol =~ /^\d+$/ ? { volume => $vol + 0, muted => yes($muted eq 'true') } : undef, mic => $mic, apps => [], outputs => $d->{outputs} || [], mics => $d->{inputs} || [], settings => yes(1) };
     }
     return undef unless have('pactl');
     my $info = pactl('info') or return undef;
@@ -426,7 +427,9 @@ sub audio {
     my (@apps, %seen);
     for (@$inputs) { my $id = sound_app($_); next if !$id || $seen{$id}++; push @apps, { id => $id, name => $_->{properties}{'application.name'} || $id, %{ level($_) } } }
     { master => $sink ? level($sink) : undef, mic => $source && $source->{name} !~ /\.monitor$/ ? level($source) : undef, apps => \@apps,
-      outputs => [map { { id => $_->{name}, name => $_->{description} || $_->{name}, current => yes($sink && $_->{name} eq $sink->{name}) } } @$sinks] };
+      outputs => [map { { id => $_->{name}, name => $_->{description} || $_->{name}, current => yes($sink && $_->{name} eq $sink->{name}) } } @$sinks],
+      # What a speaker plays can be recorded too; it is no microphone.
+      mics => [map { { id => $_->{name}, name => $_->{description} || $_->{name}, current => yes($source && $_->{name} eq $source->{name}) } } grep { $_->{name} !~ /\.monitor$/ } @$sources] };
 }
 
 # $muted: undef leaves it, 'toggle', or true or false.
@@ -457,7 +460,15 @@ sub set_volume {
     }
     @ids ? 1 : 0;
 }
-sub set_output { !$mac && defined $_[0] && works(3, 'pactl', 'set-default-sink', $_[0]) }
+# $kind: output or input. Apps that use the usual one change at once.
+sub set_device {
+    my ($kind, $id) = @_;
+    return 0 unless defined $id && !ref $id && length $id;
+    return (mac_ask({ do => 'sound', $kind => "$id" }, 5) || {})->{ok} ? 1 : 0 if $mac;
+    works(3, 'pactl', $kind eq 'input' ? 'set-default-source' : 'set-default-sink', $id);
+}
+sub set_output { set_device('output', $_[0]) }
+sub sound_settings { $mac && works(5, 'open', 'x-apple.systempreferences:com.apple.preference.sound?input') }
 
 # ---- What is playing ----
 my @mpris = ('/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player');
@@ -1500,7 +1511,7 @@ sub remember {
 my %orders = (
     remember => sub { { ok => yes(remember($_[0])) } },
     media => sub { { ok => yes(media_act($_[0]{action}, $_[0]{at}, $_[0]{mode})) } },
-    audio => sub { my $o = shift; { ok => yes($o->{output} ? set_output($o->{output}) : set_volume($o->{target}, $o->{volume}, $o->{muted})) } },
+    audio => sub { my $o = shift; { ok => yes($o->{output} ? set_output($o->{output}) : $o->{input} ? set_device('input', $o->{input}) : $o->{settings} ? sound_settings() : set_volume($o->{target}, $o->{volume}, $o->{muted})) } },
     system => sub { { ok => yes(system_act($_[0]{action})) } },
     open => sub { { ok => yes(($_[0]{target} || '') =~ m{^https://} && open_target($_[0]{target})) } },
     'call-join' => sub {

@@ -104,8 +104,13 @@ export interface Audio {
   master: Volume | null;
   mic: Volume | null;
   apps: (Volume & { id: string; name: string })[];
-  outputs: { id: string; name: string; current: boolean }[];
+  outputs: SoundDevice[];
+  /** Missing from a PC that does not tell them. */
+  mics?: SoundDevice[];
+  /** Its own sound settings can be opened from here: where choosing may not work (macOS). */
+  settings?: boolean;
 }
+export interface SoundDevice { id: string; name: string; current: boolean }
 export interface ObsState {
   connected: boolean;
   problem: 'closed' | 'password' | null;

@@ -77,6 +77,23 @@ test('visualizer: hears the note, in its own band', { skip, timeout: 60_000 }, a
   assert.equal(last.indexOf(Math.max(...last)), Math.floor((Math.log(440 / 50) / Math.log(320)) * 16));
 });
 
+test('sound: what listens and where it sounds, read and changed', { skip, timeout: 60_000 }, async () => {
+  const read = () => ask({ do: 'audio-read' });
+  const a = await read();
+  console.log('sound', JSON.stringify(a));
+  assert.equal(a.settings, true);
+  for (const [list, kind] of [[a.outputs, 'output'], [a.mics, 'input']] as const) {
+    assert.ok(list.length, `some ${kind}`);
+    assert.equal(list.filter((d: any) => d.current).length, 1, kind);
+    for (const d of list) { assert.ok(d.id && d.name); assert.equal(typeof d.current, 'boolean'); }
+    const now = list.find((d: any) => d.current), other = list.find((d: any) => !d.current) ?? now;
+    assert.deepEqual(await ask({ do: 'audio', [kind]: other.id }), { ok: true });
+    assert.equal((await read())[kind === 'input' ? 'mics' : 'outputs'].find((d: any) => d.current).id, other.id);
+    assert.deepEqual(await ask({ do: 'audio', [kind]: now.id }), { ok: true });
+    assert.deepEqual(await ask({ do: 'audio', [kind]: 'no-such' }), { ok: false });
+  }
+});
+
 test('windows: there, small, back, big and closed; and their pictures', { skip, timeout: 120_000 }, async () => {
   assert.equal((await ask({ do: 'launch', target: 'C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Notepad.lnk' })).ok, true, 'a button made on Windows');
   await until('its app', async () => (await ask({ do: 'open-apps' })).list.some((a: any) => a.name === 'TextEdit'));

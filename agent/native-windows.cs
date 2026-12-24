@@ -156,9 +156,10 @@ namespace DeskPilot {
       Marshal.FreeCoTaskMem(value.Value);
       return text;
     }
-    static IEnumerable<IDevice> Outputs() {
+    static IEnumerable<IDevice> Outputs() { return Devices(Output); }
+    static IEnumerable<IDevice> Devices(int flow) {
       IDeviceCollection all; int count;
-      if (devices.EnumAudioEndpoints(Output, ActiveDevices, out all) != 0 || all.GetCount(out count) != 0) yield break;
+      if (devices.EnumAudioEndpoints(flow, ActiveDevices, out all) != 0 || all.GetCount(out count) != 0) yield break;
       for (int i = 0; i < count; i++) { IDevice d; if (all.Item(i, out d) == 0) yield return d; }
     }
 
@@ -206,10 +207,13 @@ namespace DeskPilot {
         if (apps.ContainsKey(s.Key[0]) || s.Value.GetLevel(out level) != 0 || s.Value.GetMute(out muted) != 0) continue;
         apps[s.Key[0]] = new Hashtable { { "id", s.Key[0] }, { "name", s.Key[1] }, { "volume", (int)Math.Round(level * 100) }, { "muted", muted } };
       }
-      var current = Id(Default(Output));
-      var outputs = new ArrayList();
-      foreach (var d in Outputs()) outputs.Add(new Hashtable { { "id", Id(d) }, { "name", Name(d) }, { "current", Id(d) == current } });
-      return new Hashtable { { "master", Endpoint(Output) }, { "mic", Endpoint(Microphone) }, { "apps", new ArrayList(apps.Values) }, { "outputs", outputs } };
+      return new Hashtable { { "master", Endpoint(Output) }, { "mic", Endpoint(Microphone) }, { "apps", new ArrayList(apps.Values) }, { "outputs", Listed(Output) }, { "mics", Listed(Microphone) } };
+    }
+    static ArrayList Listed(int flow) {
+      var current = Id(Default(flow));
+      var list = new ArrayList();
+      foreach (var d in Devices(flow)) list.Add(new Hashtable { { "id", Id(d) }, { "name", Name(d) }, { "current", Id(d) == current } });
+      return list;
     }
 
     /// volume: -1 leaves it. mute: 0 no, 1 yes, 2 the opposite of now, -1 leaves it.
@@ -232,9 +236,12 @@ namespace DeskPilot {
       }
       return found;
     }
-    public static bool SetOutput(string id) {
+    public static bool SetOutput(string id) { return Choose(Output, id); }
+    /// Also the one for calls: an app told to use the usual microphone changes in the middle of one.
+    public static bool SetInput(string id) { return Choose(Microphone, id); }
+    static bool Choose(int flow, string id) {
       var known = false;
-      foreach (var d in Outputs()) if (Id(d) == id) known = true;
+      foreach (var d in Devices(flow)) if (Id(d) == id) known = true;
       if (!known) return false;
       var policy = (IPolicyConfig)Make("870af99c-171d-4f9e-af0d-e63df40c2bc9");
       for (int role = 0; role < 3; role++) if (policy.SetDefaultEndpoint(id, role) != 0) return false;

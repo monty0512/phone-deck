@@ -20,6 +20,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'audio' { [DeskPilot.Native]::Read() }
       'set' { [DeskPilot.Native]::Set($r.kind, $r.app, $r.volume, $r.mute) }
       'output' { [DeskPilot.Native]::SetOutput($r.id) }
+      'input' { [DeskPilot.Native]::SetInput($r.id) }
       'press' { [DeskPilot.Native]::Press([int[]]$r.codes) }
       'open' {
         $info = New-Object Diagnostics.ProcessStartInfo $r.target
@@ -108,6 +109,7 @@ export class WindowsDesktop implements Desktop {
     })) === true;
   }
   async setOutput(id: string) { return (await this.ask({ do: 'output', id })) === true; }
+  async setInput(id: string) { return (await this.ask({ do: 'input', id })) === true; }
   async press(keys: Shortcut) { return (await this.ask({ do: 'press', codes: keys.codes })) === true; }
   async open(target: string) {
     if (/^[a-z]:\\/i.test(target) && !fs.existsSync(target)) return false;

@@ -18,6 +18,9 @@ export interface Desktop {
   /** `target` is 'master', 'mic', or 'app:' and the program's name. */
   setVolume(target: string, change: VolumeChange): Promise<boolean>;
   setOutput(id: string): Promise<boolean>;
+  setInput(id: string): Promise<boolean>;
+  /** Opens the system's own sound settings. */
+  soundSettings?(): Promise<boolean>;
   press(keys: Shortcut): Promise<boolean>;
   /** An app, a file, a folder or an address, with whatever program the system uses for it. */
   open(target: string): Promise<boolean>;

@@ -15,6 +15,8 @@ const font = process.env.DESKPILOT_FONT;
 /** DESKPILOT_CELLS=small looks with the other sizes of cell. */
 const size = (process.env.DESKPILOT_CELLS ?? 'normal') as CellSize;
 const keep = process.env.DESKPILOT_LOOK, only = process.env.DESKPILOT_ONLY?.split(',');
+/** DESKPILOT_BUSY=1 looks at them in a call, and with the live apps stopped. */
+const busy = !!process.env.DESKPILOT_BUSY;
 const screens: [number, number][] = [[800, 360], [640, 360], [360, 740], [1280, 800], [800, 1280]];
 const spans: [number, number][] = [[2, 2], [4, 2], [2, 4], [4, 4], [8, 4], [3, 2], [2, 3], [3, 3], [5, 2], [4, 3], [3, 4], [6, 4], [1, 1], [2, 1], [1, 2], [4, 1], [1, 4], [8, 1]];
 const types = widgetTypes.filter((t) => t !== 'stack' && (!only || only.includes(t)));
@@ -58,6 +60,7 @@ for (const [width, height] of screens) test(`nothing to touch is cut or covered,
   const tablet = Math.min(width, height) >= 600, upright = width < height;
   const pc = await demo();
   pc.shows([{ id: '12', pid: 5, app: 'Mapas', exe: 'maps', title: 'Mapas', min: false, max: false, front: false, screen: '', icon: '' }], (q) => ({ body: drawn(q), about: `1600,900,${'0'.repeat(32)}` }));
+  if (busy) pc.says({ call: { app: 'meet', live: true, since: Date.now() - 760_000, cam: false }, discord: true });
   const cells = cellsFor(width, height, size);
   const page = await openPage(`try{localStorage.tips='off';localStorage.screen='${JSON.stringify({ long: 0, short: 0, size, asked: true })}'}catch{}${font ? `addEventListener('DOMContentLoaded',()=>document.head.insertAdjacentHTML('beforeend','<style>*{font-family:${font}!important}</style>'))` : ''}`);
   const wrong = new Map<string, string[]>();
@@ -76,6 +79,7 @@ for (const [width, height] of screens) test(`nothing to touch is cut or covered,
       for (let i = 0; i < some.length; i += fills) pages.push({ id: `${id}-${i}`, name: '', fine: true, grid: { [tablet ? 'tablet' : 'phone']: cells }, phone: [], tablet: [], [tablet ? 'tablet' : 'phone']: Array.from({ length: fills }, (_, k) => some[(i + k) % some.length]).map((type: WidgetType, k) => ({ ...place(`${id}-${i}-${k}`, type, w, w), h, source: type === 'player' ? 'on' : type === 'app' ? 'maps|Mapas' : '' })) });
       pc.show(pages);
       await page.wait(1500);
+      if (busy) { await page.run("document.querySelectorAll('[data-type=app] .stop').forEach((b)=>b.click())"); await page.wait(300); }
       for (const line of await page.run<string[]>(look)) {
         const where = wrong.get(line.replace(/\d+px/, '')) ?? [];
         where.push(`${w}×${h} on ${width}×${height}`);

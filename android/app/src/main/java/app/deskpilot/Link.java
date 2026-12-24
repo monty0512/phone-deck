@@ -1340,6 +1340,8 @@ final class Link {
                 case "audio": {
                     o.put("do", "audio");
                     if (in.opt("output") instanceof String) { o.put("output", in.getString("output")); break; }
+                    if (in.opt("input") instanceof String) { o.put("input", in.getString("input")); break; }
+                    if (Boolean.TRUE.equals(in.opt("settings"))) { o.put("settings", true); break; }
                     String target = in.optString("target");
                     if (!target.matches("master|mic|app:[^\\u0000-\\u001f]{1,100}")) { reply.json(400, "{\"error\":\"bad-audio\"}"); return; }
                     o.put("target", target);

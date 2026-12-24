@@ -53,6 +53,8 @@ export async function demo(port = 0) {
   let games: { list: unknown[]; cover: (id: string) => { type: string; body: string | Buffer } | null } | null = null;
   /** The windows open on the PC, and how a piece of one looks; a number is the answer's status. */
   let windows: unknown[] = [], follows: ((part: { id: string; x: number; y: number; w: number; h: number; px: number; seen: string }) => number | { body: Buffer; about: string }) | null = null;
+  /** What the PC does when its sound is changed: whether it could. */
+  let sounds: ((change: Record<string, unknown>) => boolean) | null = null;
   const say = (res: ServerResponse, event: string, data: unknown) => void res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   const server = http.createServer((req, res) => {
     const url = new URL(req.url!, 'http://demo');
@@ -115,6 +117,11 @@ export async function demo(port = 0) {
       req.on('data', (d) => (text += d)).on('end', () => { if (req.method === 'POST') asked.push(`POST ${url.pathname} ${text}`); res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, list: windows })); });
       return;
     }
+    if (sounds && url.pathname === '/api/audio') {
+      let text = '';
+      req.on('data', (d) => (text += d)).on('end', () => { asked.push(`POST ${url.pathname} ${text}`); res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: sounds!(JSON.parse(text)) })); });
+      return;
+    }
     if (url.pathname.startsWith('/api/')) {
       const f = api[url.pathname];
       if (!f) missing.add(url.pathname);
@@ -138,6 +145,7 @@ export async function demo(port = 0) {
     online(next: NonNullable<typeof internet>) { internet = next; },
     plays(list: unknown[], cover: NonNullable<typeof games>['cover'] = () => null) { games = { list, cover }; },
     shows(list: unknown[], look: NonNullable<typeof follows>) { windows = list; follows = look; },
+    hears(does: NonNullable<typeof sounds>) { sounds = does; },
     /** Any other news. */
     tells(event: string, data: unknown) { for (const r of open) say(r, event, data); },
     /** Changes what the PC says. */

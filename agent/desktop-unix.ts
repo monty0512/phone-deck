@@ -26,6 +26,8 @@ export class UnixDesktop implements Desktop {
   audio() { return this.ask({ do: 'audio-read' }) as Promise<Audio | null>; }
   async setVolume(target: string, { volume, muted }: VolumeChange) { return (await this.ask({ do: 'audio', target, volume, muted }))?.ok === true; }
   async setOutput(id: string) { return (await this.ask({ do: 'audio', output: id }))?.ok === true; }
+  async setInput(id: string) { return (await this.ask({ do: 'audio', input: id }))?.ok === true; }
+  async soundSettings() { return (await this.ask({ do: 'audio', settings: true }))?.ok === true; }
   why: string | null = null;
   noPictures = false;
   private async told(request: object) { const r = await this.ask(request); this.why = r?.why ?? null; return r?.ok === true; }

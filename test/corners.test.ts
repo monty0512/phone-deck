@@ -33,7 +33,7 @@ test('straight corners reach everything, with the theme of the app and with one 
         if (keep) fs.writeFileSync(`${keep}/corners-${name}-${i}.png`, await p.picture());
       }
       d.sets({ corners: 'round' });
-      await p.wait(200);
+      for (let i = 0; i < 30 && (await p.run(curved)) === ''; i++) await p.wait(100);
       assert.notEqual(await p.run(curved), '', 'round again');
     }
   } finally { d.sets({ theme: 'midnight', themes: [], corners: 'round' }); await p.stop(); d.stop(); }

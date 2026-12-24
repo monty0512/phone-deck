@@ -431,8 +431,10 @@ export class App {
       try { return send(res, 200, await this.run(button.steps)); } finally { this.running.delete(button.id); }
     }
     if (route === 'POST /api/audio') {
-      const { target, volume, muted, output } = await readJson(req);
+      const { target, volume, muted, output, input, settings } = await readJson(req);
       if (typeof output === 'string') return send(res, 200, { ok: await this.sampler.desktop.setOutput(output) });
+      if (typeof input === 'string') return send(res, 200, { ok: await this.sampler.desktop.setInput(input) });
+      if (settings === true) return send(res, 200, { ok: (await this.sampler.desktop.soundSettings?.()) === true });
       if (!isTarget(target) || (volume !== undefined && !isVolume(volume)) || (muted !== undefined && typeof muted !== 'boolean')) throw new HttpError(400, 'bad-audio');
       return send(res, 200, { ok: await this.sampler.desktop.setVolume(target, { volume, muted }) });
     }
