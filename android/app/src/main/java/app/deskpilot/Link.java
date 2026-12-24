@@ -124,6 +124,7 @@ final class Link {
             if (!prefs.contains("pages") && (prefs.contains("settings") || prefs.contains("control") || !linked().isEmpty())) try { savePages(defaults().getJSONArray("old").toString()); } catch (Exception ignored) { }
             prefs.edit().putBoolean("sections", true).apply();
         }
+        liveInDesigns();
         prefs.registerOnSharedPreferenceChangeListener(saved);
         backupSoon();
     }
@@ -1986,7 +1987,7 @@ final class Link {
         return s.put("lang", Locale.getDefault().getLanguage().equals("es") ? "es" : "en");
     }
 
-    private static final String[][] LATER_PAGES = { { "tasks", "addedTasks" }, { "market", "addedMarket" }, { "desk", "addedDesk" }, { "meetings", "addedMeetings" } };
+    private static final String[][] LATER_PAGES = { { "tasks", "addedTasks" }, { "market", "addedMarket" }, { "desk", "addedDesk" }, { "meetings", "addedMeetings" }, { "liveApp", "addedLive" } };
 
     /** A page saved with the first grid, in the fine one (shared/layout.ts, finePage). The panel does it with the others by itself. */
     private static void finePage(JSONObject p) throws Exception {
@@ -2033,17 +2034,37 @@ final class Link {
         return pages;
     }
 
+    /** A design with one of the pages that came later (shared/layout.ts, withLater): the live app goes before the settings, if those are last. */
+    private String withLater(String saved, String id) throws Exception {
+        JSONArray list = new JSONArray(saved), all = defaults().getJSONArray("more"), out = new JSONArray();
+        JSONObject page = null;
+        for (int i = 0; i < all.length(); i++) if (id.equals(all.getJSONObject(i).optString("id"))) page = all.getJSONObject(i);
+        for (int i = 0; i < list.length(); i++) if (id.equals(list.getJSONObject(i).optString("id"))) page = null;
+        if (page == null) return saved;
+        int last = list.length() - 1;
+        boolean before = id.equals("liveApp") && last >= 0 && "config".equals(list.getJSONObject(last).optString("id"));
+        for (int i = 0; i <= last; i++) { if (before && i == last) out.put(page); out.put(list.get(i)); }
+        return (before ? out : out.put(page)).toString();
+    }
+
+    /** The designs that a PC or Windows has of its own get the live app's page too, once. */
+    private void liveInDesigns() {
+        if (prefs.getBoolean("addedLiveOwn", false)) return;
+        android.content.SharedPreferences.Editor e = prefs.edit().putBoolean("addedLiveOwn", true);
+        for (String k : new ArrayList<>(prefs.getAll().keySet())) if (k.startsWith(DESIGN)) try {
+            String own = prefs.getString(k, null);
+            if (own != null && systemOf(k.substring(DESIGN.length())).equals("windows")) e.putString(k, withLater(own, "liveApp"));
+        } catch (Exception ignored) { /* That one stays as it is. */ }
+        e.apply();
+    }
+
     private String pages() throws Exception {
         String saved = prefs.getString("pages", null);
         if (saved == null) return defaults().getJSONArray("pages").toString();
         // Pages that came later: a design saved before one gets it once, and keeps it removed if removed.
         for (String[] later : LATER_PAGES) {
             if (prefs.getBoolean(later[1], false)) continue;
-            JSONArray list = new JSONArray(saved), all = defaults().getJSONArray("more");
-            boolean has = false;
-            for (int i = 0; i < list.length(); i++) if (later[0].equals(list.getJSONObject(i).optString("id"))) has = true;
-            for (int i = 0; !has && i < all.length(); i++) if (later[0].equals(all.getJSONObject(i).optString("id"))) list.put(all.getJSONObject(i));
-            saved = list.toString();
+            saved = withLater(saved, later[0]);
             prefs.edit().putString("pages", saved).putBoolean(later[1], true).apply();
         }
         if (!prefs.getBoolean("aiV2", false)) {

@@ -119,7 +119,8 @@ const brands: Partial<Record<WidgetType, string>> = { obs: 'OBS', claude: 'Claud
 const keys = new Map(library.flatMap(([, list]) => list.map(([type, key]) => [type, key])));
 export const widgetName = (type: WidgetType, t: T) => brands[type] ?? t(keys.get(type)!);
 
-const usualPages = allPages();
+/** The live app fills its own page; added to another one, it leaves room for the rest. */
+const usualPages = allPages().filter((p) => p.id !== 'liveApp');
 const twoWide: WidgetType[] = ['note', 'calendar', 'game', 'games', 'visualizer', 'chat', 'speed', 'status', 'news', 'parcels', 'sports', 'home', 'translator', 'frame', 'capture', 'app', 'ask', 'computers', 'lyrics', 'stack'];
 /** A month, covers or a list need height: they start two rows tall. */
 const twoTall: WidgetType[] = ['calendar', 'games', 'chat', 'status', 'news', 'parcels', 'sports', 'translator', 'frame', 'app', 'computers', 'lyrics', 'stack', 'now', 'player', 'config'];

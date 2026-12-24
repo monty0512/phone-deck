@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { builtInThemes, restMinutes } from '../shared/types.ts';
 import type { AiSettings, Blur, CalendarSettings, Connection, Control, CustomTheme, DeviceScreen, Lang, Settings } from '../shared/types.ts';
-import { defaultPages, growAi, laterPages, type Page } from '../shared/layout.ts';
+import { defaultPages, growAi, laterPages, withLater, type Page } from '../shared/layout.ts';
 import { defaultMarket, isSymbol } from '../shared/market.ts';
 import { defaultAlerts, fullAlerts, isAlerts } from '../shared/alerts.ts';
 import { defaultAutoPages, isAutoPages } from '../shared/autopages.ts';
@@ -189,7 +189,9 @@ export class Store {
       // Pages that came later: a design saved before them gets each once, and keeps it removed if removed.
       for (const [id, page] of Object.entries(laterPages)) {
         if (saved.pages === undefined || added.includes(id)) continue;
-        if (!this.config.pages.some((p) => p.id === id)) this.config.pages.push(page());
+        this.config.pages = withLater(this.config.pages, page());
+        // A device with a design of its own gets this one too.
+        if (id === 'liveApp') for (const d of this.config.devices) if (d.pages) d.pages = withLater(d.pages, page());
         added.push(id);
       }
       // Profiles were first a group of example buttons; they have their own place now.

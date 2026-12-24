@@ -75,7 +75,7 @@ export function finePage<P extends Page>(p: P): P {
 }
 export const finePages = (list: Page[]): Page[] => (list.every((p) => p.fine) ? list : list.map(finePage));
 
-export const builtIn = ['home', 'control', 'music', 'games', 'calendar', 'news', 'config', 'system', 'ai', 'tasks', 'market', 'desk', 'meetings'];
+export const builtIn = ['home', 'control', 'music', 'games', 'calendar', 'news', 'config', 'system', 'ai', 'tasks', 'market', 'desk', 'meetings', 'liveApp'];
 /** The grid of the first designs, and of the pages below. */
 export const columns = { phone: { upright: 4, wide: 8 }, tablet: { upright: 8, wide: 12 } };
 
@@ -86,8 +86,8 @@ const tall = (type: WidgetType, width: number, narrow: number) => ({ ...w(type, 
 
 const named = (id: string, p: Placed, look: Look = ''): Placed => ({ ...p, id, look });
 
-/** The seven sections, used until someone changes them. */
-export const defaultPages = (): Page[] => [homePage(), controlPage(), musicPage(), gamesPage(), calendarPage(), newsPage(), configPage()];
+/** The eight sections, used until someone changes them. */
+export const defaultPages = (): Page[] => [homePage(), controlPage(), musicPage(), gamesPage(), calendarPage(), newsPage(), livePage(), configPage()];
 
 /** What matters now (a meeting, a game, the music or the time), what comes next, the PC's state and the apps. */
 export const homePage = (): Page => ({
@@ -108,13 +108,15 @@ export const calendarPage = (): Page => ({
   tablet: [named('month', { ...tall('calendar', 6, 8), h: 6 }, 'full'), named('agenda', { ...tall('calendar', 6, 8), h: 6 }, 'line')],
 });
 export const newsPage = (): Page => ({ id: 'news', name: '', fine: true, phone: [tall('news', 8, 4)], tablet: [{ ...tall('news', 12, 8), h: 6 }] });
+/** An app of the PC on a page of its own: like a small second screen. */
+export const livePage = (): Page => ({ id: 'liveApp', name: '', fine: true, phone: [tall('app', 8, 4)], tablet: [tall('app', 12, 8)] });
 export const configPage = (): Page => ({ id: 'config', name: '', fine: true, phone: [tall('config', 8, 4)], tablet: [tall('config', 12, 8)] });
 
 /** The sections that can be added whenever someone wants them. */
 export const morePages = (): Page[] => [...firstPages().filter((p) => p.id !== 'home' && p.id !== 'control'), tasksPage(), marketPage(), deskPage(), meetingsPage()];
 /** Every section there is, each once. */
 export const allPages = (): Page[] => [...defaultPages(), ...morePages()];
-/** What a panel showed before the seven sections: kept for whoever never changed it. */
+/** What a panel showed before those sections: kept for whoever never changed it. */
 export const oldPages = (): Page[] => [...firstPages(), tasksPage(), marketPage(), deskPage(), meetingsPage()];
 
 const firstPages = (): Page[] => [
@@ -163,4 +165,10 @@ export function growAi(pages: Page[]): Page[] {
   };
   return pages.map((p) => (p.id === 'ai' ? { ...p, phone: grow(p.phone, 'phone'), tablet: grow(p.tablet, 'tablet') } : p));
 }
-export const laterPages: Record<string, () => Page> = { tasks: tasksPage, market: marketPage, desk: deskPage, meetings: meetingsPage };
+export const laterPages: Record<string, () => Page> = { tasks: tasksPage, market: marketPage, desk: deskPage, meetings: meetingsPage, liveApp: livePage };
+/** Adds one of them: the settings stay last. */
+export function withLater(pages: Page[], page: Page): Page[] {
+  if (pages.some((p) => p.id === page.id)) return pages;
+  const at = page.id === 'liveApp' && pages.at(-1)?.id === 'config' ? pages.length - 1 : pages.length;
+  return [...pages.slice(0, at), page, ...pages.slice(at)];
+}

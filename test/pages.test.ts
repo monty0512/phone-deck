@@ -50,17 +50,31 @@ test('pages added later (Tasks, Market) are offered once to a design made before
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskpilot-pages-'));
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ pages: [page()] }));
   const store = new Store(dir);
-  assert.deepEqual(store.config.pages.map((p) => p.id), ['p', 'tasks', 'market', 'desk', 'meetings']);
+  assert.deepEqual(store.config.pages.map((p) => p.id), ['p', 'tasks', 'market', 'desk', 'meetings', 'liveApp']);
   store.config.pages = [page()];
   store.save();
   assert.deepEqual(new Store(dir).config.pages.map((p) => p.id), ['p']);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('the live app page comes to the designs there were, before the settings, and only once', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskpilot-pages-')), ids = (list: { id: string }[] | null) => list?.map((p) => p.id);
+  const were = defaultPages().filter((p) => p.id !== 'liveApp'), added = ['tasks', 'market', 'desk', 'meetings'];
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ pages: were, added, devices: [{ id: 'd1', name: 'x', pages: were, theme: '' }, { id: 'd2', name: 'y', pages: null, theme: '' }] }));
+  const store = new Store(dir);
+  assert.deepEqual(ids(store.config.pages), ids(defaultPages()));
+  assert.deepEqual(ids(store.config.devices[0].pages), ids(defaultPages()));
+  assert.equal(store.config.devices[1].pages, null);
+  store.config.pages = were; store.config.devices[0].pages = were; store.save();
+  const again = new Store(dir);
+  assert.deepEqual([ids(again.config.pages), ids(again.config.devices[0].pages)], [ids(were), ids(were)]);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('a layout is kept, and a damaged one does not cost the other settings', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskpilot-pages-'));
   const store = new Store(dir);
-  assert.equal(store.config.pages.length, 7);
+  assert.equal(store.config.pages.length, 8);
   store.config.settings.theme = 'amber';
   store.config.pages = [page()];
   store.save();
@@ -71,7 +85,7 @@ test('a layout is kept, and a damaged one does not cost the other settings', () 
   console.error = () => {};
   const { config } = new Store(dir);
   console.error = error;
-  assert.deepEqual([config.settings.theme, config.pages.length], ['amber', 7]);
+  assert.deepEqual([config.settings.theme, config.pages.length], ['amber', 8]);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

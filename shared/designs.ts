@@ -1,4 +1,4 @@
-import { calendarPage, configPage, controlPage, defaultPages, gamesPage, homePage, morePages, musicPage, newsPage, place, type Page, type Placed } from './layout.ts';
+import { calendarPage, configPage, controlPage, defaultPages, gamesPage, homePage, livePage, morePages, musicPage, newsPage, place, type Page, type Placed } from './layout.ts';
 
 /** What someone wants the panel for. One or several, and the first counts most. */
 export const focuses = ['work', 'games', 'music', 'daily'] as const;
@@ -6,7 +6,7 @@ export type Focus = (typeof focuses)[number];
 
 const more = (id: string) => () => morePages().find((p) => p.id === id)!;
 const pagesOf: Record<Focus, (() => Page)[]> = {
-  work: [controlPage, calendarPage, more('desk'), more('tasks')],
+  work: [controlPage, calendarPage, livePage, more('desk'), more('tasks')],
   games: [gamesPage, controlPage, more('system')],
   music: [musicPage, controlPage],
   daily: [calendarPage, newsPage],

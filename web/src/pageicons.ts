@@ -40,7 +40,7 @@ import Computers from '@tabler/icons-svelte/icons/devices';
 import type { Form, Page, WidgetType } from '../../shared/layout.ts';
 
 type Icon = typeof Home;
-const ofPage: Record<string, Icon> = { home: Home, system: Cpu, control: Sliders, ai: Robot, tasks: Tasks, market: Market, desk: Desktop, meetings: Video, music: Music, games: Gamepad, calendar: Calendar, news: News, config: Gear };
+const ofPage: Record<string, Icon> = { home: Home, system: Cpu, control: Sliders, ai: Robot, tasks: Tasks, market: Market, desk: Desktop, meetings: Video, music: Music, games: Gamepad, calendar: Calendar, news: News, liveApp: Windows, config: Gear };
 export const ofWidget: Record<WidgetType, Icon> = {
   clock: Clock, weather: Cloud, media: Music, pomodoro: Clock, note: Note, machine: Desktop, calendar: Calendar,
   cpu: Cpu, gpu: Cpu, mem: Cpu, net: Network, ping: Network, disk: Server, cpuChart: Cpu, gpuChart: Cpu, memDetail: Cpu, netChart: Network, disks: Server, procs: Tasks, tasks: Tasks, market: Market,
