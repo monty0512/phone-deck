@@ -81,6 +81,7 @@
 
 <style>
   .chat { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+  @container cell (max-height: 9rem) { .label { flex: none; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
   .live { margin-left: auto; color: var(--danger); font-size: .8em; }
   .state { margin-left: auto; font-size: .8em; }
   /* The newest at the bottom; older lines go out of view at the top. */

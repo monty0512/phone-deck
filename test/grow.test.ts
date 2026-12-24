@@ -83,6 +83,7 @@ test('the icon beside the volume silences the sound and brings it back', { skip,
     // Only the silence is taken away: the volume was never touched.
     assert.deepEqual(await sent(), [{ target, muted: false }]);
     assert.equal(await p.run("document.querySelector('.media .volume input').value"), volume);
+    await p.wait(300); // It shrinks a little while it is pressed.
     const box = await p.run<number[]>(`(()=>{const r=document.querySelector('${icon}').getBoundingClientRect();return [r.width,r.height]})()`);
     assert.ok(box[0] >= 39, `small: ${box}`);
     assert.deepEqual(p.errors, []);

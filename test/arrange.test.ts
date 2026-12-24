@@ -23,13 +23,13 @@ async function panel(size: [number, number] = [800, 360]) {
   const middle = (css: string) => p.run<[number, number]>(`(()=>{const r=document.querySelector(${JSON.stringify(css)}).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`);
   const shot = async (name: string) => { if (shots) fs.writeFileSync(`${shots}/${name}.png`, await p.picture()); };
   /** Holds what is there, takes it along these places and lets go. */
-  async function drag(css: string, ways: [number, number][], name = '') {
+  async function drag(css: string, ways: [number, number][], name = '', rest = 330) {
     let [x, y] = await middle(css);
     await p.touch('touchStart', x, y); await p.wait(330);
     for (const [tx, ty] of ways) {
       for (let i = 1; i <= 8; i++) { await p.touch('touchMove', x + (tx - x) * i / 8, y + (ty - y) * i / 8); await p.wait(16); }
       [x, y] = [tx, ty];
-      await p.wait(330);
+      await p.wait(rest);
     }
     if (name) await shot(name);
     await p.touch('touchEnd'); await p.wait(420);
@@ -54,7 +54,7 @@ for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`buttons
     await drag(`${buttons}[data-sort=b1]`, [await middle(`${buttons}[data-sort=b3]`)], `sort-drag-${tag}`);
     assert.deepEqual(await words(buttons), ['b2', 'b3', 'b1', 'b4', 'b5', 'b6', 'b7', 'b8']);
     // To another group.
-    await drag(`${buttons}[data-sort=b2]`, [await middle(`${groups}[data-sort="${g2}"]`)], `sort-into-${tag}`);
+    await drag(`${buttons}[data-sort=b2]`, [await middle(`${groups}[data-sort="${g2}"]`)], `sort-into-${tag}`, 60); // Held there longer, the group opens.
     assert.deepEqual(await words(buttons), ['b3', 'b1', 'b4', 'b5', 'b6', 'b7', 'b8']);
     // To the bin, and back.
     await drag(`${buttons}[data-sort=b4]`, [bin], `sort-bin-${tag}`); await shot(`sort-undo-${tag}`);

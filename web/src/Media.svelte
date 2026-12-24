@@ -88,6 +88,12 @@
     .song b, .media:not(.wide) .song b { font-size: clamp(1rem, 7cqmin, 1.7rem); }
     .by { font-size: clamp(.85rem, 5cqmin, 1.2rem); }
   }
+  /* Not so tall: with a wider letter the name takes two lines, and the volume still fits. */
+  @container cell (max-height: 19rem) {
+    .media.modes:not(.wide) :global(.transport .main) { width: 2.9rem; height: 2.9rem; }
+    .media.modes:not(.wide) .controls { gap: 2px 18px; margin-top: -6px; }
+    .media.modes:not(.wide) .song b { line-height: 1.15; }
+  }
   @container cell (max-height: 9.5rem) { .cover, .media:not(.wide) .cover { width: 2.8rem; height: 2.8rem; } .media :global(.transport .main) { width: 2.7rem; height: 2.7rem; } .media :global(.volume), .media :global(.transport .mode) { display: none; } .song b { font-size: 1rem; -webkit-line-clamp: 1; line-clamp: 1; } .from { display: none; } }
   @container screen (min-width: 600px) and (min-height: 600px) { .cover, .media:not(.wide) .cover { width: clamp(5rem, 36cqmin, 15rem); height: clamp(5rem, 36cqmin, 15rem); } .song b { font-size: 1.45rem; } }
   /* One column: the volume is a line across, with no number, and its button does not go over the edge. */
