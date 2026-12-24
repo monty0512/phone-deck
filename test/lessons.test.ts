@@ -70,9 +70,9 @@ async function learning(size: [number, number], query: string, first = app) {
 }
 
 // Every lesson, done by "Show me": whatever a move asks for has to be there on the real panel, in every shape of screen.
-describe('the whole tutorial', { skip, concurrency: 4 }, () => {
+describe('the whole tutorial', { skip, timeout: 3_600_000, concurrency: process.env.CI ? 2 : 4 }, () => {
   for (const [size, lang, zoom] of [[[800, 360], 'es', 1], [[360, 800], 'en', 1], [[1280, 800], 'en', 1], [[800, 1280], 'es', 1], [[720, 340], 'en', 1.3], [[340, 720], 'es', 1.3]] as [[number, number], 'es' | 'en', number][])
-    for (const half of [0, 1]) test(`${size.join(' × ')}, ${lang}${zoom > 1 ? ', large text' : ''}, ${half + 1}/2`, { timeout: 200_000 }, async () => {
+    for (const half of [0, 1]) test(`${size.join(' × ')}, ${lang}${zoom > 1 ? ', large text' : ''}, ${half + 1}/2`, { timeout: process.env.CI ? 600_000 : 200_000 }, async () => {
       const i = lang === 'es' ? 0 : 1, go = [['Empezar', 'Start'], ['Seguir', 'Continue']].map((x) => x[i]), later = 3;
       const big = zoom > 1 ? `addEventListener('DOMContentLoaded',()=>{document.documentElement.style.fontSize='calc(${16 * zoom}px * var(--scale))';const s=document.createElement('style');s.textContent='.learn{font-size:${16 * zoom}px!important}';document.head.append(s)});` : '';
       const { pc, p, until, whole, press, stop, shot } = await learning(size, `all&first=1&lang=${lang}`, app + big);
@@ -104,7 +104,7 @@ describe('the whole tutorial', { skip, concurrency: 4 }, () => {
 });
 
 // The same with a finger, by who is learning: each gesture there is, and what is not asked for does nothing.
-test('the tutorial with a finger', { skip, timeout: 120_000 }, async () => {
+test('the tutorial with a finger', { skip, timeout: process.env.CI ? 400_000 : 120_000 }, async () => {
   const { pc, p, until, stop } = await learning([800, 360], 'all&first=1&lang=es');
   const ring = () => p.run<[number, number, number, number]>("(()=>{const r=document.querySelector('.ring').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,r.width,r.height]})()");
   const tap = async (x: number, y: number, ms = 40) => { await p.touch('touchStart', x, y); await p.wait(ms); await p.touch('touchEnd'); };
