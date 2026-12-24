@@ -40,3 +40,5 @@ export function every(load: () => Promise<unknown>, wait: () => number): () => v
   void go();
   return () => { live = false; clearTimeout(timer); };
 }
+/** The cover of the song playing, for a style. The tutorial's song has its own, in the page. */
+export const coverUrl = (v: string) => (document.documentElement.classList.contains('learning') ? '/sample.svg' : `/api/cover?v=${v}`);

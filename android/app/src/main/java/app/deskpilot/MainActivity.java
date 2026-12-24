@@ -99,6 +99,12 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         root = new FrameLayout(this);
+        // With the whole screen for the panel, Android no longer makes room for the keyboard: without this it covers what is being written.
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int keys = wantFull ? insets.getInsets(WindowInsets.Type.ime()).bottom : 0;
+            if (v.getPaddingBottom() != keys) v.setPadding(0, 0, 0, keys);
+            return keys == 0 ? insets : new WindowInsets.Builder(insets).setInsets(WindowInsets.Type.ime(), Insets.NONE).build();
+        });
         root.setBackgroundColor(BG);
         setContentView(root);
         applyRotation();

@@ -111,7 +111,7 @@ final class Updates {
             else if (in && line.matches("[-*] .+") && out.length() < 12) {
                 String t = line.substring(2).trim();
                 java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\*\\*(.+?)\\*\\*").matcher(t);
-                t = (m.find() ? m.group(1) : t).replaceAll("[*`]|[:.]$", "").trim();
+                t = (m.find() ? m.group(1) : t).replaceAll("[*`]|[:.,]$", "").trim();
                 if (!t.isEmpty()) out.put(t.length() > 120 ? t.substring(0, 119) + "…" : t);
             }
         }

@@ -164,6 +164,11 @@ export function practice(params: URLSearchParams): Practice {
     if (u.pathname === '/api/edit/settings') { Object.assign(settings, body); say('settings', { ...settings }); return json({ ok: true }); }
     return json(posted(u.pathname, body));
   };
+  // Pictures ask by themselves: the song's cover is the page's own, and there are no others.
+  const drawn = (src: string) => (src.startsWith('/api/cover?') ? '/sample.svg' : /^(\/api\/|https?:)/.test(src) ? 'data:,' : src);
+  const image = HTMLImageElement.prototype, src = Object.getOwnPropertyDescriptor(image, 'src')!, attribute = Element.prototype.setAttribute;
+  Object.defineProperty(image, 'src', { ...src, set(v: string) { src.set!.call(this, drawn(String(v))); } });
+  image.setAttribute = function (name, value) { attribute.call(this, name, name === 'src' ? drawn(String(value)) : value); };
   Object.defineProperty(window, 'EventSource', { configurable: true, value: Stream });
 
   // Nothing is written in the tutorial: without this the keyboard would take half of the screen. And a finger may be shown by the page itself, which cannot be captured.

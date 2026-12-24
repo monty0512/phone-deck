@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { coverUrl } from './net.ts';
   import { onMount } from 'svelte';
   import BeforeSheet from './BeforeSheet.svelte';
   import ButtonsOrder from './ButtonsOrder.svelte';
@@ -53,7 +54,7 @@
 {:else if tool === 'home'}<Sheet title={t('config')} {t} onclose={close}><div class="tall"><ConfigHome {settings} pages={live.pages.length} {t} /></div></Sheet>
 {:else if tool === 'editor'}<Editor {live} {shape} panelRows={rows} start={from || current} {now} {t} {say} onclose={close} />
 {:else if tool === 'themes'}<ThemeGallery {settings} {page} {shape} {t} {say} onclose={close} />
-{:else if tool === 'pages'}<PagesSheet saved={live.pages} {shape} {t} {say} {edit} cover={live.snap?.media?.cover ? `/api/cover?v=${live.snap.media.cover}` : ''} onclose={close} />
+{:else if tool === 'pages'}<PagesSheet saved={live.pages} {shape} {t} {say} {edit} cover={live.snap?.media?.cover ? coverUrl(live.snap.media.cover) : ''} onclose={close} />
 {:else if tool === 'designs'}<DesignChooser {fresh} {t} {say} onclose={close} />
 {:else if tool === 'before'}<BeforeSheet {shape} lang={settings.lang} {t} {say} onclose={close} />
 {:else if tool === 'buttons'}<ButtonsOrder groups={live.groups} start="" sample={live.sample} lang={settings.lang} {t} {say} onclose={close} />

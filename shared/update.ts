@@ -22,7 +22,7 @@ export function newsOf(answer: unknown): { es: string[]; en: string[] } {
   for (const line of typeof body === 'string' ? body.split(/\r?\n/) : []) {
     const h = /^## (.+)/.exec(line)?.[1].trim().toLowerCase().replace('’', "'");
     if (h !== undefined) into = h === 'novedades' ? out.es : h === "what's new" ? out.en : null;
-    else if (into && into.length < 12 && /^[-*] /.test(line)) { const t = (/^\*\*(.+?)\*\*/.exec(line.slice(2).trim())?.[1] ?? line.slice(2)).replace(/[*`]|[:.]$/g, '').trim(); if (t) into.push(t.slice(0, 120)); }
+    else if (into && into.length < 12 && /^[-*] /.test(line)) { const t = (/^\*\*(.+?)\*\*/.exec(line.slice(2).trim())?.[1] ?? line.slice(2)).replace(/[*`]|[:.,]$/g, '').trim(); if (t) into.push(t.slice(0, 120)); }
   }
   return out;
 }

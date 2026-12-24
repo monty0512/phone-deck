@@ -70,7 +70,7 @@ test('a newer version is told apart', () => {
   assert.equal(latestOf({ tag_name: 'v1.2.0', prerelease: true }), '');
   assert.equal(latestOf({ message: 'rate limit' }), '');
   assert.equal(latestOf(null), '');
-  assert.deepEqual(newsOf({ body: "Hola\r\n## Novedades\r\n- **Tocar:** la ventana\r\n- Encender la PC.\r\n\r\n## What's new\r\n- **Touch:** it\r\n## Install\r\n- No" }), { es: ['Tocar', 'Encender la PC'], en: ['Touch'] });
+  assert.deepEqual(newsOf({ body: "Hola\r\n## Novedades\r\n- **Tocar,** la ventana\r\n- Encender la PC.\r\n\r\n## What's new\r\n- **Touch:** it\r\n## Install\r\n- No" }), { es: ['Tocar', 'Encender la PC'], en: ['Touch'] });
   assert.deepEqual(newsOf({ message: 'x' }), { es: [], en: [] });
   assert.deepEqual([saidVersion('0.6.0'), saidVersion('0.6.1'), saidVersion('1.10.0')], ['0.6', '0.6.1', '1.10']);
 });

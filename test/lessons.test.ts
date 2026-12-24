@@ -92,12 +92,14 @@ describe('the whole tutorial', { skip, timeout: 3_600_000, concurrency: process.
             if (m.at.includes('.which')) { await p.wait(1300); if (await p.run(`!document.querySelector('.guide.done')&&document.querySelector('.guide .words').textContent.includes(${words})`)) await p.run("document.querySelector('.guide .go').click()"); }
             await until(n + 1 < l.moves.length ? `!document.querySelector('.guide .words').textContent.includes(${words})` : "document.querySelector('.guide.done')", 60);
           }
+          if (l.id === 'music') assert.ok(await p.run<number>("document.querySelector('.music .cover img')?.naturalWidth") > 0, 'the cover is seen');
           await whole(`${l.id} done`); await shot(`learn-${lang}-${String(lessons.indexOf(l)).padStart(2, '0')}-${l.id}-ok`);
           assert.ok(await p.run(`document.querySelector('.guide .words').textContent.includes(${JSON.stringify(l.ok[i])})`), l.id);
           await press(go[1]);
         }
         if (half) { await until("document.querySelector('.ends')"); await whole('end'); await shot(`learn-${lang}-end`); }
         assert.deepEqual(p.errors, []); assert.deepEqual(pc.asked, [], 'nothing reaches the PC');
+        assert.deepEqual(await p.run("performance.getEntriesByType('resource').map(x=>x.name).filter(x=>x.includes('/api/')||!x.startsWith(location.origin+'/')&&!x.startsWith('data:'))"), [], 'nor is anything asked of it');
         if (half) { await press(['Conectar mi PC', 'Connect my PC'][i]); await until("localStorage.left==='connect'"); }
       } finally { await stop(); }
     });
@@ -145,7 +147,7 @@ test('only what is new, after updating', { skip, timeout: 60_000 }, async () => 
 
 test('in a browser: all of it for someone new, once', { skip, timeout: 60_000 }, async () => {
   const pc = await demo(), p = await openPage("try{if(!localStorage.once){localStorage.once='1';delete localStorage.taught}}catch{}");
-  const until = async (what: string) => { for (let i = 0; i < 80; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 80; i++) { /* between two pages there is nobody to answer */ if (await p.run<boolean>(`!!(${what})`).catch(() => false)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
   try {
     await p.size(800, 360); await p.open(pc.url);
     await until("document.querySelector('.learn .choices')&&new URLSearchParams(location.search).get('learn')==='all'");
