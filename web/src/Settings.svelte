@@ -302,7 +302,7 @@
         {#if !(kept ?? target) || (kept ?? target)?.pages}
           {@const whose = (kept ?? target)?.id ?? ''}
           {#key whose}
-            <LayoutEditor {seek} saved={(kept ?? target)?.pages ?? data.pages} device={whose} groups={choices} online={data.designs ? data.designs.filter((d) => d.shows === whose).length : data.devices.filter((d) => d.online && (target ? d.id === target.id : !d.pages)).length} lang={data.settings.lang} {t}
+            <LayoutEditor {seek} screens={data.screen ? [data.screen] : [...data.devices].filter((d) => d.screen && (target ? d.id === target.id : !d.pages)).sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeen - a.lastSeen).map((d) => d.screen!)} saved={(kept ?? target)?.pages ?? data.pages} device={whose} groups={choices} online={data.designs ? data.designs.filter((d) => d.shows === whose).length : data.devices.filter((d) => d.online && (target ? d.id === target.id : !d.pages)).length} lang={data.settings.lang} {t}
               save={(pages) => change('PUT', `/api/admin/pages${whose ? `?device=${encodeURIComponent(whose)}` : ''}`, pages)} bind:dirty={unsaved} />
           {/key}
         {/if}

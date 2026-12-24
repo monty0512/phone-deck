@@ -15,15 +15,16 @@
   import { cursorOf, edgeAt } from './edges.ts';
   import { restyled } from './looks.ts';
   import WidgetGallery from './WidgetGallery.svelte';
-  import { builtIn, columns, defaultPages, maxRows, maxStack, place, turns, type Form, type Page, type Placed, type WidgetType } from '../../shared/layout.ts';
-  import type { Group } from '../../shared/types.ts';
+  import { builtIn, defaultPages, maxStack, place, turns, type Form, type Page, type Placed, type WidgetType } from '../../shared/layout.ts';
+  import type { DeviceScreen, Group } from '../../shared/types.ts';
   import { api, ApiError } from './api.ts';
   import Cell from './Cell.svelte';
   import type { Key, T } from './i18n.ts';
-  import { pageName, shapeOf, spanOf, tallOf } from './layout.ts';
+  import { pageName, rowsOf, shapeOf, spanOf, tallOf } from './layout.ts';
   import { doubled, freshWidget, widgetName } from './library.ts';
   import { pageIcon } from './pageicons.ts';
-  import { drawn, endless, freeCells, pinned, putAt, putFree, rowsFor, sized } from './screens.ts';
+  import { drawn, freeCells, pinned, putAt, putFree, sized } from './screens.ts';
+  import { blankPage, cellsFor, fitPages, formFor } from './cells.ts';
   import { bare, tidy } from './edits.ts';
   import { Live } from './live.svelte.ts';
   import { clearUndo, hideBin, offerUndo, overBin, showBin } from './bin.svelte.ts';
@@ -31,15 +32,28 @@
   import { cardStyle } from './theme.ts';
   import './widgets.css';
 
-  interface Props { saved: Page[]; device: string; groups: Group[]; online: number; lang: string; t: T; /** A type of widget to show ready to be turned on. */ seek?: string; save: (pages: Page[]) => Promise<void>; dirty: boolean }
-  let { saved, device, groups, online, lang, t, seek = '', save, dirty = $bindable() }: Props = $props();
+  interface Props { saved: Page[]; device: string; groups: Group[]; online: number; lang: string; t: T; /** A type of widget to show ready to be turned on. */ seek?: string; /** The devices that use this design, as they measured themselves; the last one first. */ screens?: DeviceScreen[]; save: (pages: Page[]) => Promise<void>; dirty: boolean }
+  let { saved, device, groups, online, lang, t, seek = '', screens: measured = [], save, dirty = $bindable() }: Props = $props();
+
+  // Each kind of device is drawn with the screen of the one that is really there, or else with an ordinary one.
+  const usual = { phone: [844, 390], tablet: [1180, 820] } as const;
+  const screenOfKind = untrack(() => {
+    const of = (kind: Form) => {
+      const mine = measured.find((x) => formFor(x.long, x.short) === kind), [long, short] = mine ? [mine.long, mine.short] : usual[kind];
+      return { long, short, cells: mine?.cells ?? saved.find((p) => p.grid?.[kind])?.grid?.[kind] ?? cellsFor(long, short) };
+    };
+    return { phone: of('phone'), tablet: of('tablet') };
+  });
+  const cellsNow = { phone: screenOfKind.phone.cells, tablet: screenOfKind.tablet.cells };
+  const fitted = (l: Page[]) => fitPages(fitPages(l, 'phone', cellsNow.phone), 'tablet', cellsNow.tablet);
+  const mineNow = untrack(() => fitted(saved));
 
   const nameOf = (type: WidgetType) => widgetName(type, t);
 
   const live = new Live('/api/stream?editor');
   let now = $state(Date.now());
-  let pages = $state.raw(untrack(() => saved));
-  let kept = $state.raw(untrack(() => saved));
+  let pages = $state.raw(mineNow);
+  let kept = $state.raw(mineNow);
   let past = $state.raw<Page[][]>([]);
   let pageId = $state(untrack(() => saved[0].id));
   let form = $state<Form>('phone');
@@ -60,22 +74,17 @@
   let part = $state('');
   const child = $derived(widget?.type === 'stack' ? widget.stack?.find((x) => x.id === part) ?? widget.stack?.[0] : undefined);
   const focus = $derived(child ?? widget);
-  const shape = $derived(shapeOf(form, upright));
+  const shape = $derived(shapeOf(form, upright, cellsNow[form]));
   const other = $derived<Form>(form === 'phone' ? 'tablet' : 'phone');
-  // Ordinary screens: the widgets are drawn at their real size and then shrunk to fit.
-  const size = $derived(form === 'phone' ? (upright ? [390, 844] : [844, 390]) : upright ? [820, 1180] : [1180, 820]);
-  // A phone shows the page as the screens it is split into, each widget where the phone will put it
-  // (header and dots take about 57 px, the grid's padding 24 px, and the phone's text is 17.5 px).
-  const phoneRows = $derived(rowsFor(size[1] - 67 - 14, 17.5));
-  const rows = $derived(form === 'phone' ? phoneRows : endless);
+  // The widgets are drawn at their real size and then shrunk to fit.
+  const size = $derived(upright ? [screenOfKind[form].short, screenOfKind[form].long] : [screenOfKind[form].long, screenOfKind[form].short]);
+  const rows = $derived(rowsOf(shape));
   const moving = $derived(!!drag?.moved || !!resize);
-  const screens = $derived.by(() => { const l = drawn(list, shape, rows, moving); return l.length ? l : [{ spots: [], rows: form === 'phone' ? rows : 4 }]; });
+  const screens = $derived.by(() => { const l = drawn(list, shape, rows, moving); return l.length ? l : [{ spots: [], rows }]; });
   // Lying down, the whole screen fits between the bars; standing up it would be too small for that.
   let windowHeight = $state(900);
   const tallest = $derived(upright ? 620 : Math.max(260, Math.min(620, windowHeight - 660)));
   const scale = $derived(Math.min(1, room / size[0], tallest / size[1]));
-  let tall = $state(false);
-  $effect(() => { void list; void shape; void now; if (grid && form !== 'phone') tall = grid.scrollHeight > grid.clientHeight + 4; else tall = false; });
   const known = $derived(new Set(kept.flatMap((p) => [...p.phone, ...p.tablet].map((w) => w.id))));
   const same = (a: Page[], b: Page[]) => a === b || JSON.stringify(a) === JSON.stringify(b);
   $effect(() => { dirty = !same(pages, kept); });
@@ -173,7 +182,7 @@
   /** Where a widget of a held page is: its screen and its first cell. */
   function whereIs(l: Placed[], id: string) {
     const all = drawn(l, shape, rows, true), s = all.findIndex((x) => x.spots.some((o) => o.w.id === id)), o = all[s].spots.find((x) => x.w.id === id)!;
-    return { s, x: o.col - 1, y: o.row - 1, cols: o.cols, rows: o.rows, high: form === 'phone' ? all[s].rows : endless };
+    return { s, x: o.col - 1, y: o.row - 1, cols: o.cols, rows: o.rows, high: all[s].rows };
   }
   /** `way` says which sides move; without it, the right and the lower ones. */
   function resized(from: Placed[], cols: number, tall: number, way = 'se') {
@@ -214,7 +223,7 @@
     const from = still(), o = whereIs(from, chosen), w = from.find((x) => x.id === chosen)!, many = drawn(from, shape, rows).length;
     for (let k = 1; ; k++) {
       const x = o.x + dx * k, y = o.y + dy * k;
-      if (x < 0 || y < 0 || x + o.cols > shape.columns || y + o.rows > o.high || k > endless) return;
+      if (x < 0 || y < 0 || x + o.cols > shape.columns || y + o.rows > o.high || k > 60) return;
       const next = putAt(from, w, shape, rows, o.s, x, y, o.cols, o.rows), to = whereIs(next, chosen);
       if ((to.x !== o.x || to.y !== o.y) && drawn(next, shape, rows).length <= many) return change(withList(next));
     }
@@ -233,7 +242,7 @@
   }
 
   function addPage() {
-    const p: Page = { id: crypto.randomUUID(), name: t('newPage'), fine: true, phone: [], tablet: [] };
+    const p = blankPage(t('newPage'), cellsNow);
     change([...pages, p]);
     pageId = p.id;
     chosen = '';
@@ -262,7 +271,7 @@
   }
   let near = $state(false);
   function restore() {
-    change(defaultPages());
+    change(fitted(defaultPages()));
     pageId = pages[0].id;
     chosen = '';
   }
@@ -399,11 +408,11 @@
   {#if error}<p class="error" role="alert">{t(error)}</p>{/if}
 
   <div class="strip library">
-    <WidgetGallery {live} {form} {t} {now} grid={[shape.columns, form === 'phone' ? phoneRows : maxRows]} row {add} grab={(e, w, name) => grab(e, w, w.id, name)} />
+    <WidgetGallery {live} {form} {t} {now} grid={[shape.columns, rows]} row {add} grab={(e, w, name) => grab(e, w, w.id, name)} />
   </div>
 
   <div class="canvas" bind:clientWidth={room}>
-      <span class="muted">{t('gridInfo', { form: t(form), side: t(upright ? 'upright' : 'wide').toLowerCase(), n: String(shape.columns) })}</span>
+      <span class="muted">{t('gridInfo', { form: t(form), side: t(upright ? 'upright' : 'wide').toLowerCase(), n: `${shape.columns} × ${rows}` })}</span>
       {#snippet cellOf(w: Placed, column: string, row: string)}
         <div class="cell" class:plain={w.plain} class:chosen={chosen === w.id} class:unsaved={!known.has(w.id)} class:held={drag?.moved && drag.id === w.id} data-cell={w.id} style={cardStyle(w)}
           role="button" tabindex="0" aria-label={w.title || nameOf(w.type)} aria-pressed={chosen === w.id}
@@ -419,8 +428,8 @@
           <div class="screen" style:width="{size[0]}px" style:height="{size[1]}px" style:transform="scale({scale})" style:--px="{1 / scale}px">
             <div class="label top">Phone Deck · {pageName(page, t)}</div>
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="grid" class:phone={form === 'phone'} data-screen={k} bind:this={grid} style:grid-template-columns="repeat({shape.columns}, minmax(0, 1fr))"
-              style:grid-template-rows={form === 'phone' ? `repeat(${o.rows}, minmax(0, 1fr))` : undefined} onclick={(e) => { if (e.target === e.currentTarget) chosen = ''; }}>
+            <div class="grid phone" data-screen={k} bind:this={grid} style:grid-template-columns="repeat({shape.columns}, minmax(0, 1fr))"
+              style:grid-template-rows="repeat({o.rows}, minmax(0, 1fr))" onclick={(e) => { if (e.target === e.currentTarget) chosen = ''; }}>
               {#each o.spots as s (s.w.id)}{@render cellOf(s.w, `${s.col} / span ${s.cols}`, `${s.row} / span ${s.rows}`)}
               {:else}{#if !moving}<p class="empty">{t('emptyPage')}<br />{t('hiddenHere')}</p>{/if}{/each}
               {#if moving}{#each freeCells(o, shape.columns) as [x, y] (`${x},${y}`)}<i class="free" style:grid-column={x} style:grid-row={y}></i>{/each}{/if}
@@ -429,14 +438,13 @@
           </div>
         </div>
       {/each}
-      {#if tall}<span class="tall">{t(page.fit === false ? 'tallPage' : 'tallFit')}</span>{/if}
       <span class="muted">{t('liveHint')}{widget ? '' : ` ${t('pageHint')}`}</span>
     </div>
 
     <div class="props">
       <div class="strip options">
       {#if widget && focus}
-        <EditBar {live} {now} w={widget} {focus} {shape} most={form === 'phone' ? phoneRows : maxRows} {t} {lang} {groups} disks={(live.snap?.disks ?? []).map((d) => d.name)}
+        <EditBar {live} {now} w={widget} {focus} {shape} most={rows} {t} {lang} {groups} disks={(live.snap?.disks ?? []).map((d) => d.name)}
           open={opened} onopen={(what) => (drawer = what ? { id: focus!.id, what } : null)} {edit} look={(look) => { const { source } = restyled(focus!, look); edit({ look, source }); }} size={setSize} stack={makeStack} {double} {remove}>
           {#snippet parts()}
             {@const list = widget!.stack ?? []}
@@ -467,7 +475,6 @@
         </label>
           <button aria-label={t('pageLeft')} title={t('pageLeft')} disabled={i === 0} onclick={() => movePage(-1)}><Left size={18} /></button>
           <button aria-label={t('pageRight')} title={t('pageRight')} disabled={i === pages.length - 1} onclick={() => movePage(1)}><Right size={18} /></button>
-        <label class="check" title={t('fitScreenHelp')}><input type="checkbox" checked={page.fit !== false} onchange={(e) => change(withPage({ fit: e.currentTarget.checked }))} />{t('fitScreen')}</label>
         <span class="end">
           <button onclick={restore}>{t('restore')}</button>
           <button class="danger" disabled={pages.length === 1} onclick={removePage}><Trash size={17} />{t('removePage')}</button>
@@ -493,7 +500,6 @@
   .tabs button { cursor: grab; }
   .tabs:global(.sorting) button { cursor: grabbing; }
   .tabs :global(.held) { outline: 1.5px dashed var(--accent); color: var(--accent); }
-  .check { display: flex; gap: 8px; align-items: center; cursor: pointer; white-space: nowrap; }
   .tools button { display: flex; align-items: center; gap: 6px; align-self: stretch; }
   button:disabled { opacity: .45; cursor: default; }
   /* Every menu lies along its own line: the widgets above the phone, what is chosen below it. */
@@ -515,7 +521,6 @@
   .inside { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: inherit; gap: inherit; overflow: hidden; }
   .free { border: calc(1.5 * var(--px)) dashed var(--line); border-radius: calc(12px * var(--round)); min-height: 0; }
   .measure { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: calc(4 * var(--px)) calc(14 * var(--px)); border-radius: var(--pill); background: var(--accent); color: var(--on-accent); font-size: calc(18 * var(--px)); white-space: nowrap; }
-  .tall { color: var(--warn); font-size: .9rem; }
   .empty { grid-column: 1 / -1; align-self: center; text-align: center; color: var(--muted); }
   .dots { flex: none; display: flex; justify-content: center; align-items: center; gap: 26px; height: 34px; }
   .dots span { display: flex; color: var(--muted); }
@@ -530,7 +535,7 @@
   .options h2 { margin: 0 4px 0 0; white-space: nowrap; }
   .options .field { flex-direction: row; align-items: center; gap: 7px; white-space: nowrap; }
   .props .options { gap: 8px; }
-  .options .field, .options .check { font-size: .86rem; }
+  .options .field { font-size: .86rem; }
   .options .field input { width: 7.5rem; padding: 6px 8px; font-size: .86rem; }
   .options > button, .end button { padding: 6px 10px; font-size: .88rem; }
   .options button { display: flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; }

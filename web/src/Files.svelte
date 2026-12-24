@@ -155,6 +155,7 @@
     .label, .extra { display: none; }
     .drop { flex-direction: row; justify-content: center; padding: 6px 10px; gap: 8px; }
   }
+  @container (max-height: 9rem) and (max-width: 13rem) { .drop { font-size: .78rem; line-height: 1.1; padding: 4px 8px; } .drop :global(svg) { display: none; } }
   .send { flex: none; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .to { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
   .to button { flex: 1 0 auto; max-width: 14rem; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); background: none; color: var(--text); font: inherit; font-size: .88rem; }

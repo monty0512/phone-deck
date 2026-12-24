@@ -2,14 +2,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { place, widgetTypes, type Page, type Placed, type WidgetType } from '../shared/layout.ts';
-import { formOf, isMini } from '../web/src/layout.ts';
+import { isMini, shapeOf } from '../web/src/layout.ts';
 import { minis, miniTypes } from '../web/src/minis.ts';
 import { drawn, holeAt } from '../web/src/screens.ts';
 import { browser, openPage } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`';
-const wide = formOf(800, 360);
+const wide = shapeOf('phone', false);
 const sized = (id: string, type: WidgetType, w: number, h: number): Placed => ({ ...place(id, type, w, w), h });
 
 test('a hole is the largest free place around the finger', () => {

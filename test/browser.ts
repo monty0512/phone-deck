@@ -7,6 +7,7 @@ import path from 'node:path';
 export const browser = [process.env.CHROME ?? '', 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   '/usr/bin/google-chrome', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((f) => f && fs.existsSync(f));
 
+/** `first` runs before the page does. How the screen is divided counts as already seen; without "screen" in `localStorage`, it is asked. */
 export async function openPage(first: string) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phonedeck-page-'));
   const child = spawn(browser!, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--disable-gpu', ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
@@ -32,7 +33,7 @@ export async function openPage(first: string) {
     };
     const cdp = (method: string, params = {}) => new Promise<any>((r) => { asked.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
     await cdp('Page.enable'); await cdp('Runtime.enable');
-    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: first });
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.screen??='{"long":0,"short":0,"size":"normal","asked":true}'}catch{};${first}` });
     // DESKPILOT_SLOW=8 looks as a computer eight times slower would.
     if (process.env.DESKPILOT_SLOW) await cdp('Emulation.setCPUThrottlingRate', { rate: Number(process.env.DESKPILOT_SLOW) });
     return {

@@ -1042,8 +1042,9 @@ final class Link {
             JSONObject d = defaults();
             String name;
             name = this.name;
+            String screen = prefs.getString("screen", null);
             return new JSONObject()
-                .put("system", system).put("version", version).put("autostart", JSONObject.NULL).put("phone", name)
+                .put("screen", screen == null ? null : new JSONObject(screen)).put("system", system).put("version", version).put("autostart", JSONObject.NULL).put("phone", name)
                 .put("settings", settings()).put("connection", new JSONObject().put("wifi", false).put("remote", false).put("port", 8766))
                 .put("control", control()).put("pages", new JSONArray(pages())).put("designs", designs(this)).put("design", designOf(this)).put("ai", ai.form())
                 .put("devices", new JSONArray()).put("addresses", new JSONArray()).put("fingerprint", tls.fingerprint)
@@ -2263,6 +2264,15 @@ final class Link {
                 else savePages(pages.toString());
                 synchronized (lock) { drafts.remove(whose); }
                 broadcastPages();
+                reply.json(200, "{\"ok\":true}");
+                return;
+            }
+            // The panel measured its screen: the editor on the PC draws it as it is.
+            case "PUT screen": {
+                JSONObject in = body(req);
+                JSONArray cells = in.optJSONArray("cells");
+                if (cells == null || cells.length() != 4 || in.optInt("long") < 1 || in.optInt("short") < 1) { reply.json(400, "{\"error\":\"bad-value\"}"); return; }
+                prefs.edit().putString("screen", new JSONObject().put("long", in.optInt("long")).put("short", in.optInt("short")).put("cells", cells).toString()).apply();
                 reply.json(200, "{\"ok\":true}");
                 return;
             }

@@ -94,7 +94,6 @@
   .row { display: flex; align-items: center; gap: 10px; height: var(--h); min-width: 0; scroll-snap-align: start; }
   .row > span { width: min(5.6rem, 34%); font-size: clamp(.68rem, calc(var(--h) * .42), .9rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
   .roomy .row > span { width: min(9rem, 40%); }
-  @container screen (min-width: 600px) and (min-height: 600px) { .row > span { width: min(8rem, 34%); font-size: clamp(.7rem, calc(var(--h) * .42), 1rem); } }
   .rows .in .row button { background: none; border: 0; min-height: 0; height: var(--h); padding: 0 8px; margin: 0 -6px 0 0; display: flex; align-items: center; border-radius: calc(8px * var(--round)); flex: none; outline-offset: -2px; }
   .rows .in .row button:not(:focus-visible) { outline: none; }
   .row button :global(svg) { height: min(24px, calc(var(--h) * .75)); }

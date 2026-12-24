@@ -57,8 +57,6 @@
   .box { flex: 1; min-height: 0; display: flex; container: home / size; }
   .home { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(3.4rem, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 6px; }
-  /* On a tablet nobody else gives it a height. */
-  :global(html:not(.phone) .grid:not(.phone)) .box { min-height: 6.5rem; }
   .key.key { min-height: 0; border: 0; border-radius: calc(14px * var(--round)); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text);
     font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 4px; }
   .key :global(svg) { color: var(--accent); }

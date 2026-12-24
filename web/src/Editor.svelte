@@ -6,9 +6,10 @@
   import Undo from '@tabler/icons-svelte/icons/arrow-back-up';
   import Down from '@tabler/icons-svelte/icons/chevron-down';
   import Plus from '@tabler/icons-svelte/icons/plus';
+  import Cells from '@tabler/icons-svelte/icons/grid-dots';
   import X from '@tabler/icons-svelte/icons/x';
   import { onDestroy, tick, untrack } from 'svelte';
-  import { maxRows, maxStack, place, type Look, type Page, type Placed } from '../../shared/layout.ts';
+  import { maxStack, place, type Look, type Page, type Placed } from '../../shared/layout.ts';
   import Cell from './Cell.svelte';
   import { clearUndo, hideBin, offerUndo, overBin, showBin } from './bin.svelte.ts';
   import { bare, lyricsOn, savePages, tidy } from './edits.ts';
@@ -20,7 +21,9 @@
   import { doubled, widgetName } from './library.ts';
   import type { Live } from './live.svelte.ts';
   import { pageIcon } from './pageicons.ts';
-  import { drawn, endless, freeCells, holeAt, pinned, putAt, putFree, sized } from './screens.ts';
+  import { drawn, freeCells, holeAt, pinned, putAt, putFree, sized } from './screens.ts';
+  import { blankPage, fitPages } from './cells.ts';
+  import ScreenSheet from './ScreenSheet.svelte';
   import WidgetGallery from './WidgetGallery.svelte';
   import { tap } from './signal.ts';
   import { dragArea, moveTo, ownTouch, sortable } from './sortable.ts';
@@ -30,8 +33,8 @@
   interface Props { live: Live; shape: Shape; /** How many the panel has: the bars here leave less room, but the rows are the same, only a little lower. */ panelRows: number; start: string; now: number; t: T; say: (text: string) => void; onclose: () => void }
   let { live, shape, panelRows, start, now, t, say, onclose }: Props = $props();
 
-  const saved = untrack(() => live.pages);
-  let pages = $state.raw(saved);
+  let saved = $state.raw(untrack(() => live.pages));
+  let pages = $state.raw(untrack(() => saved));
   let past = $state.raw<Page[][]>([]);
   let pageId = $state(untrack(() => (saved.some((p) => p.id === start) ? start : saved[0].id)));
   let chosen = $state('');
@@ -65,12 +68,29 @@
 
   let box = $state<HTMLElement>();
   let boxW = $state(0);
-  const rows = $derived(form === 'phone' ? panelRows : endless);
+  const rows = $derived(panelRows);
+  // Other cells were chosen, or it is another screen now (a phone that unfolds): what was being changed goes into them.
+  let cells = untrack(() => shape.cells), kind = untrack(() => shape.form);
+  $effect.pre(() => {
+    const next = shape.cells, now = shape.form;
+    if (!next || (now === kind && next.join() === cells?.join())) return;
+    cells = next; kind = now;
+    untrack(() => {
+      const clean = pages === saved, fit = (l: Page[]) => fitPages(l, now, next);
+      saved = live.pages; pages = clean ? saved : fit(pages); past = past.map(fit);
+      hole = null; drawer = ''; clearUndo();
+      if (!pages.some((p) => p.id === pageId)) pageId = pages[0].id;
+      here = { id: pageId, at: 0 };
+    });
+  });
+  let dividing = $state(false);
   // Drawn exactly as the panel does; while something moves, a screen left empty stays until it is let go.
   const slides = $derived(boxW ? seen.flatMap((p) => {
     const l = p[form], screens = l.length ? drawn(l, shape, rows, !!held?.moving || !!sizing) : [];
-    return (screens.length ? screens : [{ spots: [], rows: form === 'phone' ? rows : 1 }]).map((x, at) => ({ page: p, at, ...x }));
+    return (screens.length ? screens : [{ spots: [], rows }]).map((x, at) => ({ page: p, at, ...x }));
   }) : []);
+  /** How many screens the page in view has. */
+  const parted = $derived(slides.filter((x) => x.page.id === here.id).length);
   /** The screen in view. */
   let here = $state.raw({ id: untrack(() => pageId), at: 0 });
   const index = $derived(Math.max(0, slides.findIndex((x) => x.page.id === here.id && x.at === here.at)));
@@ -159,9 +179,6 @@
   }
   function touchHole(x: number, y: number) {
     chosen = ''; leaving = false;
-    const was = slides[index];
-    // An upright page nobody arranged has fewer rows, taller: the same in all the rows there are, to know what goes in them.
-    if (form === 'phone' && was.rows !== rows && was.spots.length && drawn(still(), shape, rows)[was.at]?.rows !== was.rows) { pages = withList(still()); y = Math.floor(((y - .5) / was.rows) * slides[index].rows) + 1; }
     const next = holeAt(slides[index], shape.columns, x - 1, y - 1);
     if (!next || (drawer === 'hole' && hole && hole.x === next.x && hole.y === next.y && hole.w === next.w && hole.h === next.h)) { drawer = ''; hole = null; return; }
     hole = next; drawer = 'hole'; tap();
@@ -232,7 +249,7 @@
     const start = () => {
       stop();
       if (!slides[index]) return;
-      const fresh = ready(brought), r = box!.children[index].getBoundingClientRect(), cols = spanOf(fresh, shape), tall = tallOf(fresh, shape), w = (r.width - 28) * (cols / shape.columns) - 12, h = form === 'tablet' ? 90 * tall : (r.height - 14) * (tall / slides[index].rows) - 12;
+      const fresh = ready(brought), r = box!.children[index].getBoundingClientRect(), cols = spanOf(fresh, shape), tall = tallOf(fresh, shape), w = (r.width - 28) * (cols / shape.columns) - 12, h = (r.height - 14) * (tall / slides[index].rows) - 12;
       before = pages; made = ''; tried = ''; twin = crypto.randomUUID(); carried = fresh;
       base = pages.map((p) => (p.id === here.id ? { ...p, [form]: pinned(p[form], shape, rows) } : p));
       had = new Set(seen.map((p) => p.id));
@@ -276,10 +293,10 @@
       const dx = /[we]/.test(sizing.way) ? e.clientX - sizing.x : 0, dy = /[ns]/.test(sizing.way) ? e.clientY - sizing.y : 0;
       sizing = { ...sizing, dx, dy };
       // A little past the middle of the next cell is enough.
-      const w = widget!, [least, low] = [1, 1], high = drawn(sizing.from, shape, rows)[0].rows;
+      const w = widget!, high = drawn(sizing.from, shape, rows)[0].rows;
       const { left, up, col, row } = sizing, right = col + sizing.cols, foot = row + sizing.rows;
-      const cols = Math.max(Math.min(least, sizing.cols), Math.min(left ? right : shape.columns - col, sizing.cols + Math.round((left ? -dx : dx) / sizing.stepX)));
-      const tall = Math.max(Math.min(low, sizing.rows), Math.min(up ? foot : (form === 'tablet' ? endless : high) - row, sizing.rows + Math.round((up ? -dy : dy) / sizing.stepY)));
+      const cols = Math.max(1, Math.min(left ? right : shape.columns - col, sizing.cols + Math.round((left ? -dx : dx) / sizing.stepX)));
+      const tall = Math.max(1, Math.min(up ? foot : high - row, sizing.rows + Math.round((up ? -dy : dy) / sizing.stepY)));
       if (cols !== spanOf(w, shape) || tall !== tallOf(w, shape)) {
         const next = sized(sizing.from, w, shape, rows, sizing.s, left ? right - cols : col, up ? foot - tall : row, cols, tall);
         pages = withList(next.list); sizing = { ...sizing, apart: next.apart };
@@ -309,8 +326,9 @@
     if (i >= slides.length) {
       const last = pages.at(-1)!;
       if (made || !last[form].filter((w) => w !== flying).length) return;
-      made = crypto.randomUUID();
-      pages = [...pages, { id: made, name: t('newPage'), fine: true, phone: [], tablet: [] }];
+      const fresh = blankPage(t('newPage'), shape.cells && { [form]: shape.cells });
+      made = fresh.id;
+      pages = [...pages, fresh];
       await tick();
     }
     if (i < 0) return;
@@ -323,10 +341,10 @@
     const grid = box!.children[index] as HTMLElement | undefined, slide = slides[index];
     if (!grid || !slide) return;
     const css = getComputedStyle(grid), r = grid.getBoundingClientRect(), left = parseFloat(css.paddingLeft), top = parseFloat(css.paddingTop), gap = parseFloat(css.columnGap) || 0;
-    const cols = spanOf(carried, shape), tall = tallOf(carried, shape), into = base.find((p) => p.id === slide.page.id) ?? { id: slide.page.id, name: t('newPage'), fine: true, phone: [], tablet: [] };
+    const cols = spanOf(carried, shape), tall = tallOf(carried, shape), into = base.find((p) => p.id === slide.page.id) ?? { ...slide.page, phone: [], tablet: [] };
     const l = pinned(into[form], shape, rows), high = drawn(l, shape, rows)[0]?.rows ?? rows;
     const x = Math.round((held.x - held.gx - r.left - left) / ((r.width - 2 * left + gap) / shape.columns));
-    const y = Math.round((held.y - held.gy - r.top + grid.scrollTop - top) / (form === 'tablet' ? held.h / tall : (r.height - 2 * top + gap) / high));
+    const y = Math.round((held.y - held.gy - r.top + grid.scrollTop - top) / ((r.height - 2 * top + gap) / high));
     const now = [slide.page.id, slide.at, x, y].join();
     if (now === tried) return;
     tried = now;
@@ -379,7 +397,7 @@
   onMount(() => teach('editor'));
 </script>
 
-<svelte:window onpointermove={move} onpointerup={up} onpointercancel={up} onkeydown={(e) => { if (e.key === 'Escape' && !adding && drawer !== 'content') leave(); }} />
+<svelte:window onpointermove={move} onpointerup={up} onpointercancel={up} onkeydown={(e) => { if (e.key === 'Escape' && !adding && !dividing && drawer !== 'content') leave(); }} />
 <div class="editor" role="dialog" aria-modal="true" aria-label={t('editorTitle')}>
   <header>
     <button class="soft" onclick={leave}>{t(leaving ? 'editorDrop' : 'cancel')}</button>
@@ -401,9 +419,9 @@
               <b class="measure">{spanOf(w, shape)} × {tallOf(w, shape)}{#if sizing.apart}<small>{t('editorOwn')}</small>{/if}</b>
             {/if}
           </article>
-        {:else}{#if !held?.moving && form === 'tablet'}<p class="empty">{t('editorEmpty')}</p>{/if}{/each}
+        {/each}
         {#if (held?.moving || sizing) && i === index}{#each freeCells(s, shape.columns) as [x, y] (`${x},${y}`)}<i class="free" style:grid-column={x} style:grid-row={y}></i>{/each}
-        {:else if form === 'phone' && !held?.moving && !sizing && Math.abs(i - index) < 2}
+        {:else if !held?.moving && !sizing && Math.abs(i - index) < 2}
           {#if hole && drawer === 'hole' && i === index}<button class="hole here" aria-label={t('widHole')} aria-pressed="true" style="grid-column:{hole.x + 1} / span {hole.w};grid-row:{hole.y + 1} / span {hole.h}" onclick={() => { drawer = ''; hole = null; }}><Plus size="1.6em" /></button>{/if}
           {#each freeCells(s, shape.columns) as [x, y] (`${x},${y}`)}{#if !(hole && drawer === 'hole' && i === index && x > hole.x && x <= hole.x + hole.w && y > hole.y && y <= hole.y + hole.h)}<button class="hole" aria-label="{t('widHole')} {x}, {y}" style:grid-column={x} style:grid-row={y} onclick={() => touchHole(x, y)}><Plus size="1.1em" /></button>{/if}{/each}
         {/if}
@@ -427,7 +445,7 @@
   {#if !(drawer === 'hole' && hole)}<footer class:editing={widget && !held?.moving}>
     {#if held?.moving}{@render dots()}
     {:else if widget && shown}
-      <EditBar {live} {now} w={widget} focus={shown} {shape} most={form === 'phone' ? rows : maxRows} {t} lang={live.settings!.lang} groups={live.groups} disks={(live.snap?.disks ?? []).map((d) => d.name)} onphone
+      <EditBar {live} {now} w={widget} focus={shown} {shape} most={rows} {t} lang={live.settings!.lang} groups={live.groups} disks={(live.snap?.disks ?? []).map((d) => d.name)} onphone
         open={drawer === 'pages' || drawer === 'hole' ? '' : drawer} onopen={(p) => (drawer = p)} edit={(patch, key) => change((w) => ({ ...w, ...patch }), key)} look={setLook} size={setSize} stack={toStack} {double} {remove} done={() => { chosen = ''; drawer = ''; }}>
         {#snippet parts()}
           <div class="parts" use:sortable={{ move: sortPart, done: sortedParts, drop: binPart, drops: () => (widget?.stack?.length ?? 0) > 1, touch: true }}>
@@ -438,9 +456,11 @@
       </EditBar>
     {:else}
       <button class="go" onclick={() => { hole = null; drawer = ''; adding = 'page'; }}><Plus size="1.2em" />{t('editorAdd')}</button>
+      <button class="act grid-size" onclick={() => { hole = null; drawer = ''; dividing = true; }}><Cells size="1.2em" /><span>{t('cellsButton')}</span> {shape.columns} × {rows}</button>
       <button class="act" disabled={!past.length} onclick={undo}><Undo size="1.2em" />{t('undo')}</button>
       <span class="hint">{leaving ? t('editorUnsaved') : t('editorHint')}</span>
       {@render dots()}
+      {#if parted > 1}<span class="nth">{t('screenOf', { n: String(here.at + 1), m: String(parted) })}</span>{/if}
     {/if}
   </footer>{/if}
 </div>
@@ -455,8 +475,9 @@
   </div>
 {/if}
 
+{#if dividing}<ScreenSheet {t} onclose={() => (dividing = false)} />{/if}
 {#if adding}
-  <WidgetGallery {live} {form} {t} {now} grid={[shape.columns, form === 'phone' ? rows : maxRows]} title={t(adding === 'stack' ? 'stackAdd' : 'editorAdd')} without={adding === 'stack' ? ['stack'] : []} {add} grab={adding === 'page' ? bring : undefined} away={bringing}
+  <WidgetGallery {live} {form} {t} {now} grid={[shape.columns, rows]} title={t(adding === 'stack' ? 'stackAdd' : 'editorAdd')} without={adding === 'stack' ? ['stack'] : []} {add} grab={adding === 'page' ? bring : undefined} away={bringing}
     onclose={() => { adding = ''; if (widget?.type === 'stack' && (widget.stack?.length ?? 0) < 2) undo(); }} />
 {/if}
 
@@ -478,6 +499,8 @@
   [aria-pressed='true']:not(.hole) { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--accent); }
   button:disabled { opacity: .45; }
   .hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nth { flex: none; color: var(--muted); font-size: .88rem; white-space: nowrap; }
+  @media (max-width: 34rem) { .grid-size span { display: none; } }
   footer .go:last-child { margin-left: auto; }
   .hint { color: var(--muted); font-size: .9rem; margin-left: 6px; line-height: 1.2; }
   @media (max-width: 34rem) { header .go, header .soft { padding: 6px 13px; } header { padding: 6px 10px; gap: 4px; } .which { font-size: .95rem; padding: 0 2px; } }
@@ -507,7 +530,6 @@
   .inside { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: inherit; gap: inherit; }
   .measure small { display: block; font-size: .85rem; font-weight: 600; text-align: center; }
   .measure { position: absolute; z-index: 3; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 6px 18px; border-radius: var(--pill); background: var(--accent); color: var(--on-accent); font-size: 1.3rem; white-space: nowrap; }
-  .empty { grid-column: 1 / -1; margin: auto; color: var(--muted); }
   .drawer { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 14px; overflow-x: auto; scrollbar-width: none; }
   .part { flex: none; display: flex; align-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: var(--pill); }
   .part .name.name { width: auto; padding: 0 4px 0 14px; color: var(--text); background: none; }

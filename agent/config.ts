@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { builtInThemes, restMinutes } from '../shared/types.ts';
-import type { AiSettings, Blur, CalendarSettings, Connection, Control, CustomTheme, Lang, Settings } from '../shared/types.ts';
+import type { AiSettings, Blur, CalendarSettings, Connection, Control, CustomTheme, DeviceScreen, Lang, Settings } from '../shared/types.ts';
 import { defaultPages, growAi, laterPages, type Page } from '../shared/layout.ts';
 import { defaultMarket, isSymbol } from '../shared/market.ts';
 import { defaultAlerts, fullAlerts, isAlerts } from '../shared/alerts.ts';
@@ -28,6 +28,8 @@ export interface StoredDevice {
   pairedAt: number;
   lastSeen: number;
   via: 'wifi' | 'tailscale' | 'local';
+  /** What it said of its screen, for the editor. */
+  screen?: DeviceScreen;
   /** Its own design; null follows everyone's. */
   pages: Page[] | null;
   theme: string;

@@ -2,10 +2,10 @@ import type { Placed, Spotted } from '../../shared/layout.ts';
 import { isUpright, spanOf, tallOf, type Shape } from './layout.ts';
 
 /**
- * How a phone shows a page without scrolling and without shrinking the text: each widget keeps the columns
+ * How a page is shown without scrolling and without shrinking the text: each widget keeps the columns
  * and rows chosen for it in the editor, rows are as tall as the screen allows (at least `minRow` rem), and
  * what does not fit goes on to another screen of the same page, reached by swiping like any page.
- * The panel and the editor both place widgets with this, so the editor shows exactly what the phone will.
+ * The panel and the editor both place widgets with this, so the editor shows exactly what the panel will.
  */
 
 const gap = 12, minRow = 6.5;
@@ -79,8 +79,6 @@ export function fillScreen(spots: Spot[], columns: number): { spots: Spot[]; row
 
 // ---- Widgets where someone left them ----
 
-/** Rows of a page that slides instead of being split in screens (tablets). */
-export const endless = 60;
 /** Where a widget was left, held this way. */
 export const leftAt = (w: Placed, shape: Shape): Spotted | undefined => (isUpright(shape) ? w.up : w.at);
 const area = (o: { cols: number; rows: number }) => o.cols * o.rows;
@@ -115,6 +113,11 @@ class Board {
 const spot = (w: Placed, [x, y]: [number, number], cols: number, rows: number): Spot => ({ w, col: x + 1, row: y + 1, cols, rows });
 
 export interface Screen { spots: Spot[]; rows: number }
+/** The same edges, in all the rows there are. */
+function spread(o: Screen, rows: number): Screen {
+  const edge = (y: number) => Math.round((y * rows) / o.rows);
+  return { rows, spots: o.spots.map((x) => { const top = edge(x.row - 1); return { ...x, row: top + 1, rows: edge(x.row - 1 + x.rows) - top }; }) };
+}
 
 /**
  * A page's screens exactly as the panel shows them. Untouched, widgets go one after another; once someone moves one,
@@ -123,9 +126,10 @@ export interface Screen { spots: Spot[]; rows: number }
  * `empties` keeps the screens with nothing on them, for while something is being moved.
  */
 export function drawn(list: Placed[], shape: Shape, rows: number, empties = false): Screen[] {
-  const tablet = shape.form === 'tablet', most = tablet ? endless : rows, first = list.map((w) => leftAt(w, shape)).find(Boolean);
-  if (!first) return screensOf(list, shape, most).map((spots) => (tablet || isUpright(shape) ? fillScreen(spots, shape.columns) : { spots, rows }));
-  const high = tablet ? endless : first.r < 2 * rows ? first.r : rows;
+  const tablet = shape.form === 'tablet', first = list.map((w) => leftAt(w, shape)).find(Boolean);
+  // The cells are always the same: a page with few rows is spread over all of them.
+  if (!first) return screensOf(list, shape, rows).map((spots) => (tablet || isUpright(shape) ? spread(fillScreen(spots, shape.columns), rows) : { spots, rows }));
+  const high = first.r < 2 * rows ? first.r : rows;
   const screens: { board: Board; spots: Spot[] }[] = [], at = (s: number) => { while (screens.length <= s) screens.push({ board: new Board(shape.columns, high), spots: [] }); return screens[s]; };
   const put = (s: number, w: Placed, xy: [number, number], cols: number, h: number) => { const o = at(s); o.board.take(...xy, cols, h); o.spots.push(spot(w, xy, cols, h)); };
   const late: Placed[] = [];
@@ -137,7 +141,7 @@ export function drawn(list: Placed[], shape: Shape, rows: number, empties = fals
     const cols = spanOf(w, shape), h = Math.min(tallOf(w, shape), high);
     for (let s = leftAt(w, shape)?.s ?? 0; ; s++) { const xy = at(s).board.first(cols, h); if (xy) { put(s, w, xy, cols, h); break; } }
   }
-  const out = screens.map(({ spots }) => ({ spots, rows: tablet ? Math.max(1, ...spots.map((o) => o.row + o.rows - 1)) : high }));
+  const out = screens.map(({ spots }) => ({ spots, rows: high }));
   return empties ? out : out.filter((o) => o.spots.length);
 }
 
@@ -154,14 +158,7 @@ const listed = (screens: Screen[], list: Placed[], shape: Shape): Placed[] => {
 
 /** The page as it is seen now, with every widget held to its place: from here on nothing moves by itself. */
 export function pinned(list: Placed[], shape: Shape, rows: number): Placed[] {
-  const tablet = shape.form === 'tablet', screens = drawn(list, shape, rows).map((o) => {
-    if (tablet) return { ...o, rows: endless };
-    if (o.rows >= rows || list.some((w) => leftAt(w, shape))) return o;
-    // An upright screen that used fewer rows had them taller: the same edges, in all the rows there are.
-    const edge = (y: number) => Math.round((y * rows) / o.rows);
-    return { rows, spots: o.spots.map((x) => { const top = edge(x.row - 1); return { ...x, row: top + 1, rows: edge(x.row - 1 + x.rows) - top }; }) };
-  });
-  return listed(screens, list, shape);
+  return listed(drawn(list, shape, rows), list, shape);
 }
 
 /**
@@ -172,7 +169,7 @@ export function pinned(list: Placed[], shape: Shape, rows: number): Placed[] {
  */
 export function putAt(list: Placed[], w: Placed, shape: Shape, rows: number, s: number, x: number, y: number, cols: number, h: number, near = 4): Placed[] {
   const screens = drawn(list, shape, rows, true).map((o) => ({ ...o, spots: o.spots.filter((v) => v.w.id !== w.id) }));
-  const tablet = shape.form === 'tablet', high = tablet ? endless : screens[0]?.rows ?? rows;
+  const high = screens[0]?.rows ?? rows;
   while (screens.length <= s) screens.push({ spots: [], rows: high });
   cols = Math.min(cols, shape.columns); h = Math.min(h, high);
   x = Math.max(0, Math.min(shape.columns - cols, x)); y = Math.max(0, Math.min(high - h, y));
@@ -233,7 +230,7 @@ export function sized(list: Placed[], w: Placed, shape: Shape, rows: number, s: 
 
 /** A page with one more widget, in the first free place of the screen in view, or of the ones after it, or before, or a new one. */
 export function putFree(list: Placed[], w: Placed, shape: Shape, rows: number, s: number): Placed[] {
-  const held = pinned(list, shape, rows), screens = drawn(held, shape, rows, true), high = shape.form === 'tablet' ? endless : screens[0]?.rows ?? rows;
+  const held = pinned(list, shape, rows), screens = drawn(held, shape, rows, true), high = screens[0]?.rows ?? rows;
   const cols = spanOf(w, shape), h = Math.min(tallOf(w, shape), high);
   const order = [...screens.keys()].sort((a, b) => Number(a < s) - Number(b < s) || a - b);
   for (const k of order) { const xy = new Board(shape.columns, high, screens[k].spots).first(cols, h); if (xy) return putAt(held, w, shape, rows, k, ...xy, cols, h); }

@@ -19,7 +19,7 @@ function whole(list: Placed[], shape: S, rows: number, many: number) {
 }
 
 test('holding everything where it is changes nothing that is seen', () => {
-  for (const p of defaultPages()) for (const [shape, rows, list] of [[wide, 4, p.phone], [upright, 10, p.phone], [tablet, 60, p.tablet], [{ form: 'tablet' as const, columns: 8 }, 60, p.tablet]] as const) {
+  for (const p of defaultPages()) for (const [shape, rows, list] of [[wide, 4, p.phone], [upright, 10, p.phone], [tablet, 8, p.tablet], [{ form: 'tablet' as const, columns: 8 }, 14, p.tablet]] as const) {
     const held = pinned(list, shape as S, rows), a = drawn(list, shape, rows), b = drawn(held, shape, rows);
     assert.equal(a.length, b.length);
     // Upright the same edges may be written in more rows, so they are compared as parts of the height.
@@ -103,12 +103,12 @@ test('upright follows what is lying down until it is arranged itself, and then n
 test('whatever is moved wherever, nothing is lost, covered or outside', () => {
   let seed = 7;
   const any = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
-  for (const [shape, rows] of [[wide, 4], [wide, 6], [upright, 10], [tablet, 60]] as [S, number][]) for (let game = 0; game < 12; game++) {
+  for (const [shape, rows] of [[wide, 4], [wide, 6], [upright, 10], [tablet, 8], [tablet, 10]] as [S, number][]) for (let game = 0; game < 12; game++) {
     let list: Placed[] = Array.from({ length: 7 }, (_, i) => w(`w${i}`, 1 + any(shape.columns), 1 + any(4)));
     for (let k = 0; k < 25; k++) {
       list = pinned(list, shape, rows);
       const o = list[any(list.length)], cols = 1 + any(shape.columns), h = 1 + any(4);
-      list = putAt(list, o, shape, rows, any(drawn(list, shape, rows).length + 1), any(shape.columns), any(rows === 60 ? 12 : rows), cols, h);
+      list = putAt(list, o, shape, rows, any(drawn(list, shape, rows).length + 1), any(shape.columns), any(rows), cols, h);
       whole(list, shape, rows, 7);
     }
   }

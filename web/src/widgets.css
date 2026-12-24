@@ -73,16 +73,8 @@
   :where(.screen) .grid { gap: 7px; }
   :where(.screen) .cores, :where(.screen) .cores + .label { display: none; }
 }
-@container screen (min-width: 600px) and (min-height: 600px) {
-  :where(.screen) .label, :where(.screen) .note { font-size: .95rem; }
-  :where(.screen) .value { font-size: 2.6rem; }
-  :where(.screen) .trio .value { font-size: 2.1rem; }
-  :where(.screen) .name, :where(.screen) .song b { font-size: 1.3rem; }
-  :where(.screen) .stack { font-size: 1.15rem; }
-  :where(.screen) .bar { height: 8px; }
-}
 
-/* Phones: comfortable to read and to tap at arm's length. Pages are split into screens that fit (screens.ts),
+/* The panel, on phones and tablets: comfortable to read and to tap at arm's length. Pages are split into screens that fit (screens.ts),
    text is larger, and what can be tapped is at least 44 px. */
 html.phone { font-size: calc(17.5px * var(--scale)); }
 html.phone :where(.screen) .grid.split { gap: 12px; padding: 6px 14px 8px; overflow: hidden; }
@@ -93,11 +85,8 @@ html.phone :where(.screen) .desk .chip { min-height: 44px; padding: 10px 16px; f
 html.phone :where(.screen) .desk .ghost { min-width: 44px; }
 html.phone :where(.screen) .desk .item { min-height: 52px; }
 
-/* On a tablet a widget is as tall as what it shows, so it adapts to its width alone. */
 :where(.screen .grid .cell) { container: cell / inline-size; }
-:where(html:not(.phone) .screen .grid .cell) .clock { font-size: clamp(2.2rem, 20cqw, 5.2rem); }
-:where(html:not(.phone) .screen .grid .cell) .clock.small { font-size: clamp(1.8rem, 16cqw, 4.2rem); }
-/* Each widget on a phone has a fixed space (screens.ts), so it can adapt to it: when short, the secondary
+/* Each widget has a fixed space (screens.ts), so it can adapt to it: when short, the secondary
    details give way, rows of buttons slide sideways instead of wrapping, and lists show the rows that fit (fit.ts). */
 html.phone :where(.screen) .grid.split .cell { container: cell / size; }
 @container cell (max-height: 13rem) {

@@ -28,7 +28,7 @@ import { Calendars, readCalendar } from './calendar.ts';
 import { forPanel, isMediaAction, isSystemAction, isTarget, isVolume, isWeb, readControl, readSteps, runAll, runSteps, thisSystem, type Tools } from './control.ts';
 import { profileSteps, readBefore, readProfiles } from '../shared/profiles.ts';
 import { AppIcons, iconTarget } from './icons.ts';
-import { canAnswer, readPages, reorder, arrange } from './pages.ts';
+import { canAnswer, isCells, readPages, reorder, arrange } from './pages.ts';
 import { isAllowed, localAddresses, originOf } from './network.ts';
 import { describeAgent, findDevice, newDeviceKey, PairingCode } from './pairing.ts';
 import { programName } from './desktop.ts';
@@ -286,6 +286,12 @@ export class App {
     const whose = device?.pages ? device.id : '';
     if (route === 'PUT /api/edit/pages') {
       this.keepPages(whose, checked(readPages)(await readJson(req, 4_000_000)));
+      return send(res, 200, { ok: true });
+    }
+    if (route === 'PUT /api/edit/screen') {
+      const { long, short, cells } = (await readJson(req, 1000)) ?? {}, side = (n: unknown) => Number.isInteger(n) && (n as number) > 0 && (n as number) < 20_000;
+      if (!side(long) || !side(short) || !isCells(cells)) throw new HttpError(400, 'bad-value');
+      if (device && JSON.stringify(device.screen) !== JSON.stringify({ long, short, cells })) { device.screen = { long, short, cells }; store.save(); }
       return send(res, 200, { ok: true });
     }
     if (route === 'GET /api/edit/before') return send(res, 200, { list: store.config.before.filter((b) => b.whose === whose).map(({ at, pages }) => ({ at, pages })) });

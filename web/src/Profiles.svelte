@@ -65,7 +65,6 @@
 
 <style>
   .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(6.2rem, 1fr); gap: 10px; flex: 1; }
-  @container screen (min-width: 900px) { .tiles { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); } }
   .tile { border: 0; border-radius: calc(24px * var(--round)); padding: 14px; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); display: flex; min-width: 0;
     transition: transform .35s cubic-bezier(.3, 1.6, .5, 1), background .3s ease; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
   .in { flex: 1; align-self: stretch; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: 10px; text-align: left; }

@@ -67,7 +67,7 @@
   /* The numbers: a row of four in wide sizes, two by two when tall. */
   .stats { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 6px; align-content: end; }
   .stats span { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
-  .stats b { font-size: clamp(1rem, 10cqmin, 2.2rem); font-weight: 650; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .stats b { font-size: clamp(1rem, min(10cqmin, 5.2cqw), 2.2rem); font-weight: 650; line-height: 1.05; font-variant-numeric: tabular-nums; }
   .stats small { white-space: nowrap; color: var(--muted); font-size: clamp(.62rem, 3.6cqmin, .85rem); letter-spacing: .04em; }
   .fps.good b { color: var(--ok); } .fps.fair b { color: var(--warn, #ffd60a); } .fps.poor b { color: var(--danger); }
   .allow.allow { flex: none; min-height: 0; align-self: flex-start; border: 0; border-radius: var(--pill); padding: 4px 12px; font: inherit; font-size: .78rem;

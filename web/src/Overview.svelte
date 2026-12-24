@@ -17,7 +17,6 @@
   let { pages, shape, rows, current, arranging, t, pick, move, drop, arrange, done, onclose, setup }: Props = $props();
 
   function mini(p: Page) {
-    // A tablet page scrolls or shrinks instead of being split: all of it is drawn.
     const all = drawn(p[shape.form], shape, rows);
     return { ...(all[0] ?? { spots: [], rows }), of: all.length };
   }

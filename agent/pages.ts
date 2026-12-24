@@ -1,4 +1,4 @@
-import { builtIn, columns, finePage, inside, looks, maxStack, placedDefaults, turns, widgetTypes, type Form, type Page, type Placed } from '../shared/layout.ts';
+import { builtIn, finePage, inside, looks, maxColumns, maxStack, placedDefaults, turns, widgetTypes, type Cells, type Page, type Placed } from '../shared/layout.ts';
 import { buttonLook, id, isBool, items, shape, text } from './control.ts';
 import type { From } from '../shared/actions.ts';
 import type { Button, Group, GroupApp, Step } from '../shared/types.ts';
@@ -8,16 +8,19 @@ const whole = (min: number, max: number) => (v: unknown) => Number.isInteger(v) 
 /** The most rows and screens a page may have. */
 const most = 60;
 
+/** The cells of a screen, lying down and upright. */
+export const isCells = (v: unknown): v is Cells => Array.isArray(v) && v.length === 4 && v.every((n, i) => whole(1, i % 2 ? most : maxColumns)(n));
+
 /** A clean copy of what the editor sent. Throws an Error naming the first bad field. */
 export function readPages(v: unknown): Page[] {
-  const widgets = (list: unknown, form: Form, at: string) => {
+  const widgets = (list: unknown, at: string) => {
     const color = (x: unknown) => typeof x === 'string' && /^(#[0-9a-f]{6})?$/i.test(x);
     const widget = (p: any, where: string, held: boolean): Placed => ({ ...shape<Placed>(p && typeof p === 'object' ? { ...placedDefaults, ...p } : p, {
-      id, type: (x) => widgetTypes.includes(x), w: whole(1, columns[form].wide), h: whole(1, most), narrow: whole(0, columns[form].upright),
+      id, type: (x) => widgetTypes.includes(x), w: whole(1, maxColumns), h: whole(1, most), narrow: whole(0, maxColumns),
       title: text(40, 0), accent: color, background: color, plain: isBool,
       look: (x) => looks.includes(x as never), seconds: isBool, hours: (x) => x === '' || x === '12' || x === '24', source: text(200, 0), text: text(2000, 0),
-    }, where), ...(held || p.at === undefined ? {} : { at: shape<NonNullable<Placed['at']>>(p.at, { x: whole(0, columns[form].wide - 1), y: whole(0, most), s: whole(0, most), r: whole(1, most) }, `${where}.at`) }),
-    ...(held || p.up === undefined ? {} : { up: shape<NonNullable<Placed['up']>>(p.up, { x: whole(0, columns[form].upright - 1), y: whole(0, most), s: whole(0, most), r: whole(1, most), w: whole(1, columns[form].upright), h: whole(1, most) }, `${where}.up`) }),
+    }, where), ...(held || p.at === undefined ? {} : { at: shape<NonNullable<Placed['at']>>(p.at, { x: whole(0, maxColumns - 1), y: whole(0, most), s: whole(0, most), r: whole(1, most) }, `${where}.at`) }),
+    ...(held || p.up === undefined ? {} : { up: shape<NonNullable<Placed['up']>>(p.up, { x: whole(0, maxColumns - 1), y: whole(0, most), s: whole(0, most), r: whole(1, most), w: whole(1, maxColumns), h: whole(1, most) }, `${where}.up`) }),
     ...(p.type !== 'stack' ? {} : held ? (() => { throw new Error(`${where}.type`); })() : {
       stack: items<Placed>(p.stack ?? [], maxStack, `${where}.stack`, (x, there) => widget(x, there, true)), ...shape<Pick<Placed, 'turn'>>({ turn: p.turn ?? 0 }, { turn: (x) => turns.includes(x) }, where),
     }) });
@@ -28,8 +31,9 @@ export function readPages(v: unknown): Page[] {
   const pages = items<Page>(v, Infinity, 'pages', (raw, at) => { const p = raw && Array.isArray(raw.phone) && Array.isArray(raw.tablet) ? finePage(raw) : raw; return ({
     ...shape<Pick<Page, 'id' | 'name'>>(p, { id, name: text(30, builtIn.includes(p?.id) ? 0 : 1) }, at),
     ...(p.fit === undefined ? {} : shape<Pick<Page, 'fit'>>(p, { fit: isBool }, at)),
-    phone: widgets(p.phone, 'phone', `${at}.phone`),
-    tablet: widgets(p.tablet, 'tablet', `${at}.tablet`),
+    ...(p.grid === undefined ? {} : { grid: shape<NonNullable<Page['grid']>>(p.grid, Object.fromEntries(Object.keys(p.grid ?? {}).filter((k) => k === 'phone' || k === 'tablet').map((k) => [k, isCells])), `${at}.grid`) }),
+    phone: widgets(p.phone, `${at}.phone`),
+    tablet: widgets(p.tablet, `${at}.tablet`),
     fine: true,
   }); });
   if (!pages.length || new Set(pages.map((p) => p.id)).size !== pages.length) throw new Error('pages');

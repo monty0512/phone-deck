@@ -14,9 +14,9 @@ test('a layout is checked field by field', () => {
   assert.deepEqual(readPages(defaultPages()), defaultPages());
   assert.deepEqual(readPages([page({ extra: 1 })]), [page()]);
   assert.throws(bad({ type: 'nope' }), /pages\.0\.phone\.0\.type/);
-  assert.throws(bad({ w: 9 }), /\.w/);
+  assert.throws(bad({ w: 25 }), /\.w/);
   assert.throws(bad({ h: 0 }), /\.h/);
-  assert.throws(bad({ narrow: 5 }), /\.narrow/);
+  assert.throws(bad({ narrow: 25 }), /\.narrow/);
   assert.throws(bad({ accent: 'red;x' }), /\.accent/);
   assert.throws(() => readPages([page({ phone: [place('a', 'cpu'), place('a', 'mem')] })]), /phone\.id/);
   assert.throws(() => readPages([page(), page()]));
@@ -217,16 +217,16 @@ test('a page saved with the first grid comes out the same size in the fine one, 
   assert.deepEqual([...now.phone, ...now.phone[1].stack!, ...now.tablet].map((w) => [w.w, w.h, w.narrow]), [[4, 2, 2], [8, 4, 4], [2, 2, 0], [12, 6, 8]]);
   assert.equal(now.fine, true);
   assert.deepEqual(readPages([now]), [now]);
-  assert.throws(() => readPages([{ ...old, phone: [{ ...place('a', 'cpu', 5), h: 1 }] }]), /\.w/);
+  assert.throws(() => readPages([{ ...old, phone: [{ ...place('a', 'cpu', 13), h: 1 }] }]), /\.w/);
 });
 
 test('the place of a widget is kept, checked, and not taken inside a stack', () => {
   const at = { x: 3, y: 1, s: 0, r: 4 }, up = { x: 0, y: 2, s: 1, r: 10, w: 4, h: 3 };
   const [kept] = readPages([page({ phone: [{ ...place('a', 'cpu'), at: { ...at, extra: 1 }, up }] })]);
   assert.deepEqual([kept.phone[0].at, kept.phone[0].up], [at, up]);
-  assert.throws(bad({ at: { ...at, x: 8 } }), /\.at\.x/);
+  assert.throws(bad({ at: { ...at, x: 24 } }), /\.at\.x/);
   assert.throws(bad({ at: { ...at, y: -1 } }), /\.at\.y/);
-  assert.throws(bad({ up: { ...up, w: 5 } }), /\.up\.w/);
+  assert.throws(bad({ up: { ...up, w: 25 } }), /\.up\.w/);
   assert.throws(bad({ up: at }), /\.up\.w/);
   assert.equal('at' in readPages([page({ phone: [{ ...place('s', 'stack'), stack: [{ ...place('b', 'cpu'), at }] }] })])[0].phone[0].stack![0], false);
 });

@@ -1,4 +1,5 @@
-import { finePages, type Page } from '../../shared/layout.ts';
+import { finePages, type Cells, type Form, type Page } from '../../shared/layout.ts';
+import { fitPages } from './cells.ts';
 import { repeats, type AiState, type CalendarView, type PanelGroup, type Settings, type Snapshot } from '../../shared/types.ts';
 import { viewOf, type IcsSource } from '../../shared/ics.ts';
 import { answerWith, api, ApiError } from './api.ts';
@@ -20,7 +21,11 @@ const once = <X extends { id: string }>(list: X[]): X[] => list.filter((x, i) =>
 
 export class Live {
   settings = $state.raw<Settings | null>(null);
-  pages = $state.raw<Page[]>([]);
+  /** The pages as they are kept, and the grid of the screen that shows them. */
+  kept = $state.raw<Page[]>([]);
+  grid = $state.raw<{ form: Form; cells: Cells } | null>(null);
+  /** The pages in the cells of this screen. */
+  pages = $derived(this.grid ? fitPages(this.kept, this.grid.form, this.grid.cells) : this.kept);
   groups = $state.raw<PanelGroup[]>([]);
   ai = $state.raw<AiState | null>(null);
   calendar = $state.raw<CalendarView | null>(null);
@@ -52,7 +57,7 @@ export class Live {
     const on = (name: string, f: (data: any) => void) => es.addEventListener(name, (e) => { if (!this.sample || real.includes(name)) f(JSON.parse(e.data)); });
     on('sample', (v: SampleState) => { const first = !this.sample; this.sample = v; if (first) void this.pretend(); });
     on('settings', (v) => { this.settings = v; });
-    on('pages', (v: Page[]) => { this.pages = once(finePages(v)); });
+    on('pages', (v: Page[]) => { this.kept = once(finePages(v)); });
     on('buttons', (v: PanelGroup[]) => { this.groups = once(v).map((g) => ({ ...g, buttons: once(g.buttons) })); });
     on('ai', (v) => { this.ai = v; });
     on('calendar', (v) => { this.calendar = v; });

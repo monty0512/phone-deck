@@ -57,11 +57,15 @@ export const maxStack = 8;
 export const turns = [0, 15, 30, 60];
 /** The widgets of a page, with those inside its stacks. */
 export const inside = (list: Placed[]): Placed[] => list.flatMap((x) => (x.type === 'stack' ? x.stack ?? [] : [x]));
+/** A screen's columns and rows, lying down and upright. Each device works out its own (web/src/cells.ts). */
+export type Cells = [wide: number, rows: number, upright: number, rowsUp: number];
+/** The most of them there may be. */
+export const maxColumns = 24;
 /**
  * `name` is '' while one of the original pages keeps its translated name.
- * `fit`: the widgets shrink to fill exactly the screen instead of scrolling. Left out, it is on.
+ * `fit` is only in old designs: every page fills its screen now.
  */
-export interface Page { id: string; name: string; phone: Placed[]; tablet: Placed[]; fit?: boolean; /** Its sizes are in cells of the fine grid, half as wide and half as tall as the first ones. */ fine?: boolean }
+export interface Page { id: string; name: string; phone: Placed[]; tablet: Placed[]; fit?: boolean; /** The grid it is in for each kind of device; without it, the first one (`columns`). */ grid?: Partial<Record<Form, Cells>>; /** Its sizes are in cells of the fine grid, half as wide and half as tall as the first ones. */ fine?: boolean }
 
 /** A page saved with the first grid, in the fine one: every widget keeps the size it has on the screen. */
 export function finePage<P extends Page>(p: P): P {
@@ -72,8 +76,8 @@ export function finePage<P extends Page>(p: P): P {
 export const finePages = (list: Page[]): Page[] => (list.every((p) => p.fine) ? list : list.map(finePage));
 
 export const builtIn = ['home', 'control', 'music', 'games', 'calendar', 'news', 'config', 'system', 'ai', 'tasks', 'market', 'desk', 'meetings'];
+/** The grid of the first designs, and of the pages below. */
 export const columns = { phone: { upright: 4, wide: 8 }, tablet: { upright: 8, wide: 12 } };
-export const maxRows = 8;
 
 export const place = (id: string, type: WidgetType, w = 2, narrow = 0): Placed => ({ id, type, w, h: 2, narrow, title: '', accent: '', plain: false, source: '', text: '', ...placedDefaults });
 const w = (type: WidgetType, width = 2, narrow = 0) => place(type, type, width, narrow);

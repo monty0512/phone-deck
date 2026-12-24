@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { place, widgetTypes, type Page, type WidgetType } from '../shared/layout.ts';
+import { cellsFor, type CellSize } from '../web/src/cells.ts';
 import { browser, openPage } from './browser.ts';
 import { built, demo } from './demo.ts';
 
@@ -11,6 +12,8 @@ const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build
 /** DESKPILOT_LOOK=folder keeps a picture of each screen; DESKPILOT_ONLY=files,windows looks only at those. */
 /** DESKPILOT_FONT=Verdana looks with another letter: each system has its own, some much wider. */
 const font = process.env.DESKPILOT_FONT;
+/** DESKPILOT_CELLS=small looks with the other sizes of cell. */
+const size = (process.env.DESKPILOT_CELLS ?? 'normal') as CellSize;
 const keep = process.env.DESKPILOT_LOOK, only = process.env.DESKPILOT_ONLY?.split(',');
 const screens: [number, number][] = [[800, 360], [640, 360], [360, 740], [1280, 800], [800, 1280]];
 const spans: [number, number][] = [[2, 2], [4, 2], [2, 4], [4, 4], [8, 4], [3, 2], [2, 3], [3, 3], [5, 2], [4, 3], [3, 4], [6, 4], [1, 1], [2, 1], [1, 2], [4, 1], [1, 4], [8, 1]];
@@ -54,7 +57,8 @@ const look = `(() => {
 for (const [width, height] of screens) test(`nothing to touch is cut or covered, at any size, ${width} × ${height}`, { skip, timeout: 240_000 }, async () => {
   const tablet = Math.min(width, height) >= 600, upright = width < height;
   const pc = await demo();
-  const page = await openPage(`try{localStorage.tips='off'}catch{}${font ? `addEventListener('DOMContentLoaded',()=>document.head.insertAdjacentHTML('beforeend','<style>*{font-family:${font}!important}</style>'))` : ''}`);
+  const cells = cellsFor(width, height, size);
+  const page = await openPage(`try{localStorage.tips='off';localStorage.screen='${JSON.stringify({ long: 0, short: 0, size, asked: true })}'}catch{}${font ? `addEventListener('DOMContentLoaded',()=>document.head.insertAdjacentHTML('beforeend','<style>*{font-family:${font}!important}</style>'))` : ''}`);
   const wrong = new Map<string, string[]>();
   try {
     await page.size(width, height);
@@ -63,12 +67,12 @@ for (const [width, height] of screens) test(`nothing to touch is cut or covered,
     if (keep) fs.mkdirSync(keep, { recursive: true });
     let round = 0;
     for (const [w, h] of spans) {
-      if (upright && w > (tablet ? 8 : 4)) continue;
+      const [cols, rows] = upright ? [cells[2], cells[3]] : [cells[0], cells[1]], id = `t${++round}`;
+      if (w > cols || h > rows) continue;
       // Each its own page of the same widget repeated to fill it, so that no widget is stretched over the room of others.
       const some = types;
-      const cols = tablet ? (upright ? 8 : 12) : upright ? 4 : 8, rows = tablet || upright ? 8 : 4, id = `t${++round}`;
       const fills = Math.max(1, Math.floor(cols / w) * Math.floor(rows / h)), pages: Page[] = [];
-      for (let i = 0; i < some.length; i += fills) pages.push({ id: `${id}-${i}`, name: '', fine: true, phone: [], tablet: [], [tablet ? 'tablet' : 'phone']: Array.from({ length: fills }, (_, k) => some[(i + k) % some.length]).map((type: WidgetType, k) => ({ ...place(`${id}-${i}-${k}`, type, w, w), h, source: type === 'player' ? 'on' : '' })) });
+      for (let i = 0; i < some.length; i += fills) pages.push({ id: `${id}-${i}`, name: '', fine: true, grid: { [tablet ? 'tablet' : 'phone']: cells }, phone: [], tablet: [], [tablet ? 'tablet' : 'phone']: Array.from({ length: fills }, (_, k) => some[(i + k) % some.length]).map((type: WidgetType, k) => ({ ...place(`${id}-${i}-${k}`, type, w, w), h, source: type === 'player' ? 'on' : '' })) });
       pc.show(pages);
       await page.wait(1500);
       for (const line of await page.run<string[]>(look)) {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Page } from '../../shared/layout.ts';
-  import { isUpright, type Shape } from './layout.ts';
+  import { fitPage } from './cells.ts';
+  import { rowsOf, type Shape } from './layout.ts';
   import type { T } from './i18n.ts';
   import { widgetName } from './library.ts';
   import { ofWidget } from './pageicons.ts';
@@ -12,7 +13,9 @@
   interface Props { page: Page; shape: Shape; theme?: string; vars?: string; /** Writes what each widget is. */ t?: T; /** The cover of what plays, for the widgets that show it. */ cover?: string }
   let { page, shape, theme = '', vars = '', t, cover = '' }: Props = $props();
   const first = $derived.by(() => {
-    return drawn(page[shape.form], shape, isUpright(shape) ? 10 : 4)[0] ?? { spots: [], rows: 1 };
+    // One that comes from another screen, like a copy or a ready-made design, is seen as it would be here.
+    const p = shape.cells ? fitPage(page, shape.form, shape.cells) : page;
+    return drawn(p[shape.form], shape, rowsOf(shape))[0] ?? { spots: [], rows: 1 };
   });
 </script>
 

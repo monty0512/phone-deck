@@ -304,33 +304,6 @@ export function longPress(node: HTMLElement, hold: Hold) {
 }
 
 /**
- * Shrinks a page until it fits its screen, so it does not scroll. Its rows already stretch to fill
- * any room left; this is for when there is too little. Below 60 % it would be hard to read, so it scrolls instead.
- */
-export function fitScreen(node: HTMLElement, on: boolean) {
-  let enabled = on;
-  function measure() {
-    node.style.zoom = '';
-    if (!enabled) return;
-    let z = 1;
-    for (let i = 0; i < 10 && z > 0.6 && node.scrollHeight > node.clientHeight + 2; i++) {
-      z = Math.max(0.6, z * Math.min(0.97, node.clientHeight / node.scrollHeight));
-      node.style.zoom = String(z);
-    }
-  }
-  const later = () => requestAnimationFrame(measure);
-  const sizes = new ResizeObserver(later);
-  sizes.observe(node);
-  // What a widget shows can grow, like a calendar that has just loaded.
-  const timer = setInterval(measure, 2000);
-  later();
-  return {
-    update(next: boolean) { enabled = next; later(); },
-    destroy() { sizes.disconnect(); clearInterval(timer); node.style.zoom = ''; },
-  };
-}
-
-/**
  * Follows a finger that may end up over something else: while `on` says so, it moves a thing and scrolls nothing.
  * Listening on what was touched keeps working even if that is taken off the page meanwhile.
  */

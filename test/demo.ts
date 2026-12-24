@@ -61,6 +61,8 @@ export async function demo(port = 0) {
       req.on('data', (d) => (text += d)).on('end', () => { if (req.method === 'POST') asked.push(`POST ${url.pathname} ${text}`); res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, list: games!.list })); });
       return;
     }
+    // Its screen, which the panel measures by itself.
+    if (url.pathname === '/api/edit/screen') { req.resume(); res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true}'); return; }
     if (url.pathname === '/api/cover') { res.writeHead(200, { 'Content-Type': types.svg }).end(cover); return; }
     if (without && url.pathname.startsWith('/api/')) {
       let text = '';

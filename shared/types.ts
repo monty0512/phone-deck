@@ -1,6 +1,6 @@
 import type { Alerts } from './alerts.ts';
 import type { AutoPages } from './autopages.ts';
-import type { Page } from './layout.ts';
+import type { Cells, Page } from './layout.ts';
 import type { System } from './systems.ts';
 
 export type Lang = 'es' | 'en';
@@ -186,6 +186,7 @@ export interface Device {
   lastSeen: number;
   via: 'wifi' | 'tailscale' | 'local';
   online: boolean;
+  screen?: DeviceScreen;
   /** Its own pages, or null when it uses everyone's. */
   pages: Page[] | null;
   /** '' uses everyone's theme. */
@@ -300,6 +301,9 @@ export interface Design {
   shows?: string;
 }
 
+/** What a device says of its own screen: its size in CSS pixels and the cells it is divided in. */
+export interface DeviceScreen { long: number; short: number; cells: Cells }
+
 export interface AdminState {
   version: string;
   /** null where Phone Deck cannot start with the system. */
@@ -316,6 +320,8 @@ export interface AdminState {
   androidApp: boolean;
   calendar: CalendarSettings;
   feeds: Record<string, FeedStatus>;
+  /** On a phone: its own screen. A device of an agent has it with the rest of what is known of it. */
+  screen?: DeviceScreen;
   /** Set when the settings are kept on a phone and this page reached it from a PC connected by command: that PC's name. */
   phone?: string;
   /** What this PC runs. */

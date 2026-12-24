@@ -164,7 +164,7 @@
   {:else if w.type === 'obs' || w.type === 'system'}
     <Controls type={w.type} title={w.title} s={live.snap} {t} {armed} {sure} {act} {say} />
   {:else if w.type === 'claude' || w.type === 'copilot' || w.type === 'codex' || w.type === 'github' || w.type === 'agents'}
-    <Ai type={w.type} title={w.title} look={lookOf(w.type, w.look)} wide={wide && shape.form === 'tablet'} ai={live.ai} settings={live.settings} {t} {now} {act} {say} />
+    <Ai type={w.type} title={w.title} look={lookOf(w.type, w.look)} wide={wide && shape.form === 'tablet' && tallOf(w, shape) >= 4} ai={live.ai} settings={live.settings} {t} {now} {act} {say} />
   {:else}
     <Widget {w} {wide} s={live.snap} settings={live.settings} history={live.history} {t} {now} onmedia={(action) => void act('/api/media', { action })} {onkill} />
   {/if}

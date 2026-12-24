@@ -19,17 +19,19 @@
   import Cell from './Cell.svelte';
   import Notices from './Notices.svelte';
   import { translator, type Key } from './i18n.ts';
-  import { formOf, isUpright, pageName } from './layout.ts';
+  import { isUpright, pageName, rowsOf, shapeOf } from './layout.ts';
+  import ScreenSheet from './ScreenSheet.svelte';
+  import { screen as mine } from './screen.svelte.ts';
   import { Live } from './live.svelte.ts';
   import Overview from './Overview.svelte';
   import PcList from './PcList.svelte';
   import { pcs } from './pcs.svelte.ts';
   import PageStrip from './PageStrip.svelte';
   import Pair from './Pair.svelte';
-  import { fitScreen, longPress, moveTo } from './sortable.ts';
+  import { longPress, moveTo } from './sortable.ts';
   import { applyTheme, cardStyle, dressAs, themeNow } from './theme.ts';
   import { feel } from './signal.ts';
-  import { drawn, rowsFor, type Spot } from './screens.ts';
+  import { drawn, type Spot } from './screens.ts';
   import Setup from './Setup.svelte';
   import Tip from './Tip.svelte';
   import { againTips, openTips, teach, tips } from './tips.svelte.ts';
@@ -60,8 +62,14 @@
   let armed = $state('');
 
   const t = $derived(translator(live.settings?.lang ?? browserLang));
-  const layout = $derived(formOf(width, height));
+  $effect.pre(() => { const w = width, h = height; untrack(() => mine.measure(w, h)); });
+  $effect.pre(() => { mine.text = live.settings?.textSize === 'large' ? 1.18 : 1; });
+  $effect.pre(() => { live.grid = { form: mine.form, cells: mine.cells }; });
+  $effect(() => { if (live.settings) { void mine.cells; untrack(() => mine.tell()); } });
+  const layout = $derived(shapeOf(mine.form, mine.upright, mine.cells));
   const form = $derived(layout.form);
+  /** How the screen was divided, the first time the app is opened. */
+  const dividing = $derived(!mine.asked && !!live.settings && (!!live.snap || !!live.sample));
   // Tapping the page's name shows every page, where they are also put in order.
   let overview = $state(false);
   let searching = $state(false);
@@ -113,12 +121,10 @@
     page = firstOf(Math.max(0, shown.findIndex((p) => p.id === was)));
     pager?.scrollTo({ left: page * pager.clientWidth, behavior: 'instant' });
   }
-  // On a phone a page never scrolls: it is split into as many screens as its widgets need at this size,
+  // A page never scrolls: it is split into as many screens as its widgets need at this size,
   // and those are swiped like pages. `page` counts screens; the dots show pages, and small ones the screens in it.
   let boxW = $state(0);
-  let boxH = $state(0);
-  let rem = $state(17.5);
-  const rows = $derived(rowsFor(boxH - 14, rem));
+  const rows = $derived(rowsOf(layout));
   type Slide = { page: Page; at: number; of: number; screen: Spot[]; rows: number };
   const slides = $derived<Slide[]>(pages.flatMap((p): Slide[] => {
     if (!boxW) return [];
@@ -130,8 +136,7 @@
   const firstOf = (i: number) => Math.max(0, slides.findIndex((s) => s.page === pages[i]));
   function measureBox() {
     if (!pager) return;
-    boxW = pager.clientWidth; boxH = pager.clientHeight;
-    rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 17.5;
+    boxW = pager.clientWidth;
   }
   $effect(() => { if (!pager) return; measureBox(); const o = new ResizeObserver(measureBox); o.observe(pager); return () => o.disconnect(); });
   $effect(() => { void form; void width; void height; void live.settings?.textSize; measureBox(); requestAnimationFrame(measureBox); });
@@ -163,7 +168,7 @@
 
   /** Still the pages it came with: nobody has made them theirs. */
   const original = JSON.stringify(defaultPages());
-  const fresh7 = $derived(JSON.stringify(live.pages) === original);
+  const fresh7 = $derived(JSON.stringify(live.kept) === original);
 
   // ---- The song ----
   let music = $state(false);
@@ -188,7 +193,7 @@
   let touched = $state(Date.now()), configuring = $state(false);
   const holdToEdit = { fire: () => configure('editor'), on: (x: HTMLElement) => !x.closest('button, a, input, select, textarea, label, [role="slider"], [role="button"], .cover, .keys, .lines') };
   const wake = () => { touched = Date.now(); };
-  const resting = $derived(!!live.settings?.rest && !!live.snap && now - touched > live.settings.rest * 60_000 && !configuring && !tips.now && !claude && !live.ai?.permissions.length && !live.notices.length);
+  const resting = $derived(!!live.settings?.rest && !!live.snap && now - touched > live.settings.rest * 60_000 && !configuring && !dividing && !tips.now && !claude && !live.ai?.permissions.length && !live.notices.length);
   $effect(() => { if (live.ai?.permissions.length || live.notices.length) wake(); });
 
   onMount(() => {
@@ -225,9 +230,9 @@
   });
 
   // What is explained when it first happens: the panel itself, the lock and the first notice.
-  $effect(() => { if (live.snap && live.settings && !live.sample && !configuring && !choosing) teach('pages'); });
-  $effect(() => { if (screenLock.on) teach('lock'); });
-  $effect(() => { if (live.notices.length) teach('notice'); });
+  $effect(() => { if (live.snap && live.settings && !live.sample && !configuring && !choosing && !dividing) teach('pages'); });
+  $effect(() => { if (screenLock.on && !dividing) teach('lock'); });
+  $effect(() => { if (live.notices.length && !dividing) teach('notice'); });
   $effect(() => { feel.on = live.settings?.vibrate !== false; });
   $effect(() => { if (!live.sample) leaveEvents(live.calendar); });
   const minute = $derived(Math.floor(now / 60_000));
@@ -247,8 +252,8 @@
   });
   $effect(() => { if (asking) dialog?.showModal(); });
 
-  // On a phone, pages scroll instead of shrinking to fit, and everything is drawn larger (widgets.css).
-  $effect(() => { document.documentElement.classList.toggle('phone', form === 'phone'); });
+  // The panel is drawn for a finger, larger than the settings page that shares its widgets (widgets.css).
+  $effect(() => { document.documentElement.classList.add('phone'); });
   // Profiles remember the page to come back to.
   $effect(() => { if (current) document.documentElement.dataset.page = current.id; });
   const goTo = (i: number, screen = 0, now = false) => pager?.scrollTo({ left: (firstOf(i) + screen) * pager.clientWidth, behavior: now ? 'instant' : 'smooth' });
@@ -352,7 +357,6 @@
     <div class="pager" bind:this={pager} onscroll={scrolled} role="presentation" use:longPress={holdToEdit}>
       {#each slides as s (s.page.id + s.at)}
         {@const p = s.page}
-        {#if form === 'phone'}
           <section class="grid split" class:stale={!fresh} style:grid-template-columns="repeat({layout.columns}, minmax(0, 1fr))"
             style:grid-template-rows="repeat({s.rows}, minmax(0, 1fr))" aria-label="{pageName(p, t)}{s.of > 1 ? ` ${s.at + 1}/${s.of}` : ''}">
             {#each s.screen as { w, col, row, cols, rows: h } (w.id)}
@@ -361,15 +365,6 @@
               </article>
             {/each}
           </section>
-        {:else}
-        <section class="grid" use:fitScreen={p.fit !== false} class:stale={!fresh} style:grid-template-columns="repeat({layout.columns}, minmax(0, 1fr))" aria-label={pageName(p, t)}>
-          {#each s.screen as { w, col, row, cols, rows: h } (w.id)}
-            <article class="cell" data-type={w.type} class:plain={w.plain} style:grid-column="{col} / span {cols}" style:grid-row="{row} / span {h}" style={cardStyle(w)}>
-              <Cell {w} shape={layout} {live} {t} {now} {armed} {sure} {act} {say} onkill={(p) => (asking = p)} />
-            </article>
-          {/each}
-        </section>
-        {/if}
       {:else}<div class="center none"><Setup text={t('emptyPanel')} section="layout" here="designs" {t} /></div>{/each}
     </div>
     <PageStrip {pages} {form} current={pages.indexOf(current!)} at={slide?.at ?? 0} of={slide?.of ?? 1} {t} go={(i, k, now) => goTo(i, k, now)} />
@@ -387,6 +382,7 @@
   {#if resting}<Rest s={live.snap} view={live.calendar} lang={live.settings.lang} {t} {now} onclose={wake} />{/if}
 {/if}
 {#if live.settings}<Tip {t} />{/if}
+{#if dividing}<ScreenSheet {t} onclose={() => mine.choose(mine.size)} />{/if}
 {#if searching && live.settings}<Search lang={live.settings.lang} {t} {say} onclose={() => (searching = false)} />{/if}
 {#if claude && live.settings}<AiDesk view={claude} ai={live.ai} settings={live.settings} {now} {t} {act} {say} go={(v) => (claude = v)} />{/if}
 {#if asking}
