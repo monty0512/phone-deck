@@ -12,7 +12,7 @@
   import { api, ApiError } from './api.ts';
   import AlertStrip from './AlertStrip.svelte';
   import { following } from './following.svelte.ts';
-  import { leaveEvents, onOpening } from './outside.ts';
+  import { leaveCards, leaveEvents, onOpening } from './outside.ts';
   import { AutoPager, defaultAutoPages, wantedPage } from '../../shared/autopages.ts';
   import Search from './Search.svelte';
   import AiDesk from './AiDesk.svelte';
@@ -213,6 +213,7 @@
     const clock = setInterval(() => { now = Date.now(); if (!document.hidden) screenLock.sync(); }, 1000);
     const pings = setInterval(measure, 10_000);
     const first = setTimeout(measure, 1500);
+    const cards = setTimeout(() => void leaveCards(pcs.options()?.linked === true), 4000);
     // A profile can ask for a page.
     const go = (e: Event) => { const i = pages.findIndex((p) => p.id === (e as CustomEvent).detail); if (i >= 0) goTo(i); };
     addEventListener('goto', go);
@@ -229,7 +230,7 @@
     const untaught = openTips(taught);
     addEventListener('phonedeck-guide', again);
     const opened = onOpening(() => live.ai, openAi);
-    return () => { untaught(); removeEventListener('pointerdown', touch, true); removeEventListener('phonedeck-menu', menu); removeEventListener('music-open', full); clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); removeEventListener('phonedeck-say', told); removeEventListener('phonedeck-pcs', moreOfThem); removeEventListener('phonedeck-guide', again); opened(); };
+    return () => { untaught(); removeEventListener('pointerdown', touch, true); removeEventListener('phonedeck-menu', menu); removeEventListener('music-open', full); clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); clearTimeout(cards); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); removeEventListener('phonedeck-say', told); removeEventListener('phonedeck-pcs', moreOfThem); removeEventListener('phonedeck-guide', again); opened(); };
   });
 
   // What is explained when it first happens: the panel itself, the lock and the first notice.

@@ -67,9 +67,11 @@ final class Finder {
         return null;
     }
 
+    private static LinkProperties localNetwork(ConnectivityManager cm) { Network n = home(cm); return n == null ? null : cm.getLinkProperties(n); }
+
     /** The Wi-Fi or cable network, even when mobile data is the one in use for the internet. */
     @SuppressWarnings("deprecation")
-    private static LinkProperties localNetwork(ConnectivityManager cm) {
+    static Network home(ConnectivityManager cm) {
         Network active = cm.getActiveNetwork();
         Network[] all = cm.getAllNetworks();
         Network[] order = new Network[all.length + 1];
@@ -77,7 +79,7 @@ final class Finder {
         System.arraycopy(all, 0, order, 1, all.length);
         for (Network n : order) {
             NetworkCapabilities caps = n == null ? null : cm.getNetworkCapabilities(n);
-            if (caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) return cm.getLinkProperties(n);
+            if (caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) return n;
         }
         return null;
     }

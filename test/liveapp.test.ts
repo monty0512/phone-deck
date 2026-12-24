@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { place, type Page } from '../shared/layout.ts';
+import { readTouch } from '../shared/desk.ts';
 import { carryView, findWindow, fitView, heightOf, isWhole, least, sourceOf, wholeView, zoomView } from '../web/src/appview.ts';
 import { browser, openPage } from './browser.ts';
 import { built, demo, drawn } from './demo.ts';
@@ -27,6 +28,13 @@ test('the part that is seen stays inside the window, and never stretched', () =>
     // On a screen of another shape nothing of the piece is lost, while it fits.
     for (const to of [.5, 2.2]) { const c = carryView(v, app, box, to); assert.ok(c.w >= v.w - 1e-9 && heightOf(c, app, to) >= Math.min(1, heightOf(v, app, box)) - 1e-6); }
   }
+});
+
+test('only what a finger can do gets to a window', () => {
+  const good = { id: '12', kind: 'click', x: .5, y: 1 };
+  assert.deepEqual(readTouch(good), { ...good, dx: 0, dy: 0, text: '' });
+  assert.equal(readTouch({ id: '12', kind: 'text', text: 'a\nb\u001bc' })?.text, 'a b c');
+  for (const bad of [null, {}, { ...good, id: 'x' }, { ...good, kind: 'keys' }, { ...good, x: 1.1 }, { ...good, y: '0' }, { ...good, x: NaN }, { id: '1', kind: 'scroll', dy: 5000 }, { id: '1', kind: 'scroll', dy: 1.5 }, { id: '1', kind: 'text' }, { id: '1', kind: 'text', text: 'x'.repeat(2001) }]) assert.equal(readTouch(bad), null);
 });
 
 test('a widget finds its window again', () => {
@@ -112,6 +120,34 @@ test('chosen, framed, moved with the finger, seen whole, closed and open again',
     assert.ok(pc.asked.some((a) => a === 'POST /api/windows {"id":"12","action":"focus"}'), pc.asked.filter((a) => a.includes('/api/windows')).join());
     assert.equal(pc.asked.filter((a) => a.startsWith('POST /api/windows')).length, 1);
     await click('.whole button.close'); await until("!document.querySelector('.whole')");
+
+    // Until it is asked for, nothing touches the app; then a tap is a click just there, and a finger turns the wheel.
+    const touches = () => pc.asked.filter((a) => a.startsWith('touch ')).map((a) => JSON.parse(a.slice(6)));
+    const tapAt = async (x: number, y: number) => { await p.touch('touchStart', x, y); await p.touch('touchEnd'); };
+    assert.equal(touches().length, 0);
+    await p.touch('touchStart', p2.x + 60, p2.y + 60); await p.touch('touchEnd'); await until("document.querySelector('.whole canvas')"); await p.wait(400);
+    await click('.whole button', 'Toda'); await click('.whole button', 'Tocar'); await until("document.querySelector('.whole.touching .hint')"); await p.wait(300);
+    const pic = await box('.whole .live'), bar = await box('.whole .bar');
+    assert.ok(pic.y >= bar.h - 1 && pic.y + pic.h <= 391, 'the bar does not lie over the picture: ' + JSON.stringify({ pic, bar }));
+    await tapAt(pic.x + pic.w / 2, pic.y + pic.h * .25); await until("document.querySelector('.whole .mark')"); await shot('app-touch'); await p.wait(500);
+    assert.equal(touches().length, 1); const one = touches()[0]; assert.equal(one.id, '12'); assert.equal(one.kind, 'click'); near(one.x, .5, .01); near(one.y, .25, .01);
+    // Two quick taps nearby are a double click: at the very same point.
+    await tapAt(pic.x + pic.w / 2, pic.y + 60); await tapAt(pic.x + pic.w / 2 + 9, pic.y + 66); await p.wait(300);
+    const [, a, b] = touches(); assert.deepEqual([b.x, b.y], [a.x, a.y]);
+    // Beside the picture there is no app.
+    await p.wait(500); await tapAt(pic.x + 4, pic.y + 100); await p.wait(200); assert.equal(touches().length, 3);
+    await slide(pic.x + pic.w / 2, pic.y + pic.h * .8, 0, -pic.h * .5); await p.wait(300);
+    const rolled = touches().slice(3); assert.ok(rolled.length && rolled.every((r) => r.kind === 'scroll' && r.dy < 0 && r.dy % 120 === 0 && !r.dx), JSON.stringify(rolled));
+    near(rolled.reduce((n, r) => n + r.dy, 0), -480, 121);
+    await click('.whole button', 'Escribir'); await until("document.activeElement?.matches('.whole .write input')"); await until("document.querySelector('.write .go').textContent.includes('Enter')");
+    await p.run("(()=>{const i=document.querySelector('.write input');i.value='Año nuevo 🙂';i.dispatchEvent(new Event('input',{bubbles:true}))})()"); await p.wait(100); await shot('app-write');
+    await click('.write button', 'Enviar a la PC'); await until("document.querySelector('.write input').value===''"); await click('.write button', 'Enter'); await p.wait(200);
+    assert.deepEqual(touches().slice(-2).map((r) => [r.kind, r.text]), [['text', 'Año nuevo 🙂'], ['enter', undefined]]);
+    await click('.write button.close'); pc.answers('admin'); await tapAt(pic.x + pic.w / 2, pic.y + 60); await until("document.querySelector('.toast.show')?.textContent.includes('administrador')"); pc.answers('ok');
+    await p.size(390, 844); await p.wait(400); await shot('app-touch-tall'); assert.ok(await p.run("document.querySelector('.whole .bar').scrollWidth<=390")); await click('.whole button', 'Tocar'); await p.wait(300); await shot('app-full-tall'); assert.ok(await p.run("document.querySelector('.whole .bar').scrollWidth<=390")); await p.size(844, 390); await p.wait(300);
+    // Off again: a tap only shows and hides the bar.
+    const before2 = touches().length; await tapAt(420, 300); await p.wait(200); assert.equal(touches().length, before2);
+    await p.run("document.querySelector('.whole button.close').click()"); await until("!document.querySelector('.whole')");
 
     // With the panel in sight, about once a second; on another page, not at all.
     await p.wait(1700); looked = 0; await p.wait(3000); assert.ok(looked >= 2 && looked <= 5, `${looked} in three seconds`);

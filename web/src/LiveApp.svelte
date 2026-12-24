@@ -94,7 +94,7 @@
 
 {#if open === 'pick'}<AppPick {t} {pick} onclose={() => (open = '')} />{/if}
 {#if open === 'zone' && win}<AppZone id={win.id} {name} {view} box={shape.box} {t} done={(v) => { seen(v); open = ''; }} onclose={() => (open = '')} />{/if}
-{#if open === 'full' && win}<AppFull id={win.id} {name} {view} box={shape.box} {t} {front} {stop} onstate={(s) => (how = s)} zone={() => (open = 'zone')} change={() => (open = 'pick')} onclose={() => (open = '')} />{/if}
+{#if open === 'full' && win}<AppFull id={win.id} {name} {view} box={shape.box} {t} {say} {front} {stop} onstate={(s) => (how = s)} zone={() => (open = 'zone')} change={() => (open = 'pick')} onclose={() => (open = '')} />{/if}
 
 <style>
   .follow { flex: 1; min-height: 0; height: 100%; display: flex; flex-direction: column; gap: 6px; }

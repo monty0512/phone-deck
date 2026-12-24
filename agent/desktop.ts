@@ -1,4 +1,4 @@
-import type { BrowserTab, DisplayMode, MacPermission, ScreenInfo, WindowAction, WindowInfo, LivePart, LivePicture } from '../shared/desk.ts';
+import type { BrowserTab, DisplayMode, MacPermission, ScreenInfo, WindowAction, WindowInfo, LivePart, LivePicture, Touch, Touched } from '../shared/desk.ts';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import type { Audio, Call, CallAction, Capture, Game, FrameRate, Levels, Photo, PhotoList, RunningGame, SpeedState, SystemAction, Watched } from '../shared/types.ts';
@@ -67,6 +67,8 @@ export interface Desktop {
   thumb?(id: string, width: number): Promise<Buffer | null>;
   /** A piece of a window as it looks now, several times a second if asked. Windows only. */
   live?(id: string, part: LivePart): Promise<LivePicture | null>;
+  /** Clicks, scrolls or writes in a window that is followed. Windows only. */
+  touch?(t: Touch): Promise<Touched | null>;
   /** The mode Windows+P last set, when Windows says. */
   currentMode?(): Promise<DisplayMode | null>;
   /** A browser window's tabs; null when it is not a browser or cannot be read. */

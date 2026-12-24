@@ -397,6 +397,17 @@ test('only someone with the key can close Phone Deck', async () => {
   await until(() => closed);
 });
 
+test('a window is only touched by a paired phone and with what a finger can do', async () => {
+  const good = { id: '1', kind: 'click', x: .5, y: .5 };
+  assert.equal((await call('panel', 'POST', '/api/windows/touch', good)).status, 401);
+  assert.equal((await call('panel', 'GET', '/api/wake')).status, 401);
+  assert.equal((await call('panel', 'POST', '/api/windows/touch', { ...good, kind: 'keys' }, { cookie })).status, 400);
+  const r = await call('panel', 'POST', '/api/windows/touch', good, { cookie });
+  // No window has that number.
+  if (process.platform === 'win32') assert.deepEqual([r.status, r.body.state], [200, 'gone']); else assert.equal(r.status, 501);
+  for (const c of (await call('panel', 'GET', '/api/wake', undefined, { cookie })).body.list) assert.match(c, /^[0-9a-f]{12}$/);
+});
+
 test('the GitHub token goes in and never comes out', async () => {
   const set = (patch: object) => call('admin', 'PATCH', '/api/admin/ai', patch);
   assert.equal((await set({ githubToken: 'a b' })).status, 400);

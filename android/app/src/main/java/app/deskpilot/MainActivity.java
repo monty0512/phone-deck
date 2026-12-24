@@ -166,6 +166,7 @@ public class MainActivity extends Activity {
     /** A plain screen: a column that scrolls, kept clear of the status and navigation bars. */
     private LinearLayout screen(Runnable onBack) {
         leavePanel();
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         back = onBack;
         root.removeAllViews();
         ScrollView scroll = new ScrollView(this);
@@ -235,6 +236,7 @@ public class MainActivity extends Activity {
         StringBuilder b = new StringBuilder();
         for (Link.Seen s : link.seen()) b.append(s.id).append(s.on);
         for (String[] l : link.linked()) b.append(l[2]).append(link.remembers(l[2])).append(link.ready(l[2])).append(link.calling(l[2]));
+        b.append(asleep);
         return b.toString();
     }
 
@@ -249,11 +251,13 @@ public class MainActivity extends Activity {
             Runnable bin = () -> askForget(l[0], link.hasDesign(l[2]), d -> link.forgetLinked(l[2], d));
             if (!link.remembers(l[2])) { rows.add(row(l[0], getString(R.string.pc_by_command), 0, R.string.pc_pair, false, this::showCommand, bin)); continue; }
             boolean ready = link.ready(l[2]), calling = link.calling(l[2]);
+            if (!ready && !calling && !Wake.of(prefs, l[2]).isEmpty()) { rows.add(row(l[0], getString(R.string.pc_off), MUTED, R.string.pc_wake, true, () -> wake(l[2], l[0]), bin)); continue; }
             View r = row(l[0], getString(calling ? R.string.pc_calling : ready ? R.string.pc_ready : R.string.pc_away), ready || calling ? GREEN : MUTED, R.string.pc_connect, ready || calling, () -> callPc(l[2], l[0]), bin);
             if (!ready || calling) ((LinearLayout) r).getChildAt(1).setAlpha(.45f);
             rows.add(r);
         }
-        for (Pc pc : known) rows.add(row(pc.name, pc.address(), 0, R.string.open, true, () -> showPanel(pc, null), () -> askForget(pc.name, false, d -> forget(pc))));
+        for (Pc pc : known) if (asleep.contains(pc.address())) rows.add(row(pc.name, getString(R.string.pc_off), MUTED, R.string.pc_wake, true, () -> wake(pc), () -> askForget(pc.name, false, d -> forget(pc))));
+        else rows.add(row(pc.name, pc.address(), 0, R.string.open, true, () -> showPanel(pc, null), () -> askForget(pc.name, false, d -> forget(pc))));
         mine.removeAllViews();
         if (!rows.isEmpty()) mine.addView(text(getString(R.string.known), 13, MUTED, false), gap(22));
         for (View r : rows) mine.addView(r, gap(8));
@@ -262,10 +266,104 @@ public class MainActivity extends Activity {
     /** The PC asked for: its panel opens when it arrives. */
     private String called = "";
 
+    /** The PCs with Phone Deck installed that did not answer when the list was opened, and can be turned on. */
+    private volatile java.util.Set<String> asleep = java.util.Collections.emptySet();
+    private void findAsleep(List<Pc> known) {
+        asleep = java.util.Collections.emptySet();
+        for (Pc pc : known) if (!Wake.of(prefs, LinkService.idOf(pc)).isEmpty()) work.execute(() -> {
+            if (Finder.open(pc.host, pc.port, 1500)) return;
+            synchronized (prefs) { java.util.Set<String> next = new java.util.HashSet<>(asleep); next.add(pc.address()); asleep = next; }
+        });
+    }
+
+    /** One remembered by command: once it is on and its owner is in, its starter calls, and it is asked to connect. */
+    private void wake(String id, String name) {
+        String system = "";
+        for (String[] l : link.linked()) if (l[2].equals(id)) system = l[3];
+        // Its starter needs the ports open to call.
+        try { link.start(); } catch (Exception ignored) { }
+        waking(name, system, Wake.of(prefs, id), () -> link.ready(id), () -> callPc(id, name), () -> { if (called.equals(id)) called = ""; }, () -> wake(id, name));
+    }
+    private void wake(Pc pc) { waking(pc.name, "windows", Wake.of(prefs, LinkService.idOf(pc)), () -> Finder.open(pc.host, pc.port, 1200), () -> showPanel(pc, null), () -> { }, () -> wake(pc)); }
+
+    /** How long a PC may take to be ready, with its owner signing in; and to connect once it is. */
+    private static final long WAKES = 120_000, JOINS = 44_000;
+
+    private void waking(String name, String system, List<String> cards, java.util.function.BooleanSupplier ready, Runnable go, Runnable giveUp, Runnable again) {
+        Runnable leave = () -> { giveUp.run(); showFinder(); };
+        LinearLayout col = screen(leave);
+        col.setGravity(Gravity.CENTER);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        android.widget.ProgressBar wheel = new android.widget.ProgressBar(this);
+        wheel.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        col.addView(wheel, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        TextView title = text(getString(R.string.waking, name), 20, TEXT, true), sub = text(getString(R.string.waking_help), 15, MUTED, false), login = text(getString(R.string.waking_login), 13, MUTED, false);
+        for (TextView t : new TextView[] { title, sub, login }) { t.setGravity(Gravity.CENTER); col.addView(t, gap(t == title ? 16 : 6)); }
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.topMargin = dp(22);
+        TextView stop = button(R.string.cancel, false, v -> leave.run());
+        stop.setBackground(box(CARD, LINE, 10));
+        col.addView(stop, p);
+        long began = android.os.SystemClock.elapsedRealtime();
+        java.util.concurrent.atomic.AtomicBoolean here = new java.util.concurrent.atomic.AtomicBoolean(true);
+        work.execute(() -> {
+            for (int i = 0; here.get() && android.os.SystemClock.elapsedRealtime() - began < WAKES; i++) {
+                // Again now and then: the first ones may be lost while the Wi-Fi itself wakes up.
+                if (i % 4 == 0) Wake.send(this, cards);
+                if (ready.getAsBoolean()) {
+                    main.post(() -> {
+                        if (!here.get() || !col.isAttachedToWindow()) return;
+                        sub.setText(R.string.pc_calling);
+                        login.setVisibility(View.GONE);
+                        go.run();
+                        main.postDelayed(() -> { if (here.getAndSet(false) && col.isAttachedToWindow()) { giveUp.run(); noWake(name, system, again); } }, JOINS);
+                    });
+                    return;
+                }
+                try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+            }
+            main.post(() -> { if (here.getAndSet(false) && col.isAttachedToWindow()) noWake(name, system, again); });
+        });
+        col.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) { }
+            @Override public void onViewDetachedFromWindow(View v) { here.set(false); }
+        });
+    }
+
+    private void noWake(String name, String system, Runnable again) {
+        LinearLayout col = screen(this::showFinder);
+        col.setGravity(Gravity.CENTER_VERTICAL);
+        col.addView(text(getString(R.string.no_wake, name), 22, TEXT, true));
+        col.addView(text(getString(R.string.no_wake_help), 15, MUTED, false), gap(8));
+        col.addView(button(R.string.no_wake_again, true, v -> again.run()), gap(22));
+        TextView how = button(R.string.no_wake_how, false, v -> howToWake(system));
+        how.setBackground(box(CARD, LINE, 10));
+        col.addView(how, gap(10));
+        TextView other = text(getString(R.string.change_pc), 14, ACCENT, false);
+        other.setGravity(Gravity.CENTER);
+        other.setPadding(0, dp(14), 0, dp(14));
+        other.setOnClickListener(v -> showFinder());
+        col.addView(other, gap(4));
+    }
+
+    private void howToWake(String system) {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        String[] steps = getString(system.equals("mac") ? R.string.wake_how_mac : system.equals("linux") ? R.string.wake_how_linux : R.string.wake_how_windows).split("\n");
+        for (int i = 0; i < steps.length; i++) body.addView(text((i + 1) + ".  " + steps[i], 14, TEXT, false), gap(i == 0 ? 0 : 10));
+        AlertDialog[] d = new AlertDialog[1];
+        popup(d, getString(R.string.wake_how), body, null, button(R.string.wake_how_ok, true, v -> d[0].dismiss()));
+    }
+
     /** Asks a remembered PC to connect. */
     private boolean callPc(String id, String name) {
         if (link.calling(id)) return true;
-        if (!link.call(id)) { Toast.makeText(this, getString(R.string.pc_away_help, name), Toast.LENGTH_LONG).show(); return false; }
+        if (!link.call(id)) {
+            // Off, and it can be turned on from here.
+            if (panelUrl == null && link.remembers(id) && !Wake.of(prefs, id).isEmpty()) { wake(id, name); return false; }
+            Toast.makeText(this, getString(R.string.pc_away_help, name), Toast.LENGTH_LONG).show();
+            return false;
+        }
         called = id;
         LinkService.start(this);
         askNotices();
@@ -334,8 +432,7 @@ public class MainActivity extends Activity {
         body.setPadding(0, 0, dp(8), 0);
         LinearLayout acts = new LinearLayout(this);
         acts.setGravity(Gravity.END);
-        no.setBackground(box(BG, LINE, 10));
-        acts.addView(no);
+        if (no != null) { no.setBackground(box(BG, LINE, 10)); acts.addView(no); }
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         p.leftMargin = dp(10);
         acts.addView(yes, p);
@@ -382,6 +479,7 @@ public class MainActivity extends Activity {
         mine.setOrientation(LinearLayout.VERTICAL);
         list.addView(mine);
         List<Pc> known = Pc.all(prefs);
+        findAsleep(known);
         fillMine(mine, known, false);
         // A computer turned on or off shows here by itself.
         String[] was = { mineNow() };
@@ -467,7 +565,7 @@ public class MainActivity extends Activity {
     }
 
     /** A PC with Phone Deck installed, off this phone. */
-    private void forget(Pc pc) { LinkService.leavePc(this, pc); Pc.forget(prefs, pc); }
+    private void forget(Pc pc) { LinkService.leavePc(this, pc); Pc.forget(prefs, pc); Wake.forget(prefs, LinkService.idOf(pc)); }
 
     /** Before taking a PC off: what goes, what stays, and whether its own design goes too. */
     private void askForget(String name, boolean own, java.util.function.Consumer<Boolean> go) {
@@ -983,6 +1081,9 @@ public class MainActivity extends Activity {
                 if (!id.startsWith("pc:")) { link.forgetLinked(id, design); return; }
                 for (Pc pc : Pc.all(prefs)) if (LinkService.idOf(pc).equals(id)) main.post(() -> { forget(pc); if (showing != null && showing.same(pc)) showFinder(); });
             }
+            // The cards of the PC with Phone Deck on screen, to turn it on another day.
+            @android.webkit.JavascriptInterface
+            public void cards(String list) { Pc pc = showing; if (!linked && pc != null && list.length() < 500) try { Wake.keep(prefs, LinkService.idOf(pc), new org.json.JSONArray(list)); } catch (org.json.JSONException ignored) { } }
             // The options under the name of the PC.
             @android.webkit.JavascriptInterface
             public String options() { return MainActivity.this.options(); }

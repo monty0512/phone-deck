@@ -249,6 +249,20 @@ namespace DeskPilot {
     }
 
     [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, Input[] inputs, int size);
+    /// Writes as a keyboard would, whatever its language and without the clipboard.
+    internal static bool Write(string text) {
+      for (int from = 0; from < text.Length; from += 32) {
+        int n = Math.Min(32, text.Length - from);
+        var list = new Input[n * 2];
+        for (int i = 0; i < n; i++) {
+          list[i * 2] = new Input { Type = 1, Key = new KeyInput { Scan = text[from + i], Flags = 4 } };
+          list[i * 2 + 1] = new Input { Type = 1, Key = new KeyInput { Scan = text[from + i], Flags = 6 } };
+        }
+        if (SendInput((uint)list.Length, list, Marshal.SizeOf(typeof(Input))) != list.Length) return false;
+        System.Threading.Thread.Sleep(8);
+      }
+      return true;
+    }
     /// Presses the keys in order and releases them in reverse.
     public static bool Press(int[] keys) {
       var list = new Input[keys.Length * 2];
@@ -369,7 +383,7 @@ namespace DeskPilot {
     static string Title(IntPtr hwnd) { var t = new System.Text.StringBuilder(512); GetWindowText(hwnd, t, 512); return t.ToString(); }
 
     /// The app's window is in front, or one of its own (a pop-up of the same program) is.
-    static bool InFront(IntPtr hwnd) {
+    internal static bool InFront(IntPtr hwnd) {
       var front = GetForegroundWindow();
       if (front == hwnd) return true;
       uint a, b;
@@ -668,6 +682,67 @@ namespace DeskPilot {
         case "next": return Next(hwnd);
       }
       return false;
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct MouseData { public int X, Y, Wheel; public uint Flags, Time; public IntPtr Extra; }
+    [StructLayout(LayoutKind.Sequential)] struct MouseInput { public uint Type; public MouseData Mouse; }
+    [DllImport("user32.dll", EntryPoint = "SendInput")] static extern uint SendMouse(uint count, MouseInput[] inputs, int size);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int which);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(NativeSize at);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint which);
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+
+    static bool Mouse(params int[] flagsAndWheel) {
+      var list = new MouseInput[flagsAndWheel.Length / 2];
+      for (int i = 0; i < list.Length; i++) list[i] = new MouseInput { Mouse = new MouseData { Flags = (uint)flagsAndWheel[i * 2], Wheel = flagsAndWheel[i * 2 + 1] } };
+      return SendMouse((uint)list.Length, list, Marshal.SizeOf(typeof(MouseInput))) == list.Length;
+    }
+
+    /// What is on the screen at that point is that window, or a dialog of its own.
+    static bool At(IntPtr hwnd, NativeSize p) {
+      var top = GetAncestor(WindowFromPoint(p), 2);
+      return top == hwnd || top != IntPtr.Zero && GetAncestor(top, 3) == hwnd;
+    }
+
+    /// A finger on a window that is followed: a click or a turn of the wheel at a point of it (0 to 1), Enter, or a text where its cursor is.
+    /// Only on windows Apps lists, and never on another one that lies over it. "ok", or why not.
+    public static string Touch(string id, string kind, double x, double y, int dx, int dy, string text) {
+      long n;
+      if (!long.TryParse(id, out n)) return "gone";
+      var hwnd = new IntPtr(n);
+      if (!IsWindow(hwnd) || !Apps.Windows().Exists(o => o.Hwnd == hwnd)) return "gone";
+      if (IsIconic(hwnd)) return "min";
+      // Windows drops without a word what is sent to a program opened as administrator.
+      uint pid;
+      GetWindowThreadProcessId(hwnd, out pid);
+      var program = OpenProcess(0x400, false, pid);
+      if (program == IntPtr.Zero) return "admin";
+      CloseHandle(program);
+      if (kind == "text" || kind == "enter") {
+        if (!Chat.InFront(hwnd) && !Chat.Focus(hwnd)) return "blocked";
+        return (kind == "enter" ? Native.Press(new[] { 0x0D }) : Native.Write(text)) ? "ok" : "blocked";
+      }
+      IntPtr was = IntPtr.Zero;
+      try { was = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { }
+      try {
+        Screens.Rect f;
+        if (DwmGetWindowAttribute(hwnd, 9, out f, Marshal.SizeOf(typeof(Screens.Rect))) != 0 && !GetWindowRect(hwnd, out f)) return "gone";
+        var p = new NativeSize { X = f.Left + Math.Min(f.Right - f.Left - 1, (int)(x * (f.Right - f.Left))), Y = f.Top + Math.Min(f.Bottom - f.Top - 1, (int)(y * (f.Bottom - f.Top))) };
+        if (!At(hwnd, p) && (!Chat.Focus(hwnd) || !At(hwnd, p))) return "covered";
+        if (!SetCursorPos(p.X, p.Y)) return "blocked";
+        System.Threading.Thread.Sleep(12);
+        if (kind == "scroll") {
+          bool done = true;
+          if (dy != 0) done = Mouse(0x0800, dy);
+          if (dx != 0) done = Mouse(0x1000, dx) && done;
+          return done ? "ok" : "blocked";
+        }
+        // With the buttons swapped, the main one is the right one.
+        bool swapped = GetSystemMetrics(23) != 0;
+        return Mouse(swapped ? 8 : 2, 0, swapped ? 16 : 4, 0) ? "ok" : "blocked";
+      } finally { if (was != IntPtr.Zero) SetThreadDpiAwarenessContext(was); }
     }
 
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);

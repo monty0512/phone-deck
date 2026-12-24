@@ -239,7 +239,7 @@ For OBS, turn on **Tools → WebSocket Server Settings** and copy the port and t
 
 You can create as many pages as you want. In **Settings → Layout** the widgets are in a bar at the top and the options of the chosen page or widget in another at the bottom; drag the widgets to the grid, sort them and change their size from the corner. With the keyboard: arrows to move, Delete to remove and Ctrl+Z to undo. The tabs of the pages are also dragged to sort them, and in **Buttons** you drag the groups and the buttons.
 
-The original design has eight sections: Home, Control, Music, Games, Calendar, News, Live app and Settings. **Live app** shows a window of your Windows PC, or a piece of it, like a small second screen. The large card on **Home** shows what matters most at the moment: a meeting coming up, the game you have open, the music, or the clock with the weather. System, AI, Tasks, Market, Desk and Meetings are added from **Settings → Pages**.
+The original design has eight sections: Home, Control, Music, Games, Calendar, News, Live app and Settings. **Live app** shows a window of your Windows PC, or a piece of it, like a small second screen. The large card on **Home** shows what matters most at the moment: a meeting coming up, the game you have open, the music, or the clock with the weather. System, AI, Tasks, Market, Desk and Meetings are added from **Settings → Pages**. On the whole screen, **Touch** lets you use it with a finger: a tap is a click, a drag scrolls, and **Type** sends text from the phone’s keyboard. A remembered PC that is off or asleep can be **turned on** from the connection screen, if its network card allows it.
 
 ### From the phone
 

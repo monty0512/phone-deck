@@ -38,6 +38,18 @@ function preferredAddress(): Promise<string> {
   });
 }
 
+/** The cards this PC reaches its network with, so a phone can wake it: the one it goes out through, and any other with an address of the house. */
+export async function wakeAddresses(): Promise<string[]> {
+  const first = await preferredAddress(), found: [boolean, string][] = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+    if (virtual.test(name)) continue;
+    const a = list?.find((a) => originOf(a.address) === 'wifi' && !a.address.startsWith('169.254.'));
+    const mac = a?.mac.replaceAll(':', '').toLowerCase();
+    if (a && mac && /^[0-9a-f]{12}$/.test(mac) && !/^0+$/.test(mac)) found.push([a.address === first, mac]);
+  }
+  return [...new Set(found.sort((a, b) => Number(b[0]) - Number(a[0])).map(([, m]) => m))].slice(0, 4);
+}
+
 const virtual = /vethernet|virtualbox|vmware|wsl|docker|^br-|^veth|hyper-v/i;
 
 export async function localAddresses(): Promise<{ ip: string; via: 'wifi' | 'tailscale' }[]> {

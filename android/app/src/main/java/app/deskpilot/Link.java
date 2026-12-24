@@ -617,6 +617,7 @@ final class Link {
             // A new window starts without what Claude was doing in the one before.
             s.ai.crew(null);
             remember(s.name, s.system);
+            Wake.keep(prefs, s.id, body.optJSONArray("wake"));
             changed();
             s.begin();
             reply.json(200, "{}");
@@ -681,6 +682,7 @@ final class Link {
         if (on) disconnect(id);
         // Its starter is told the next time it calls, and takes itself away.
         if (remembers(id)) setKey(id, null);
+        Wake.forget(prefs, id);
         if (samplePc.equals(id)) samplePc = "";
         if (design) synchronized (editing) {
             prefs.edit().remove(DESIGN + "pc-" + id).remove(DESIGN_NAME + "pc-" + id).apply();
@@ -1761,6 +1763,25 @@ final class Link {
                     if (state.equals("same")) reply.send(204, "image/jpeg", new byte[0], about);
                     else if (state.equals("ok")) reply.send(200, "image/jpeg", r.body, about);
                     else reply.json(state.equals("gone") ? 404 : state.equals("min") ? 409 : 502, "{\"error\":\"" + (state.matches("gone|min") ? state : "failed") + "\"}");
+                    return true;
+                }
+                // agent/server.ts answers the same; shared/desk.ts says what a touch may be.
+                case "POST /api/windows/touch": {
+                    JSONObject in = body(req);
+                    String id = in.optString("id"), kind = in.optString("kind"), text = in.optString("text");
+                    double x = in.optDouble("x", 0), y = in.optDouble("y", 0), dx = in.optDouble("dx", 0), dy = in.optDouble("dy", 0);
+                    if (!id.matches("\\d{1,20}") || !kind.matches("click|scroll|text|enter") || !(x >= 0 && x <= 1 && y >= 0 && y <= 1) || !(Math.abs(dx) <= 2400 && Math.abs(dy) <= 2400) || dx != (int) dx || dy != (int) dy
+                        || text.length() > 2000 || kind.equals("text") && text.isEmpty()) { reply.json(400, "{\"error\":\"bad-touch\"}"); return true; }
+                    if (!system.equals("windows")) { reply.json(501, "{\"error\":\"only-windows\"}"); return true; }
+                    String said;
+                    if (kind.equals("text")) {
+                        JSONObject r = ask(new JSONObject().put("do", "type").put("id", id).put("text", text.replaceAll("[\\x00-\\x1f\\x7f]+", " ")), 15_000);
+                        said = r == null ? "failed" : r.optString("state", "failed");
+                    } else {
+                        Http.Request r = picture(String.format(Locale.ROOT, "touch %s %s %.5f %.5f %d %d", id, kind, x, y, (int) dx, (int) dy));
+                        said = r == null ? "failed" : r.param("state");
+                    }
+                    reply.json(200, new JSONObject().put("state", said.matches("ok|gone|min|admin|covered|blocked") ? said : "failed").toString());
                     return true;
                 }
                 case "GET /api/windows/tabs": {

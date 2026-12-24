@@ -152,4 +152,18 @@
     <string name="keep_done">%1$s quedó recordada: la próxima vez toca Conectar.</string>
     <string name="keep_failed">%1$s no permitió guardarlo. Puedes seguir usando el comando.</string>
     <string name="link_ended_kept">Se cerró su ventana o perdió la conexión. Si sigue abierta, vuelve sola.</string>
+    <string name="pc_off">Apagada o suspendida</string>
+    <string name="pc_wake">Encender</string>
+    <string name="waking">Encendiendo %1$s</string>
+    <string name="waking_help">Se conectará cuando esté lista</string>
+    <string name="waking_login">Si estaba apagada, inicia sesión en ella.</string>
+    <string name="no_wake">%1$s no respondió</string>
+    <string name="no_wake_help">Revisa que tenga corriente y esté en la misma red. Puede que falte permitir que se encienda por red.</string>
+    <string name="no_wake_again">Intentar otra vez</string>
+    <string name="no_wake_how">Ver cómo activarlo</string>
+    <string name="wake_how">Permitir que se encienda por red</string>
+    <string name="wake_how_ok">Entendido</string>
+    <string name="wake_how_windows">Conéctala por cable si puedes: por Wi-Fi muchas PC no despiertan.\nEn la PC abre Administrador de dispositivos, Adaptadores de red, y las Propiedades de tu tarjeta.\nEn Administración de energía marca «Permitir que este dispositivo reactive el equipo». En Opciones avanzadas activa «Wake on Magic Packet», si aparece.\nPara encenderla apagada, y no solo suspendida: activa «Wake on LAN» en la BIOS y quita «Inicio rápido» en Panel de control, Opciones de energía, «Elegir el comportamiento de los botones».</string>
+    <string name="wake_how_mac">Abre Ajustes del Sistema y busca «Activar para permitir acceso a la red», en Batería o Energía. Déjalo activado.\nUna Mac solo despierta si está en reposo. Apagada, hay que encenderla con su botón.</string>
+    <string name="wake_how_linux">Conéctala por cable si puedes: por Wi-Fi muchas computadoras no despiertan.\nActiva «Wake on LAN» en la BIOS.\nEn una terminal escribe: sudo ethtool -s TARJETA wol g (con el nombre de tu tarjeta de red). En algunos sistemas hay que repetirlo en cada inicio.</string>
 </resources>

@@ -7,12 +7,15 @@
    * A window of the PC as it looks now, or a piece of it. The piece is moved with a finger all over the window, and made larger with two:
    * a small picture of the whole window lies under the sharp one, so there is always something where the finger goes.
    */
+  interface Point { x: number; y: number; /** On this screen. */ left: number; top: number }
   type State = 'loading' | 'ok' | 'min' | 'gone' | 'failed' | 'only-windows';
   interface Props {
     id: string; /** null: the whole window. */ view: View | null; /** Many times a second, for when it fills the screen. */ fast?: boolean; /** It does not answer to the finger. */ still?: boolean;
     onview?: (v: View | null, app: number, box: number) => void; ontap?: () => void; onstate?: (s: State) => void; /** The shape of the window. */ onshape?: (app: number, box: number) => void; label: string;
+    /** One finger is for the app itself and two for the picture: a tap at a point of the window (0 to 1), and how far it is dragged, in the window's pixels. */
+    ontouch?: (at: Point) => void; ondrag?: (at: Point, dx: number, dy: number) => void;
   }
-  let { id, view, fast = false, still = false, onview, ontap, onstate, onshape, label }: Props = $props();
+  let { id, view, fast = false, still = false, onview, ontap, onstate, onshape, label, ontouch, ondrag }: Props = $props();
 
   interface Layer { picture: ImageBitmap; x: number; y: number; w: number; h: number }
   let canvas: HTMLCanvasElement, host: HTMLElement;
@@ -23,6 +26,8 @@
   let held = $state.raw<View | null>(null);
   const now = $derived(fitView(held ?? view ?? wholeView(shape, box), shape, box));
   const whole = $derived(isWhole(now, shape, box));
+  /** The window, in its own pixels. */
+  let real = { w: 1600, h: 900 };
   let base: Layer | null = null, sharp: Layer | null = null, alive = true, seen = false, touched = 0;
   let nudge = () => {};
   const ratio = Math.min(3, globalThis.devicePixelRatio || 1);
@@ -62,6 +67,7 @@
     onscreen[kind] = n;
     if (kind === 'base' || was === asked) marks[kind] = mark ?? '';
     if (kind === 'base') { base?.picture.close(); base = { picture, ...part }; } else { sharp?.picture.close(); sharp = { picture, ...part }; }
+    if (+w && +h) real = { w: +w, h: +h };
     if (+w && +h && Math.abs(app - +w / +h) > .001) app = +w / +h;
     draw();
     return 'ok';
@@ -111,7 +117,12 @@
 
   // ---- The finger ----
   const fingers = new Map<number, { x: number; y: number }>();
-  let from: { x: number; y: number; view: View; at: number } | null = null, pinch: { far: number; view: View; x: number; y: number } | null = null, moved = false;
+  let from: { x: number; y: number; view: View; at: number } | null = null, pinch: { far: number; view: View; x: number; y: number } | null = null, moved = false, two = false;
+  /** Which point of the window is there; null outside of it. */
+  function pointAt(cx: number, cy: number): Point | null {
+    const r = host.getBoundingClientRect(), x = now.x + (cx - r.left) / width * now.w, y = now.y + (cy - r.top) / height * heightOf(now, shape, box);
+    return app && x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y, left: cx - r.left, top: cy - r.top } : null;
+  }
   function begin() {
     const [a, b] = [...fingers.values()], r = host.getBoundingClientRect();
     from = a ? { x: a.x, y: a.y, view: now, at: Date.now() } : null;
@@ -119,13 +130,15 @@
   }
   function down(e: PointerEvent) {
     if (still || e.button > 0) return;
-    if (!fingers.size) moved = false;
+    if (!fingers.size) moved = two = false;
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { host.setPointerCapture(e.pointerId); } catch { /* already lifted */ }
+    if (fingers.size > 1) two = true;
     begin();
   }
   function move(e: PointerEvent) {
     if (!fingers.has(e.pointerId) || !from) return;
+    const was = fingers.get(e.pointerId)!;
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const [a, b] = [...fingers.values()];
     if (pinch && b) {
@@ -136,6 +149,14 @@
     } else {
       const dx = a.x - from.x, dy = a.y - from.y;
       if (!moved && Math.hypot(dx, dy) < 8) return;
+      if (ondrag) {
+        // What it moved before it was a drag counts too. A finger left from a pinch is not one.
+        const p = two ? null : pointAt(from.x, from.y), back = moved ? was : from;
+        moved = true;
+        if (p) ondrag(p, (a.x - back.x) / width * now.w * real.w, (a.y - back.y) / height * heightOf(now, shape, box) * real.h);
+        touched = Date.now(); nudge();
+        return;
+      }
       moved = true;
       if (whole) return;
       held = fitView({ ...from.view, x: from.view.x - dx / width * from.view.w, y: from.view.y - dy / height * heightOf(from.view, shape, box) }, shape, box);
@@ -149,7 +170,10 @@
     if (fingers.size) { begin(); return; }
     from = pinch = null;
     if (held) { const v = held; onview?.(isWhole(v, shape, box) ? null : v, shape, box); view = isWhole(v, shape, box) ? null : v; held = null; }
-    else if (e.type === 'pointerup' && !moved && quick) ontap?.();
+    else if (e.type === 'pointerup' && !moved && quick) {
+      const p = ontouch && !two ? pointAt(e.clientX, e.clientY) : null;
+      if (p) { touched = Date.now() + 600; nudge(); ontouch!(p); } else if (!ontouch) ontap?.();
+    }
   }
   function wheel(e: WheelEvent) {
     if (still || !e.ctrlKey && !fast) return;

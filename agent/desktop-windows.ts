@@ -1,4 +1,4 @@
-import type { BrowserTab, DisplayMode, LivePart, LivePicture, ScreenInfo, WindowAction } from '../shared/desk.ts';
+import type { BrowserTab, DisplayMode, LivePart, LivePicture, Touch, Touched, ScreenInfo, WindowAction } from '../shared/desk.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FoundFile } from '../shared/search.ts';
@@ -55,6 +55,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'launch' { [DeskPilot.Play]::Launch([string]$r.id) }
       'game-cover' { @{ data = [DeskPilot.Play]::Cover([string]$r.id) } }
       'window' { [DeskPilot.Wins]::Act([string]$r.id, [string]$r.action) }
+      'touch' { [DeskPilot.Wins]::Touch([string]$r.id, [string]$r.kind, [double]$r.x, [double]$r.y, [int]$r.dx, [int]$r.dy, [string]$r.text) }
       'close-named' { [DeskPilot.Wins]::CloseApp([string]$r.name) -gt 0 }
       'find' { @{ list = [DeskPilot.Finder]::Files([string]$r.query) } }
       'open-found' { [DeskPilot.Finder]::Open([string]$r.path, [bool]$r.folder) }
@@ -154,6 +155,7 @@ export class WindowsDesktop implements Desktop {
   async tabAct(id: string, i: number, name: string, action: 'select' | 'close') { return (await this.ask({ do: 'tab', id, i, name, action })) === true; }
   async windows() { return (await this.ask({ do: 'windows' }))?.list ?? []; }
   async windowAct(id: string, action: WindowAction) { return (await this.ask({ do: 'window', id, action })) === true; }
+  touch(t: Touch): Promise<Touched | null> { return this.ask({ do: 'touch', ...t }); }
   async closeNamed(name: string) { return (await this.ask({ do: 'close-named', name })) === true; }
   async clipRead() { return this.ask({ do: 'clip-read' }); }
   async clipWrite(text: string) { return (await this.ask({ do: 'clip-write', text })) === true; }

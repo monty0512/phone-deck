@@ -12,6 +12,20 @@ export interface WindowInfo { id: string; pid: number; title: string; app: strin
 export interface LivePicture { state: 'ok' | 'same' | 'min' | 'gone' | 'failed'; data?: string; mark?: string; width?: number; height?: number }
 /** What part of it is wanted, from 0 to 1, how many pixels wide, and the mark of the last picture. */
 export interface LivePart { x: number; y: number; w: number; h: number; px: number; seen: string }
+/**
+ * A finger on a window that is followed: where (0 to 1), how far the wheel turns (120 is one step; up and left are positive and negative as Windows has them),
+ * or what to write. A text has no line breaks: Enter is asked for on its own.
+ */
+export interface Touch { id: string; kind: 'click' | 'scroll' | 'text' | 'enter'; x: number; y: number; dx: number; dy: number; text: string }
+export type Touched = 'ok' | 'gone' | 'min' | 'admin' | 'covered' | 'blocked' | 'failed';
+export const maxTouchText = 2000;
+export function readTouch(v: any): Touch | null {
+  const { id, kind, x = 0, y = 0, dx = 0, dy = 0, text = '' } = v ?? {};
+  if (typeof id !== 'string' || !/^\d{1,20}$/.test(id) || !['click', 'scroll', 'text', 'enter'].includes(kind)) return null;
+  if (![x, y].every((n) => typeof n === 'number' && n >= 0 && n <= 1) || ![dx, dy].every((n) => Number.isInteger(n) && Math.abs(n) <= 2400)) return null;
+  if (typeof text !== 'string' || text.length > maxTouchText || (kind === 'text' && !text)) return null;
+  return { id, kind, x, y, dx, dy, text: text.replace(/[\u0000-\u001f\u007f]+/g, ' ') };
+}
 export const windowActions = ['focus', 'min', 'max', 'restore', 'next', 'close'] as const;
 export type WindowAction = (typeof windowActions)[number];
 

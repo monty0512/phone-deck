@@ -119,6 +119,7 @@ test('connects to the phone by command, sends its readings and does what it asks
   try {
     await p.until('hello', () => p.hello());
     assert.ok(p.hello().host && p.hello().os);
+    assert.ok(Array.isArray(p.hello().wake) && p.hello().wake.every((c: string) => /^[0-9a-f]{12}$/.test(c)));
     const s = (await p.until('a reading with processes', () => p.syncs.find((x) => x.snapshot.procs.length))).snapshot;
     assert.ok(s.mem.total > 1e8 && s.mem.used > 0 && s.mem.used < s.mem.total, JSON.stringify(s.mem));
     assert.ok(s.cpu.pct >= 0 && s.cpu.pct <= 100);

@@ -111,14 +111,14 @@ public static class DpFollow {
     static readonly object gate = new object();
     static int alive;
 
-    public static bool Start(Func<string, double, double, double, double, int, string, System.Collections.Hashtable> see) {
+    public static bool Start(Func<string, double, double, double, double, int, string, System.Collections.Hashtable> see, Func<string, string, double, double, int, int, string, string> touch) {
         lock (gate) {
             if (alive > 0) return true;
             alive = 3;
         }
         for (int i = 0; i < 3; i++) {
             Thread t = new Thread(delegate () {
-                try { Follow(see); } catch { }
+                try { Follow(see, touch); } catch { }
                 bool last;
                 lock (gate) last = --alive == 0;
                 if (last) try { DpLink.Side("/pc/live?bye=1", new byte[0], 3000); } catch { }
@@ -129,7 +129,7 @@ public static class DpFollow {
         return true;
     }
 
-    static void Follow(Func<string, double, double, double, double, int, string, System.Collections.Hashtable> see) {
+    static void Follow(Func<string, double, double, double, double, int, string, System.Collections.Hashtable> see, Func<string, string, double, double, int, int, string, string> touch) {
         System.Globalization.CultureInfo plain = System.Globalization.CultureInfo.InvariantCulture;
         string path = "/pc/live";
         byte[] body = new byte[0];
@@ -144,6 +144,13 @@ public static class DpFollow {
             string[] j = answer.Split(' ');
             if (j.Length != 8) { if (++idle < 4) continue; return; }
             idle = 0;
+            if (j[1] == "touch") {
+                // The finger on that window goes by the same line, so it does not wait for a reading: the window, what, where and how far.
+                string said;
+                try { said = touch(j[2], j[3], double.Parse(j[4], plain), double.Parse(j[5], plain), int.Parse(j[6]), int.Parse(j[7]), ""); } catch { said = "failed"; }
+                path = "/pc/live?n=" + j[0] + "&state=" + said;
+                continue;
+            }
             System.Collections.Hashtable r;
             try { r = see(j[1], double.Parse(j[2], plain), double.Parse(j[3], plain), double.Parse(j[4], plain), double.Parse(j[5], plain), int.Parse(j[6]), j[7] == "-" ? "" : j[7]); }
             catch { r = new System.Collections.Hashtable(); r["state"] = "failed"; }
@@ -814,7 +821,8 @@ function Invoke-Order($o) {
         'live' {
             if (-not $native) { return @{ ok = $false } }
             $see = [Delegate]::CreateDelegate([Func[string, double, double, double, double, int, string, Collections.Hashtable]], $DpWins.GetMethod('See'))
-            return @{ ok = $DpFollow::Start($see) }
+            $touch = [Delegate]::CreateDelegate([Func[string, string, double, double, int, int, string, string]], $DpWins.GetMethod('Touch'))
+            return @{ ok = $DpFollow::Start($see, $touch) }
         }
         'tabs' { if (-not $native) { return @{ list = $null } }; $t = $DpTabs::List("$($o.id)"); return @{ list = $(if ($t -ne $null) { ,@($t) } else { $null }) } }
         'tab' { return @{ ok = ($native -and $DpTabs::Act("$($o.id)", [int]$o.i, "$($o.name)", "$($o.action)")) } }
@@ -835,6 +843,7 @@ function Invoke-Order($o) {
             return @{ list = @($DpWins::List() | Where-Object { $_.id -ne $self -and -not ($_.title -eq $Host.UI.RawUI.WindowTitle) } | ForEach-Object { $_.Remove('file'); $_.icon = ''; $_ }) }
         }
         'window' { return @{ ok = ($native -and $DpWins::Act("$($o.id)", "$($o.action)")) } }
+        'type' { return @{ state = $(if ($native) { $DpWins::Touch("$($o.id)", 'text', 0, 0, 0, 0, "$($o.text)") } else { 'failed' }) } }
         'games' { if (-not $native) { return @{ list = $null } }; return @{ list = @($DpPlay::Games()) } }
         'game-cover' { if (-not $native) { return @{ data = $null } }; return @{ data = $DpPlay::Cover("$($o.id)") } }
         'game-launch' { return @{ ok = ($native -and $DpPlay::Launch("$($o.id)")) } }
@@ -922,7 +931,10 @@ function Send-Phone($path, $body, $timeout = 5000) {
 $uiToken = -join ((1..16) | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) })
 $uiPort = $DpBridge::Start($uiToken)
 $uiUrl = "http://127.0.0.1:$uiPort/open/$uiToken"
-$hello = Send-Phone '/pc/hello' @{ host = $env:COMPUTERNAME; os = $osName; user = $env:USERNAME }
+# The network cards in use, so the phone can wake this PC when it sleeps.
+$cards = try { @([Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() | Where-Object { "$($_.OperationalStatus)" -eq 'Up' -and "$($_.NetworkInterfaceType)" -match 'Ethernet|Wireless80211' -and @($_.GetIPProperties().GatewayAddresses).Count -gt 0 } |
+    ForEach-Object { "$($_.GetPhysicalAddress())".ToLower() } | Where-Object { $_ -match '^[0-9a-f]{12}$' } | Select-Object -Unique -First 4) } catch { @() }
+$hello = Send-Phone '/pc/hello' @{ wake = @($cards); host = $env:COMPUTERNAME; os = $osName; user = $env:USERNAME }
 Write-Host ''
 Write-Host "  @@MSG_CONNECTED@@" -ForegroundColor Green
 Write-Host "  @@MSG_SETTINGS@@ $uiUrl"

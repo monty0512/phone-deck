@@ -52,7 +52,7 @@ export async function demo(port = 0) {
   /** The PC's games and the picture of each. */
   let games: { list: unknown[]; cover: (id: string) => { type: string; body: string | Buffer } | null } | null = null;
   /** The windows open on the PC, and how a piece of one looks; a number is the answer's status. */
-  let windows: unknown[] = [], follows: ((part: { id: string; x: number; y: number; w: number; h: number; px: number; seen: string }) => number | { body: Buffer; about: string }) | null = null;
+  let touched = 'ok', windows: unknown[] = [], follows: ((part: { id: string; x: number; y: number; w: number; h: number; px: number; seen: string }) => number | { body: Buffer; about: string }) | null = null;
   /** What the PC does when its sound is changed: whether it could. */
   let sounds: ((change: Record<string, unknown>) => boolean) | null = null;
   const say = (res: ServerResponse, event: string, data: unknown) => void res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -106,6 +106,11 @@ export async function demo(port = 0) {
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ list, system: 'windows' }));
       return;
     }
+    if (follows && url.pathname === '/api/windows/touch') {
+      let text = '';
+      req.on('data', (d) => (text += d)).on('end', () => { asked.push(`touch ${text}`); res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ state: touched })); });
+      return;
+    }
     if (follows && url.pathname === '/api/windows/live') {
       const q = url.searchParams, n = (k: string) => Number(q.get(k)), r = follows({ id: q.get('id')!, x: n('x'), y: n('y'), w: n('w'), h: n('h'), px: n('px'), seen: q.get('seen')! });
       if (typeof r === 'number') { res.writeHead(r).end(); return; }
@@ -145,6 +150,8 @@ export async function demo(port = 0) {
     online(next: NonNullable<typeof internet>) { internet = next; },
     plays(list: unknown[], cover: NonNullable<typeof games>['cover'] = () => null) { games = { list, cover }; },
     shows(list: unknown[], look: NonNullable<typeof follows>) { windows = list; follows = look; },
+    /** What the next touches on it end in. */
+    answers(state: string) { touched = state; },
     hears(does: NonNullable<typeof sounds>) { sounds = does; },
     /** Any other news. */
     tells(event: string, data: unknown) { for (const r of open) say(r, event, data); },

@@ -29,7 +29,7 @@ import { forPanel, isMediaAction, isSystemAction, isTarget, isVolume, isWeb, rea
 import { profileSteps, readBefore, readProfiles } from '../shared/profiles.ts';
 import { AppIcons, iconTarget } from './icons.ts';
 import { canAnswer, isCells, readPages, reorder, arrange } from './pages.ts';
-import { isAllowed, localAddresses, originOf } from './network.ts';
+import { isAllowed, localAddresses, originOf, wakeAddresses } from './network.ts';
 import { describeAgent, findDevice, newDeviceKey, PairingCode } from './pairing.ts';
 import { programName } from './desktop.ts';
 import { protectedNames, Sampler } from './sampler.ts';
@@ -37,7 +37,7 @@ import { searchCity } from './weather.ts';
 import { MarketWatch, searchSymbols } from './market.ts';
 import { Notices } from './notices.ts';
 import { changeNotes, ClipBook, FileBox, ShutdownTimer } from './desk.ts';
-import { displayModes, timerActions, windowActions, type DisplayMode, type TimerAction, type WindowAction, type WindowInfo } from '../shared/desk.ts';
+import { displayModes, readTouch, timerActions, windowActions, type DisplayMode, type TimerAction, type WindowAction, type WindowInfo } from '../shared/desk.ts';
 import { defaultNotify } from '../shared/notices.ts';
 import { marketRanges, type MarketRange } from '../shared/market.ts';
 
@@ -642,6 +642,13 @@ export class App {
       res.writeHead(200, { ...head, 'Content-Type': 'image/jpeg', 'Content-Length': data.length });
       return res.end(data);
     }
+    if (route === 'POST /api/windows/touch') {
+      const touch = readTouch(await readJson(req, 16_000));
+      if (!touch) throw new HttpError(400, 'bad-touch');
+      if (!desktop.touch) throw new HttpError(501, 'only-windows');
+      return send(res, 200, { state: (await desktop.touch(touch)) ?? 'failed' });
+    }
+    if (route === 'GET /api/wake') return send(res, 200, { list: await wakeAddresses() });
     if (route === 'GET /api/windows/tabs') {
       const id = url.searchParams.get('id') ?? '';
       if (!/^\d{1,20}$/.test(id)) throw new HttpError(400, 'bad-window');

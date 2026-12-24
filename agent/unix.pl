@@ -1705,10 +1705,22 @@ sub snapshot {
       game => $lastGame, discord => undef, call => undef, levels => levels($needs{levels}), fps => undef, watch => watch($needs{net}, $needs{downloads}), helperProblem => undef };
 }
 
+# The network cards in use, so the phone can wake this computer when it sleeps.
+sub cards {
+    my @found;
+    if ($mac) {
+        for (split /^(?=\S)/m, `ifconfig 2>/dev/null`) { push @found, $1 if /^en\d+:/ && /^\s*inet \d/m && /^\s*ether ([0-9a-f:]{17})/m }
+    } else {
+        for my $d (glob '/sys/class/net/*') { next unless -e "$d/device" && (slurp("$d/operstate") || '') =~ /^up/; push @found, $1 if (slurp("$d/address") || '') =~ /^([0-9a-f:]{17})/ }
+    }
+    s/://g for @found;
+    [@found > 4 ? @found[0 .. 3] : @found];
+}
+
 sub connect_phone {
     ($hostName, $osName, $cpuName) = (host_name(), os_name(), cpu_name());
     my $user = getpwuid($<) || '';
-    my ($code) = post('/pc/hello', { host => $hostName, os => $osName, user => text($user), system => $mac ? 'mac' : 'linux' }, 8);
+    my ($code) = post('/pc/hello', { wake => cards(), host => $hostName, os => $osName, user => text($user), system => $mac ? 'mac' : 'linux' }, 8);
     if ($code != 200) { print "\n  $say{lost}\n"; exit 1 }
     bridge();
     $| = 1;
