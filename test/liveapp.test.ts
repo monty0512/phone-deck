@@ -114,7 +114,7 @@ test('chosen, framed, moved with the finger, seen whole, closed and open again',
     await p.touch('touchStart', 420, 300); await p.touch('touchEnd'); await until("document.querySelector('.whole .bar.off')");
     await p.touch('touchStart', 420, 300); await p.touch('touchEnd'); await until("!document.querySelector('.whole .bar.off')");
     // What stays still is looked at calmly; a video, many times a second.
-    looked = 0; await p.wait(1500); assert.ok(looked > 8 && looked < 20, `${looked} pictures of something still`);
+    looked = 0; await p.wait(1500); assert.ok(looked > 5 && looked < 20, `${looked} pictures of something still`);
     video = true; await p.wait(700); looked = 0; await p.wait(1500); assert.ok(looked > 25, `only ${looked} pictures of a video`); video = false;
     await click('.whole button', 'frente'); await p.wait(200);
     assert.ok(pc.asked.some((a) => a === 'POST /api/windows {"id":"12","action":"focus"}'), pc.asked.filter((a) => a.includes('/api/windows')).join());

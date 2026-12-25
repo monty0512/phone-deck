@@ -18,6 +18,6 @@
 @media (orientation: portrait) and (max-width: 640px) {
   .edits.onphone .line { gap: 6px; padding: 0 10px; }
   .edits.onphone .hint { display: none; }
-  .edits.onphone .act:not(.x) { flex: 1 1 auto; min-width: 0; padding: 6px 8px; gap: 5px; font-size: .88rem; }
+  .edits.onphone .act:not(.x) { flex: 1 1 auto; min-width: min-content; padding: 6px 7px; gap: 5px; font-size: min(.88rem, 3.5vw); line-height: 1.15; white-space: normal; }
   .edits.onphone .act:not(.x) svg { display: none; }
 }
