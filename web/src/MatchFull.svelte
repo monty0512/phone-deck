@@ -98,5 +98,5 @@
   .squads { width: min(100%, 44rem); display: grid; grid-template-columns: 1fr 1fr; gap: 24px; } .squads div { display: flex; flex-direction: column; gap: 5px; } .squads span { color: #d1d1d6; }
   nav { flex: none; display: flex; gap: 2px; padding: 4px; border-radius: 40px; background: #1c1c1e; max-width: 100%; box-sizing: border-box; overflow-x: auto; scrollbar-width: none; }
   nav button { flex: none; min-height: 42px; padding: 4px 18px; border: 0; border-radius: 30px; background: none; color: #d1d1d6; font: inherit; font-size: .92rem; } nav [aria-pressed='true'] { background: #38383a; color: #fff; }
-  @media (orientation: portrait) { .big { font-size: min(22vh, 24vw); } .soon { font-size: 9vw; } ol { columns: 1; } nav button { padding: 4px 9px; font-size: .8rem; } }
+  @media (orientation: portrait) { .big { font-size: min(22vh, 24vw); } .soon { font-size: 9vw; } ol { columns: 1; } nav { max-width: calc(100% + 28px); } nav button { padding: 4px 6px; font-size: min(.8rem, 2.9vw); } }
 </style>

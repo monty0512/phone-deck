@@ -558,6 +558,7 @@
   @media (max-width: 34rem) { .grid-size span, .back-one span { display: none; } .tools { gap: 4px; } .tools .act { padding: 6px 9px; gap: 4px; font-size: .9rem; } header .hint { white-space: normal; font-size: .82rem; } }
   .hint { color: var(--muted); font-size: .9rem; line-height: 1.2; }
   @media (max-width: 34rem) { header .go, header .soft { padding: 6px 13px; } header { padding: 6px 10px; gap: 4px; } }
+  @media (max-width: 27rem) { header .go, header .soft { padding: 6px 10px; font-size: .84rem; } .tools { gap: 3px; } .tools .act { padding: 6px 7px; font-size: .8rem; } header { padding: 6px 7px; gap: 3px; } }
   .screens { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
   section { scroll-snap-align: start; scroll-snap-stop: always; }
   .cell.cell { animation: none; outline: 1px dashed color-mix(in srgb, var(--text) 32%, transparent); outline-offset: 2px; touch-action: pan-x; }

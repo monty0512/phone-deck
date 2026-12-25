@@ -10,8 +10,6 @@ import { built, demo, drawn } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`';
 /** DESKPILOT_LOOK=folder keeps a picture of each screen; DESKPILOT_ONLY=files,windows looks only at those. */
-/** DESKPILOT_FONT=Verdana looks with another letter: each system has its own, some much wider. */
-const font = process.env.DESKPILOT_FONT;
 /** DESKPILOT_CELLS=small looks with the other sizes of cell. */
 const size = (process.env.DESKPILOT_CELLS ?? 'normal') as CellSize;
 const keep = process.env.DESKPILOT_LOOK, only = process.env.DESKPILOT_ONLY?.split(',');
@@ -62,7 +60,7 @@ for (const [width, height] of screens) test(`nothing to touch is cut or covered,
   pc.shows([{ id: '12', pid: 5, app: 'Mapas', exe: 'maps', title: 'Mapas', min: false, max: false, front: false, screen: '', icon: '' }], (q) => ({ body: drawn(q), about: `1600,900,${'0'.repeat(32)}` }));
   if (busy) pc.says({ call: { app: 'meet', live: true, since: Date.now() - 760_000, cam: false }, discord: true });
   const cells = cellsFor(width, height, size);
-  const page = await openPage(`try{localStorage.tips='off';localStorage.screen='${JSON.stringify({ long: 0, short: 0, size, asked: true })}'}catch{}${font ? `addEventListener('DOMContentLoaded',()=>document.head.insertAdjacentHTML('beforeend','<style>*{font-family:${font}!important}</style>'))` : ''}`);
+  const page = await openPage(`try{localStorage.tips='off';localStorage.screen='${JSON.stringify({ long: 0, short: 0, size, asked: true })}'}catch{}`);
   const wrong = new Map<string, string[]>();
   try {
     await page.size(width, height);

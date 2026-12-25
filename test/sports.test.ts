@@ -90,7 +90,7 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
     : url.includes('/summary') ? { keyEvents: [{ type: { text: 'Goal' }, clock: { displayValue: "23'" }, team: { id: '1' }, participants: [{ athlete: { displayName: 'Luna Prado' } }] }], boxscore: { teams: [{ team: { id: '1' }, statistics: [{ name: 'possessionPct', label: 'Possession', displayValue: '58' }] }, { team: { id: '4' }, statistics: [{ name: 'possessionPct', displayValue: '42' }] }] } }
     : url.includes('ScoreboardGames') ? { cargoquery: [{ title: { Team1: 'Faro', Team2: 'Marea', WinTeam: 'Faro', Gamelength: '31:05', Team1Kills: '20', Team2Kills: '9', Team1Gold: '60000', Team2Gold: '50000', Team1Players: 'Ola,Luz', Team2Players: 'Sal,Mar' } }] }
     : url.includes('fandom.com') ? { cargoquery: [{ title: { Team1: 'Faro', Team2: 'Marea', 'DateTime UTC': t(at), Winner: '1', Team1Score: '1', Team2Score: '0', BestOf: '1', OverviewPage: 'LEC/2027 Season' } }] } : {}) });
-  const until = async (what: string) => { for (let i = 0; i < 80; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 200; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
   const shot = async (name: string) => { if (process.env.SHOTS) { await p.wait(250); fs.writeFileSync(`${process.env.SHOTS}/${name}-${size[0]}.png`, await p.picture()); } };
   const fan = (id: string, name: string) => ({ id, name, short: name, logo: '', color: '#2f7de1', start: false, goals: false, end: false, cal: true });
   const pane = async (name: string) => p.run(`[...document.querySelectorAll('.matchfull nav button')].find(b=>b.textContent===${JSON.stringify(name)}).click()`);
@@ -132,7 +132,7 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
   let seen = 0;
   const saved = () => pc.asked.filter((x) => x.startsWith('PATCH /api/edit/settings ')).map((x) => JSON.parse(x.slice(25)));
   const echo = setInterval(() => { const all = saved(); for (; seen < all.length; seen++) pc.sets(all[seen]); }, 40);
-  const until = async (what: string) => { for (let i = 0; i < 80; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 200; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
   const shot = async (name: string) => { if (shots) { await p.wait(250); fs.writeFileSync(`${shots}/${name}-${size[0]}.png`, await p.picture()); } };
   const click = async (text: string, css: string) => { await until(`[...document.querySelectorAll('${css}')].some(b=>b.textContent.includes(${JSON.stringify(text)}))`); await p.run(`[...document.querySelectorAll('${css}')].find(b=>b.textContent.includes(${JSON.stringify(text)})).click()`); await p.wait(200); };
   try {

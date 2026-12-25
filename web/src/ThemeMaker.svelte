@@ -158,6 +158,7 @@
   .does > :global(*) { flex: none; }
   .kinds { display: flex; gap: 4px; padding: 4px; border-radius: var(--pill); background: color-mix(in srgb, var(--text) 8%, transparent); }
   .kinds button { flex: 1; min-height: 38px; border: 0; border-radius: var(--pill); padding: 4px 12px; background: none; color: var(--text); font: inherit; font-size: .92rem; font-weight: 600; }
+  @media (max-width: 27rem) { .kinds { gap: 2px; padding: 3px; } .kinds button { flex: 1 1 auto; min-width: 0; padding: 4px; font-size: min(.84rem, 4.2vw); } }
   .kinds button:not(:focus-visible) { outline: 0; }
   .kinds button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
   .use button { min-height: 32px; padding: 3px 10px; font-size: .86rem; white-space: nowrap; }

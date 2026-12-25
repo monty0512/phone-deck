@@ -114,6 +114,10 @@
   .rest { min-height: 0; display: flex; flex-direction: column; } .list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
   .more { flex: none; min-height: 36px; color: var(--accent); font-size: .86rem; font-weight: 600; text-align: center; }
   .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; }
+  .top .label { min-width: 0; } .top .label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .add span { white-space: nowrap; }
+  /* Too long a sentence gives way, never the button under it. */
+  .empty { min-height: 0; } .empty .note { min-height: 0; overflow: hidden; }
+  @container sports (max-width: 15rem) { .add span { display: none; } }
   @container sports (max-width: 30rem) {
     .now { grid-template: minmax(0, 1fr) / minmax(0, 1fr); } .rest { display: none; }
     @container sports (min-height: 21rem) { .now:not(.alone) { grid-template-rows: minmax(9.5rem, .8fr) minmax(0, 1fr); } .rest { display: flex; } }
