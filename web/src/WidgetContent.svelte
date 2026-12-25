@@ -5,18 +5,19 @@
   import { appOf, sourceOf } from './appview.ts';
   import { native as phoneApp } from './dictation.ts';
   import type { Key, T } from './i18n.ts';
-  import { widgetName } from './library.ts';
+  import { appOf as soundOf, appSource } from './knob.ts';
   import { outletsOf, readNews, sections, switchNews, writeNews, type NewsChoice } from './newsfeed.ts';
   import { defaultServices, services } from './services.ts';
   import { defaultLeagues, leagues } from './sports.ts';
   import { languages, pairOf } from './translate.ts';
 
-  /** What a widget shows: its name and whatever each one lets be chosen. The same on the phone and on the PC. */
+  /** What a widget shows: whatever each one lets be chosen. The same on the phone and on the PC. */
   interface Props {
     w: Placed; t: T; lang: string; groups: { id: string; name: string; buttons: { id: string; name: string }[] }[]; disks: string[];
+    /** The apps with sound now. */ sounds?: { id: string; name: string }[];
     /** On the phone the folder of the PC is not chosen. */ onphone?: boolean; edit: (patch: Partial<Placed>, key?: string) => void;
   }
-  let { w, t, lang, groups, disks, onphone = false, edit }: Props = $props();
+  let { w, t, lang, groups, disks, sounds = [], onphone = false, edit }: Props = $props();
 
   const feedSuggestions: [string, string][] = [
     ['BBC Mundo', 'https://feeds.bbci.co.uk/mundo/rss.xml'], ['El País', 'https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada'],
@@ -48,10 +49,13 @@
 {#snippet one(label: string, options: [string, string][])}{@render chips(label, options, (id) => w.source === id, (id) => edit({ source: id }))}{/snippet}
 
 <div class="content">
-  <label class="field title"><span>{t('title')}</span><input maxlength="40" value={w.title} placeholder={widgetName(w.type, t)} oninput={(e) => edit({ title: e.currentTarget.value }, 'title')} /></label>
   {#if w.type === 'button'}{#each groups as g (g.id)}{@render one(g.name, g.buttons.map((b) => [b.id, b.name]))}{/each}
   {:else if w.type === 'buttons'}{@render one(t('whichGroup'), [['', t('allGroups')], ...groups.map((g): [string, string] => [g.id, g.name])])}
   {:else if w.type === 'disk'}{@render one(t('whichDisk'), [['', t('mainDisk')], ...disks.map((d): [string, string] => [d, d])])}
+  {:else if w.type === 'knob'}
+    {@const mine = soundOf(w.source)}{@const list = mine && !sounds.some((a) => a.id === mine.id || a.name === mine.name) ? [mine, ...sounds] : sounds}
+    {@render chips(t('knobWhat'), [['', t('masterVolume')], ['mic', t('mic')], ['light', t('brightness')], ...list.map((a): [string, string] => [appSource(a.id, a.name), a.name])], (id) => w.source === id || !!mine && soundOf(id)?.name === mine.name, (id) => edit({ source: id }))}
+    <small>{t('knobHelp')}</small>
   {:else if w.type === 'temp'}{@render one(t('miniTemp'), [['', t('miniAuto')], ['cpu', 'CPU'], ['gpu', 'GPU']])}
   {:else if w.type === 'clock'}
     {@render chips(t('hours'), [['', t('hoursAuto')], ['12', t('h12')], ['24', t('h24')]], (id) => w.hours === id, (id) => edit({ hours: id as Placed['hours'] }))}
@@ -66,8 +70,7 @@
   {:else if w.type === 'parcels'}<small>{t('parcelHelp')}</small>
   {:else if w.type === 'status'}{@render several('statusWhich', services.map((s) => [s.id, s.name]), defaultServices, 12)}
   {:else if w.type === 'sports'}
-    {@render several('sportsLeagues', leagues.map((l) => [l.id, l.name]), defaultLeagues, 8)}
-    <label class="field"><span>{t('sportsTeams')}</span><input maxlength="300" value={w.text} placeholder="Real Madrid, Nacional, Lakers" oninput={(e) => edit({ text: e.currentTarget.value }, 'text')} /></label>
+    {@render several('sportsLeagues', leagues.filter((l) => l.sport !== 'panda').map((l) => [l.id, l.name]), defaultLeagues, 8)}
     <small>{t('sportsHelp')}</small>
   {:else if w.type === 'news'}
     {@const c = readNews(w)}
@@ -107,7 +110,6 @@
   .content { flex: 1 1 100%; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
   .field { display: flex; flex-direction: column; gap: 6px; font-size: .9rem; min-width: 0; }
   .field > span:first-child { color: var(--muted); }
-  .title input { max-width: 22rem; }
   input:not([type]), textarea { min-height: 42px; width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); padding: 8px 12px; background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); font: inherit; }
   textarea { resize: vertical; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }

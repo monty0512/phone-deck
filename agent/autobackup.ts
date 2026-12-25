@@ -4,6 +4,8 @@ import path from 'node:path';
 import { makeBackup } from '../shared/backup.ts';
 import type { BackupState } from '../shared/backup.ts';
 import type { Store } from './config.ts';
+import type { Pictures } from './pictures.ts';
+import { picturesOf } from '../shared/pictures.ts';
 
 const NAME = 'Phone Deck (auto).json';
 const content = (text: string) => { try { return JSON.stringify({ ...JSON.parse(text), at: 0 }); } catch { return ''; } };
@@ -15,9 +17,10 @@ export class AutoBackup {
   private readonly store: Store;
   private readonly folder: string;
   private readonly delay: number;
+  private readonly pictures: Pictures | undefined;
 
-  constructor(store: Store, folder = process.env.DESKPILOT_DOWNLOADS ?? path.join(os.homedir(), 'Downloads'), delay = 3000) {
-    this.store = store; this.folder = folder; this.delay = delay;
+  constructor(store: Store, folder = process.env.DESKPILOT_DOWNLOADS ?? path.join(os.homedir(), 'Downloads'), delay = 3000, pictures?: Pictures) {
+    this.pictures = pictures; this.store = store; this.folder = folder; this.delay = delay;
     store.onsave = () => this.soon();
     this.soon();
   }
@@ -48,7 +51,7 @@ export class AutoBackup {
     const c = this.store.config;
     if (!c.autoBackup) return;
     try {
-      const text = JSON.stringify(makeBackup(c, c.profiles.list, c.parcels, '', Date.now()), null, 1);
+      const text = JSON.stringify(makeBackup(c, c.profiles.list, c.parcels, '', Date.now(), Object.fromEntries(picturesOf(c.settings.themes).flatMap((id) => { const data = this.pictures?.get(id); return data ? [[id, data]] : []; }))), null, 1);
       let before = '';
       try { before = fs.readFileSync(this.file, 'utf8'); } catch { /* none yet */ }
       if (content(before) !== content(text)) {

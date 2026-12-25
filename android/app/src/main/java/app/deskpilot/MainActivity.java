@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
     // ---- The tutorial ----
 
     /** The version of the last lessons there are: web/src/lessons.ts. */
-    private static final String LESSONS = "0.6.0";
+    private static final String LESSONS = "0.7.0";
     /** Decides, before anything is kept, what this phone still has to be taught: "all" without anything of ours on it, or what came after the version it had. */
     private void dueLessons() {
         if (prefs.contains("teach")) return;
@@ -472,6 +472,33 @@ public class MainActivity extends Activity {
         middle(d[0]);
     }
 
+    // ---- An alarm or timer ringing while there is no panel to say it ----
+
+    private AlertDialog ringing;
+    private String ringingId = "";
+
+    /** Takes the window away without answering. */
+    private void quiet() { AlertDialog d = ringing; ringing = null; ringingId = ""; if (d != null) d.dismiss(); }
+
+    private void rang() {
+        org.json.JSONObject r = web != null || Clock.changed == null ? null : Clock.ringing(this);
+        if (r == null) { quiet(); return; }
+        String id = r.optString("id"), kind = getString(r.optString("kind").equals("alarm") ? R.string.clock_alarm : R.string.clock_timer);
+        if (id.equals(ringingId)) return;
+        quiet();
+        ringingId = id;
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.addView(text(java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(r.optLong("at"))), 34, TEXT, true));
+        AlertDialog[] d = new AlertDialog[1];
+        boolean[] more = { false };
+        TextView later = button(R.string.clock_more, false, v -> { more[0] = true; d[0].dismiss(); });
+        popup(d, r.optString("name").isEmpty() ? kind : r.optString("name"), body, later, button(R.string.clock_done, true, v -> d[0].dismiss()));
+        ringing = d[0];
+        // Closing it in any other way is having heard it.
+        d[0].setOnDismissListener(x -> { if (ringing != d[0]) return; ringing = null; ringingId = ""; Clock.answer(this, id, more[0]); });
+    }
+
     // ---- A newer version of the app ----
 
     private AlertDialog updating;
@@ -504,7 +531,11 @@ public class MainActivity extends Activity {
         openUpdate();
     }
 
+    /** On screen all day, it keeps looking; Updates decides when it is time. */
+    private final Runnable updateTick = this::lookForUpdate;
     private void lookForUpdate() {
+        main.removeCallbacks(updateTick);
+        main.postDelayed(updateTick, 30 * 60_000L);
         work.execute(() -> {
             Updates.check(this, prefs);
             main.post(() -> {
@@ -518,7 +549,7 @@ public class MainActivity extends Activity {
 
     /** What is new, and its download right here; then Android asks. */
     private void openUpdate() {
-        org.json.JSONObject u = Updates.waiting(this, prefs);
+        org.json.JSONObject u = Updates.newest(this, prefs);
         if (u == null || (updating != null && updating.isShowing())) return;
         String version = u.optString("version");
         prefs.edit().putString("updateSeen", version).apply();
@@ -1126,6 +1157,12 @@ public class MainActivity extends Activity {
 
     // ---- 3. The panel ----
 
+    /** The first time something is going to ring, Android 13 and later ask whether this app may show notifications. */
+    private void canRing(String clocks) {
+        if (android.os.Build.VERSION.SDK_INT < 33 || clocks.contains("\"ringing\":[{") || !clocks.matches("(?s).*(\"on\":true|\"end\":\\d).*")) return;
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 0);
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private WebView webView() {
         if (web != null) return web;
@@ -1201,6 +1238,13 @@ public class MainActivity extends Activity {
             public void speak(String text, String lang) { main.post(() -> Phone.speak(MainActivity.this, text, lang)); }
             @android.webkit.JavascriptInterface
             public boolean openHome() { return Phone.openHome(MainActivity.this); }
+            // The clock app: what it keeps, and who answers what rings.
+            @android.webkit.JavascriptInterface
+            public String clocks() { return Clock.read(MainActivity.this); }
+            @android.webkit.JavascriptInterface
+            public void keepClocks(String json) { if (json.length() < 200_000) { Clock.keep(MainActivity.this, json); main.post(() -> canRing(json)); } }
+            @android.webkit.JavascriptInterface
+            public void answerClock(String id, boolean more) { if (id.length() < 60) Clock.answer(MainActivity.this, id, more); }
             @android.webkit.JavascriptInterface
             public boolean locked() { return pinned(); }
             // For the notifications while the panel is not on screen: the next events and what was silenced.
@@ -1251,9 +1295,23 @@ public class MainActivity extends Activity {
             public void taught(String version) { if (version.matches("[0-9.]{1,20}")) prefs.edit().putString("taught", version).remove("teach").apply(); }
             @android.webkit.JavascriptInterface
             public void begin(String to) { main.post(() -> { if (to.equals("connect")) showCommand(); else if (to.equals("finder")) showFinder(); else MainActivity.this.begin(); }); }
-            // A newer version of the app: which, and its window.
+            // A newer version of the app: which, when it was looked for, looking now, and its window. `own`: this page is the app's, not that of an installed Phone Deck.
             @android.webkit.JavascriptInterface
-            public String newVersion() { org.json.JSONObject u = Updates.waiting(MainActivity.this, prefs); return u == null ? "" : Updates.said(u.optString("version")); }
+            public String updateState() {
+                org.json.JSONObject u = Updates.newest(MainActivity.this, prefs);
+                try { return new org.json.JSONObject().put("own", ("" + panelUrl).startsWith("http://127.0.0.1:" + Link.PANEL_PORT + "/")).put("version", u == null ? "" : Updates.said(u.optString("version"))).put("at", Updates.at(prefs)).toString(); }
+                catch (org.json.JSONException e) { return ""; }
+            }
+            @android.webkit.JavascriptInterface
+            public void lookUpdate() {
+                work.execute(() -> {
+                    boolean ok = Updates.look(prefs);
+                    org.json.JSONObject u = Updates.newest(MainActivity.this, prefs);
+                    // Who asked sees it there: no window comes up later about it.
+                    if (ok && u != null) prefs.edit().putString("updateSeen", u.optString("version")).apply();
+                    main.post(() -> { if (web != null) web.evaluateJavascript("dispatchEvent(new CustomEvent('phonedeck-looked',{detail:" + ok + "}));dispatchEvent(new Event('phonedeck-update'))", null); });
+                });
+            }
             @android.webkit.JavascriptInterface
             public void showUpdate() { main.post(() -> openUpdate()); }
         }, "PhoneDeckApp");
@@ -1812,10 +1870,10 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onStart() { super.onStart(); work.execute(() -> link.front(true)); lookForUpdate(); }
+    protected void onStart() { super.onStart(); Clock.changed = () -> main.post(() -> { if (web != null) web.evaluateJavascript("dispatchEvent(new Event('phonedeck-clock'))", null); rang(); }); Clock.changed.run(); /* what rang meanwhile */ work.execute(() -> link.front(true)); lookForUpdate(); }
 
     @Override
-    protected void onStop() { super.onStop(); link.front(false); }
+    protected void onStop() { super.onStop(); Clock.changed = null; quiet(); main.removeCallbacks(updateTick); link.front(false); }
 
     @Override
     protected void onResume() {

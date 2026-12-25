@@ -4,12 +4,18 @@
   import Plus from '@tabler/icons-svelte/icons/plus';
   import Trash from '@tabler/icons-svelte/icons/trash';
   import Wand from '@tabler/icons-svelte/icons/wand';
-  import X from '@tabler/icons-svelte/icons/x';
+  import Bookmark from '@tabler/icons-svelte/icons/bookmark';
   import { onDestroy, tick, untrack } from 'svelte';
   import { flip } from 'svelte/animate';
-  import { allPages, type Page } from '../../shared/layout.ts';
+  import type { Page } from '../../shared/layout.ts';
   import { bin, clearUndo, hideBin, offerUndo, overBin, showBin } from './bin.svelte.ts';
+  import { blankPage } from './cells.ts';
   import { bare, configure, savePages, tidy } from './edits.ts';
+  import { keepPage } from './kept.ts';
+  import type { Live } from './live.svelte.ts';
+  import AddSheet from './AddSheet.svelte';
+  import SectionSheet from './SectionSheet.svelte';
+  import PageGallery from './PageGallery.svelte';
   import type { T } from './i18n.ts';
   import { isUpright, pageName, type Shape } from './layout.ts';
   import Mini from './Mini.svelte';
@@ -19,8 +25,8 @@
   import { dragArea, ownTouch } from './sortable.ts';
 
   /** Every page side by side with what it has: held and dragged to put them in order, tapped to change one. Nothing changes until it is saved. */
-  interface Props { saved: Page[]; shape: Shape; cover: string; t: T; say: (text: string) => void; edit: (id: string, was: Page[] | null) => void; onclose: () => void }
-  let { saved, shape, cover, t, say, edit, onclose }: Props = $props();
+  interface Props { saved: Page[]; live: Live; now: number; shape: Shape; cover: string; t: T; say: (text: string) => void; edit: (id: string, was: Page[] | null) => void; onclose: () => void }
+  let { saved, live, now, shape, cover, t, say, edit, onclose }: Props = $props();
   // One with widgets only for another kind of device is not shown here, and keeps its place.
   const first = untrack(() => { const l = saved.filter((p) => p[shape.form].length || bare(p)); return l.length ? l : saved; });
   const whole = (shown: Page[]) => {
@@ -29,11 +35,11 @@
     return all;
   };
   let pages = $state.raw(first);
-  let busy = $state(false), chosen = $state(''), adding = $state(false);
+  let busy = $state(false), chosen = $state(''), adding = $state<'' | 'how' | 'ready'>(''), looking = $state<'' | 'new' | 'icon'>('');
   const dirty = $derived(pages !== first && JSON.stringify(pages) !== JSON.stringify(first));
-  const more = $derived(allPages().filter((p) => !pages.some((x) => x.id === p.id)));
   const page = $derived(pages.find((p) => p.id === chosen));
   const rename = (id: string, name: string) => { clearUndo(); pages = pages.map((p) => (p.id === id ? { ...p, name } : p)); };
+  const restyle = (id: string, icon: Page['icon']) => { clearUndo(); pages = pages.map((p) => (p.id === id ? { ...p, icon } : p)); };
   /** An empty page is only kept while it is being filled. */
   async function store(fill = '') {
     busy = true;
@@ -48,9 +54,15 @@
   async function add(p: Page) {
     clearUndo();
     pages = [...pages, p];
-    chosen = p.id; adding = false;
+    chosen = p.id;
     await tick();
     row?.lastElementChild?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }
+  async function keep(p: Page) {
+    busy = true;
+    const ok = await keepPage('/api/edit', p, t).catch(() => null);
+    busy = false;
+    say(ok === null ? t('actionFailed') : ok ? `✓ ${t('pgKept', { name: pageName(p, t) })}` : t('pgKeepFull'));
   }
   function drop(id: string) {
     const was = pages, name = pageName(pages.find((x) => x.id === id)!, t);
@@ -70,7 +82,7 @@
     if (!held) return;
     clearTimeout(hold);
     held = { ...held, moving: true };
-    before = pages; lifted = true; chosen = ''; adding = false;
+    before = pages; lifted = true; chosen = ''; adding = '';
     try { row?.setPointerCapture(held.pointer); } catch { /* already lifted */ }
     tap();
     near = false;
@@ -126,7 +138,7 @@
     held = null; near = false;
     if (moving && binned && e.type === 'pointerup') drop(id);
   }
-  function choose(id: string) { if (lifted) return; adding = false; chosen = chosen === id ? '' : id; }
+  function choose(id: string) { if (lifted) return; adding = ''; chosen = chosen === id ? '' : id; }
   function key(e: KeyboardEvent, i: number) {
     const j = i + (e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0);
     if (j === i || j < 0 || j >= pages.length) return;
@@ -135,6 +147,11 @@
   }
 </script>
 
+{#if adding === 'how'}<AddSheet {t} blank={() => { adding = ''; void add(blankPage(t('newPage'), undefined)); looking = 'new'; }} ready={() => (adding = 'ready')} onclose={() => (adding = '')} />{/if}
+{#if looking && page}<SectionSheet {t} {page} form={shape.form} rename={(name) => rename(page.id, name)} icon={(icon) => restyle(page.id, icon)} fresh={looking === 'new'}
+  onclose={() => { const made = looking === 'new'; looking = ''; if (made) void open(page.id); }} />{/if}
+{#if adding === 'ready'}<PageGallery {pages} {live} {now} {shape} size={[innerWidth, Math.max(280, innerHeight - 60)]} door="/api/edit" {t} {cover} add={(p) => void add(p)} drop={(id) => { pages = pages.filter((x) => x.id !== id); if (chosen === id) chosen = ''; }}
+  onclose={() => (adding = '')} />{/if}
 <svelte:window onpointermove={move} onpointerup={up} onpointercancel={up} />
 <Sheet title={t('pagesTitle')} {t} {onclose}>
   {#snippet tools()}<button class="soft" onclick={() => configure('designs')}><Wand size="1.2em" />{t('designChoose')}</button><button class="soft" onclick={() => configure('before')}><History size="1.2em" />{t('designBefore')}</button>
@@ -149,17 +166,12 @@
   <div class="foot">
     {#if page}
       {@const Icon = pageIcon(page, shape.form)}
-      <span class="name"><Icon size="1.3em" /><input maxlength="30" aria-label={t('name')} value={page.name} placeholder={pageName({ ...page, name: '' }, t)} oninput={(e) => rename(page.id, e.currentTarget.value)} /></span>
+      <span class="name"><button class="face" aria-label={t('pageIcon')} title={t('pageIcon')} onclick={() => (looking = 'icon')}><Icon size="1.3em" /></button><input maxlength="30" aria-label={t('name')} value={page.name} placeholder={pageName({ ...page, name: '' }, t)} oninput={(e) => rename(page.id, e.currentTarget.value)} /></span>
       <button class="soft" disabled={busy} onclick={() => open(page.id)}><Pencil size="1.2em" />{t('pageEdit')}</button>
+      <button class="soft" disabled={busy} onclick={() => keep(page)}><Bookmark size="1.2em" />{t('pgKeep')}</button>
       <button class="soft out" disabled={pages.length === 1} onclick={() => drop(page.id)}><Trash size="1.2em" />{t('pageDrop')}</button>
-    {:else if adding}
-      <button class="soft x" aria-label={t('close')} onclick={() => (adding = false)}><X size="1.2em" /></button>
-      <div class="more">
-        <button class="soft" onclick={() => add({ id: crypto.randomUUID(), name: t('newPage'), phone: [], tablet: [] })}><Plus size="1.1em" />{t('pagesBlank')}</button>
-        {#each more as p (p.id)}{@const Icon = pageIcon(p, shape.form)}<button class="soft" onclick={() => add(p)}><Icon size="1.2em" />{pageName(p, t)}</button>{/each}
-      </div>
     {:else}
-      <button class="soft" onclick={() => (adding = true)}><Plus size="1.2em" />{t('pagesAdd')}</button><span class="hint" class:quiet={bin.on || bin.undo}>{t('pagesHold')}</span>
+      <button class="soft" onclick={() => (adding = 'how')}><Plus size="1.2em" />{t('pagesAdd')}</button><span class="hint" class:quiet={bin.on || bin.undo}>{t('pagesHold')}</span>
     {/if}
   </div>
 </Sheet>
@@ -175,7 +187,7 @@
 <style>
   .quiet { visibility: hidden; }
   .row { flex: 1; min-height: 0; display: flex; align-items: center; gap: 14px; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; margin: 0 -18px; padding: 6px 18px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  .row::-webkit-scrollbar, .more::-webkit-scrollbar { display: none; }
+  .row::-webkit-scrollbar { display: none; }
   .slot { flex: none; width: clamp(12rem, 36vw, 21rem); }
   .row.upright .slot { width: clamp(9.5rem, 44vw, 17rem); }
   .page { width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 6px; border: 2px solid transparent; border-radius: calc(18px * var(--round)); background: none; color: var(--text); font: inherit; }
@@ -190,12 +202,9 @@
   .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 46px; }
   .name { flex: 1; min-width: 12rem; display: flex; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--pill); }
-  .name > :global(svg) { color: var(--accent); flex: none; }
+  .face { flex: none; width: 40px; height: 40px; margin-left: -8px; display: grid; place-items: center; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
   input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; min-height: 44px; }
   input::placeholder { color: var(--text); opacity: 1; }
   .foot .out { color: var(--danger); }
-  .foot .x { padding: 8px 12px; }
   .hint { color: var(--muted); font-size: .9rem; flex: 1; min-width: 12rem; }
-  .more { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
-  .more > * { flex: none; }
 </style>

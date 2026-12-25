@@ -41,25 +41,25 @@ async function panel(size: [number, number], first: string) {
 for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`the size grid and the theme bin, ${size.join(' × ')}`, { skip, timeout: 90_000 }, async () => {
   const { pc, p, until, shot, click, open, middle, stop } = await panel(size, "try{localStorage.tips='off'}catch{}");
   try {
-    const wide = size[0] > size[1], columns = wide ? 8 : 4;
     await open('editor'); await until("document.querySelector('.editor [data-id=v]')"); await p.wait(300);
     const [x, y] = await middle('.editor [data-id=v]'); await p.touch('touchStart', x, y); await p.touch('touchEnd'); await until("document.querySelector('.edits')");
-    await click('.edits .act', 'Tamaño'); await until("document.querySelector('.pop .cells')"); await p.wait(300);
-    // The finger slides to one cell: the smallest there is.
-    const spot = (c: number, r: number) => p.run<[number, number]>(`(()=>{const e=document.querySelectorAll('.pop .cells i')[${r * columns + c}].getBoundingClientRect();return [e.left+e.width/2,e.top+e.height/2]})()`);
-    const a = await spot(2, 1), b = await spot(0, 0);
-    await p.touch('touchStart', ...a); await p.wait(60); assert.match(await p.run("document.querySelector('.pop .now').textContent"), /^3 columnas x 2 filas$/); await shot('grid');
-    await p.touch('touchMove', ...b); await p.touch('touchEnd'); await p.wait(100);
-    assert.match(await p.run("document.querySelector('.pop .now').textContent"), /^1 columna x 1 fila$/); await shot('grid-one');
-    await click('.pop .done'); await until("document.querySelector('.editor [data-id=v] .small, .editor [data-id=v] .in')");
+    await click('.edits .act', 'Personalizar'); await click('.pop [data-next]'); await until("document.querySelector('.pop .pull')"); await p.wait(300);
+    // The finger pulls it to one cell: the smallest there is.
+    const now = () => p.run<string>("document.querySelector('.pop .said .now').textContent"), [w0, h0, a, b] = await p.run<number[]>("(()=>{const r=document.querySelector('.pop .pull').getBoundingClientRect();return [r.width,r.height,r.right-6,r.bottom-6]})()");
+    await p.touch('touchStart', a, b); await p.wait(60); for (let i = 1; i <= 8; i++) { await p.touch('touchMove', a - w0 * i / 8, b - h0 * i / 8); await p.wait(20); } await shot('grid'); await p.touch('touchEnd'); await p.wait(100);
+    assert.match(await now(), /^1 columna x 1 fila$/); await shot('grid-one');
+    await click('.pop .close'); await until("document.querySelector('.editor [data-id=v] .small, .editor [data-id=v] .in')");
     assert.match(await p.run("document.querySelector('.editor [data-id=v]').getAttribute('style')"), /\/ span 1 \/ span 1/);
 
     await open('themes'); await until("document.querySelector('.theme[data-sort=oled]')"); await p.wait(300);
     const [tx, ty] = await middle('.theme[data-sort=midnight]');
-    await p.touch('touchStart', tx, ty); await p.wait(400);
+    await p.touch('touchStart', tx, ty); await until("document.querySelector('.bin.on')"); await p.wait(100);
     for (let i = 1; i <= 8; i++) { await p.touch('touchMove', tx + (size[0] / 2 - tx) * i / 8, ty + (size[1] - 28 - ty) * i / 8); await p.wait(20); }
     await p.wait(200); await shot('theme-bin'); await p.touch('touchEnd'); await p.wait(700);
-    const sent = JSON.parse(pc.asked.find((x) => x.startsWith('PATCH /api/edit/settings'))!.replace('PATCH /api/edit/settings ', ''));
+    // A busy computer may take longer to send it.
+    const saved = () => pc.asked.find((x) => x.startsWith('PATCH /api/edit/settings'));
+    for (let i = 0; i < 50 && !saved(); i++) await p.wait(100);
+    const sent = JSON.parse(saved()!.replace('PATCH /api/edit/settings ', ''));
     assert.deepEqual([sent.hiddenThemes, sent.theme], [['midnight'], 'oled']);
     pc.sets(sent); await until("!document.querySelector('.theme[data-sort=midnight]')"); await p.wait(200); await shot('theme-gone');
     await click('.recover', 'Recuperar temas (1)');

@@ -54,6 +54,7 @@ import Star from '@tabler/icons-svelte/icons/sparkles-2';
 import Next from '@tabler/icons-svelte/icons/calendar-time';
 import Player from '@tabler/icons-svelte/icons/playlist';
 import Vitals from '@tabler/icons-svelte/icons/activity-heartbeat';
+import KnobIcon from '@tabler/icons-svelte/icons/rotate-dot';
 import Volume from '@tabler/icons-svelte/icons/volume';
 import Headphones from '@tabler/icons-svelte/icons/headphones';
 import Temperature from '@tabler/icons-svelte/icons/temperature';
@@ -67,7 +68,7 @@ import { minis, onlyMini } from './minis.ts';
 /** Every widget there is, once, by what it is for. Both editors offer them. */
 export type Section = 'music' | 'pc' | 'day' | 'games' | 'ai' | 'work' | 'control';
 export const library: [Section, [WidgetType, Key, typeof Clock][]][] = [
-  ['music', [['media', 'w_media', Music], ['player', 'w_player', Player], ['lyrics', 'w_lyrics', LyricsIcon], ['visualizer', 'w_visualizer', Wave], ['volume', 'volume', Volume], ['output', 'output', Headphones], ['mixer', 'mixer', Sliders]]],
+  ['music', [['media', 'w_media', Music], ['player', 'w_player', Player], ['lyrics', 'w_lyrics', LyricsIcon], ['visualizer', 'w_visualizer', Wave], ['volume', 'volume', Volume], ['knob', 'w_knob', KnobIcon], ['output', 'output', Headphones], ['mixer', 'mixer', Sliders]]],
   ['pc', [['vitals', 'w_vitals', Vitals], ['cpu', 'cpu', Cpu], ['gpu', 'gpu', Desktop], ['mem', 'memory', Memory], ['temp', 'miniTemp', Temperature], ['net', 'network', Network], ['ping', 'ping', Ping], ['disk', 'disk', Server], ['speed', 'w_speed', Gauge], ['screens', 'screens', Sun],
     ['cpuChart', 'w_cpuChart', Chart], ['gpuChart', 'w_gpuChart', Chart], ['memDetail', 'w_memDetail', Memory], ['netChart', 'w_netChart', Chart], ['disks', 'disks', Server], ['procs', 'w_procs', List], ['tasks', 'w_tasks', AppWindow], ['machine', 'machine', Desktop], ['computers', 'w_computers', Devices], ['timer', 'shutdownTimer', ClockPower], ['status', 'w_status', Heartbeat]]],
   ['day', [['now', 'w_now', Star], ['clock', 'w_clock', Clock], ['weather', 'weather', Cloud], ['calendar', 'w_calendar', CalendarIcon], ['glance', 'w_glance', Next], ['news', 'w_news', NewsIcon], ['sports', 'w_sports', Ball], ['parcels', 'w_parcels', Package], ['market', 'w_market', ChartLine], ['pomodoro', 'pomodoro', Timer], ['frame', 'w_frame', PhotoIcon], ['home', 'w_home', HomeIcon]]],
@@ -79,6 +80,7 @@ export const library: [Section, [WidgetType, Key, typeof Clock][]][] = [
 /** What people may type for each, besides its name, in both languages. */
 const words: Partial<Record<WidgetType, string>> = {
   media: 'musica song cancion spotify player reproductor pausa', player: 'musica music letra lyrics caratula cover', lyrics: 'musica letra words cancion', visualizer: 'musica ecualizador equalizer ondas sonido espectro', volume: 'sonido audio silenciar mute sound', output: 'sonido auriculares altavoces headphones speakers audio', mixer: 'sonido volumen volume audio apps',
+  knob: 'rueda girar volumen brillo microfono sonido dial volume brightness mic turn wheel',
   vitals: 'cpu gpu memoria ram temperatura rendimiento performance', cpu: 'procesador processor rendimiento uso', gpu: 'grafica tarjeta video graphics', mem: 'ram memory', temp: 'temperatura temperature calor heat grados cpu gpu', net: 'internet red wifi bajada descarga download velocidad', ping: 'latencia latency lag internet red', disk: 'almacenamiento storage espacio ssd', disks: 'almacenamiento storage espacio ssd', speed: 'internet test velocidad speedtest red', screens: 'brillo brightness monitor pantalla luz',
   cpuChart: 'procesador grafica chart', gpuChart: 'tarjeta grafica temperatura chart', memDetail: 'ram', netChart: 'internet red bajada subida', procs: 'programas apps tareas', tasks: 'administrador apps cerrar programas', machine: 'equipo pc encendido uptime', computers: 'pcs equipos mac cambiar switch', timer: 'apagar suspender shutdown sleep off', status: 'servicios caidas down discord steam',
   now: 'inicio resumen home', clock: 'hora time fecha date', weather: 'temperatura lluvia rain forecast pronostico', calendar: 'fecha date mes month agenda eventos', glance: 'reunion meeting agenda evento proximo next', news: 'titulares periodico headlines rss', sports: 'partido futbol match soccer nba marcador score', parcels: 'envio pedido package tracking seguimiento', market: 'acciones stocks bolsa crypto dinero', pomodoro: 'concentracion focus enfoque temporizador timer', frame: 'fotos photos album imagen', home: 'luces lights casa smart tv',
@@ -102,15 +104,12 @@ export function seekWidgets(query: string, t: T): WidgetType[] {
 const usual: WidgetType[] = ['media', 'vitals', 'now', 'volume', 'clock', 'weather', 'cpu', 'temp', 'glance', 'mic', 'buttons', 'claude', 'game', 'games', 'calendar', 'app', 'capture', 'notes', 'screens', 'obs', 'lock'];
 export const forYou = (has: (type: WidgetType) => boolean): WidgetType[] => usual.filter(has).slice(0, 14);
 
-/** The size a widget is offered at, in cells: the one it usually has, or in a free place (`fits`) the largest there is room for. */
+/** The size a widget is offered at, in cells: the one it usually has. */
 export type Size = [number, number];
-const offered: Size[] = [[4, 4], [2, 4], [4, 2], [2, 2], [4, 1], [2, 1], [1, 2], [1, 1]];
-export function firstSize(type: WidgetType, form: Form, small: boolean, fits?: Size): Size {
-  const usual = freshWidget(type, form, 'x'), w = Math.min(usual.w, 4), h = Math.min(usual.h, 4);
+export function firstSize(type: WidgetType, form: Form, small: boolean): Size {
   if (small) return type === 'media' ? [2, 1] : [1, 1];
-  if (!fits) return [w, h];
-  // A small place is there to be filled.
-  return offered.find(([a, b]) => a <= fits[0] && b <= fits[1] && (fits[0] * fits[1] <= 4 || (a <= w && b <= h))) ?? [1, 1];
+  const usual = freshWidget(type, form, 'x');
+  return [Math.min(usual.w, 4), Math.min(usual.h, 4)];
 }
 /** The same widget apart: with ids of its own, and wherever there is room. */
 export const doubled = (w: Placed): Placed => ({ ...w, id: crypto.randomUUID(), at: undefined, up: undefined, ...(w.stack && { stack: w.stack.map((x) => ({ ...x, id: crypto.randomUUID() })) }) });

@@ -7,6 +7,7 @@
   import Picker from './Picker.svelte';
   import Sheet from './Sheet.svelte';
   import { openSettings } from './setup.ts';
+  import UpdateRow from './UpdateRow.svelte';
 
   /** How the panel speaks, looks and rests. What it may do on the PC is chosen on the PC. */
   interface Props { settings: Settings; lyrics: boolean; t: T; say: (text: string) => void; setLyrics: (on: boolean) => Promise<boolean>; onclose: () => void }
@@ -29,7 +30,7 @@
 {/snippet}
 
 <Sheet title={t('general')} {t} {onclose}>
-  {#snippet tools()}<button class="soft" onclick={() => openSettings('general', t)}>{t('settingsOnPc')}</button>{/snippet}
+  {#snippet tools()}<button class="soft" data-onpc onclick={() => openSettings('general', t)}>{t('settingsOnPc')}</button>{/snippet}
   <div class="rows">
     {@render choice('language', s.lang, [['es', 'Español'], ['en', 'English']], (v) => set({ lang: v as Settings['lang'] }))}
     {@render choice('units', s.units, [['C', '°C'], ['F', '°F']], (v) => set({ units: v as Settings['units'] }))}
@@ -44,6 +45,8 @@
     <div class="row"><span><b>{t('restScreen')}</b><small>{t('restHelp')}</small></span><Picker title={t('restScreen')} help={t('restHelp')} value={s.rest} options={restMinutes.map((n): [number, string] => [n, minutes(n)])} {t} onpick={(rest) => set({ rest })} /></div>
     <label class="row"><span><b>{t('vibrateSetting')}</b><small>{t('vibrateHelp')}</small></span><input type="checkbox" role="switch" checked={s.vibrate !== false} onchange={(e) => set({ vibrate: e.currentTarget.checked })} /></label>
     <label class="row"><span><b>{t('lyricsOn')}</b><small>{t('lyricsHelp')}</small></span><input type="checkbox" role="switch" checked={lyrics} onchange={async (e) => { if (!(await setLyrics(e.currentTarget.checked))) say(t('actionFailed')); }} /></label>
+    <label class="row"><span><b>{t('updatesSetting')}</b><small>{t('updatesHelp')}</small></span><input type="checkbox" role="switch" checked={s.updates !== false} onchange={(e) => set({ updates: e.currentTarget.checked })} /></label>
+    <UpdateRow {t} lang={s.lang} />
     <div class="row again"><span><b>{t('tutorial')}</b><small>{t('tutorialHelp')}</small></span><button class="soft" onclick={() => dispatchEvent(new Event('phonedeck-guide'))}>{t('tutorialAgain')}</button></div>
     <AutoBackup {t} lang={s.lang} path="/api/edit/backup" onphone />
   </div>

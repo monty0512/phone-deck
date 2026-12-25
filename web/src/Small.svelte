@@ -64,7 +64,8 @@
   import { chosenServices, healthOf } from './services.ts';
   import { tap } from './signal.ts';
   import { longPress } from './sortable.ts';
-  import { arrange, chosenLeagues, readScoreboard, scoreboardUrl, type Match } from './sports.ts';
+  import { chosenLeagues } from './sports.ts';
+  import { agenda, chief, matches } from './matches.svelte.ts';
 
   /** A widget in one or two cells: one thing to see or to press. A tap does it, or opens the whole widget; holding it always opens it. */
   interface Props {
@@ -78,7 +79,7 @@
   let open = $state(false);
 
   // ---- What does not come with the PC's readings ----
-  let parcels = $state.raw<Parcel[]>([]), matches = $state.raw<Match[]>([]), speed = $state.raw<SpeedState | null>(null), troubled = $state<number | null>(null), screens = $state.raw<ScreenInfo[]>([]);
+  let parcels = $state.raw<Parcel[]>([]), speed = $state.raw<SpeedState | null>(null), troubled = $state<number | null>(null), screens = $state.raw<ScreenInfo[]>([]);
   let news = $state.raw<Item[]>([]), quote = $state.raw<Market['quotes'][number] | null>(null), many = $state<number | null>(null);
   $effect(() => {
     const { type, source, text } = w;
@@ -96,10 +97,7 @@
       const { rows } = await api<{ rows?: AiUsageRow[] }>('GET', '/api/ai/history'), d = new Date(), today = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
       if (rows) many = rows.filter((x) => x.day === today).reduce((n, x) => n + x.tokens, 0);
     }, () => (many === null ? 3000 : 5 * 60_000));
-    if (type === 'sports') return every(async () => {
-      const got = await Promise.allSettled(chosenLeagues(source).map(async (l) => readScoreboard(l, (await fetchJson<unknown>(scoreboardUrl(l))).data)));
-      matches = arrange(got.flatMap((g) => (g.status === 'fulfilled' ? g.value : [])), text);
-    }, () => (matches[0]?.state === 'in' ? 30_000 : 5 * 60_000));
+    if (type === 'sports' && !live.settings?.fans?.length) return matches.show(chosenLeagues(source).map((l) => l.id));
   });
   $effect(() => { if (w.type === 'pomodoro') pomodoro.tick(now); });
   onMount(() => { if (w.type !== 'pomodoro') return; const begin = () => pomodoro.begin(); addEventListener('pomodoro', begin); return () => removeEventListener('pomodoro', begin); });
@@ -175,9 +173,10 @@
       case 'timer': { const x = live.timer; return { icon: PowerClock, name: x ? t(`timer_${x.action}` as Parameters<T>[0]) : name, value: x ? (x.at ? span(x.at - now) : '♪') : undefined, on: !!x }; }
       case 'parcels': return { icon: Package, name: parcels.length === 1 && parcels[0].name ? parcels[0].name : parcels.length ? t('w_parcels') : name, value: parcels.length > 1 ? String(parcels.length) : undefined };
       case 'sports': {
-        const m = matches[0];
+        const fans = live.settings?.fans ?? [], m = chief(agenda(fans.length ? fans.map((f) => matches.of(f)) : chosenLeagues(w.source).map((l) => matches.board(l.id)?.list ?? [])), now);
+        if (m?.title) return { icon: Ball, name: m.title, value: m.state === 'pre' ? hour(m.when) : undefined, on: m.state === 'in' };
         if (!m?.home || !m.away) return { icon: Ball, name };
-        return { icon: Ball, name: `${m.home.short}-${m.away.short}`, value: m.state === 'pre' ? hour(m.when) : `${m.home.score}-${m.away.score}`, on: m.state === 'in' };
+        return { icon: Ball, name: `${m.home.short}-${m.away.short}`, value: m.state === 'pre' ? hour(m.when) : m.home.score ? `${m.home.score}-${m.away.score}` : undefined, on: m.state === 'in' };
       }
       case 'copilot': case 'codex': return { icon: ofWidget[w.type], name: w.title || widgetName(w.type, t), ...quota(live.ai?.[w.type]?.quotas) };
       case 'mixer': return { icon: volume?.muted ? VolumeOff : VolumeOn, name: w.title || t(volume?.muted ? 'muted' : 'volume'), value: volume && !volume.muted ? pct(volume.volume) : undefined, tone: volume?.muted ? 'bad' : undefined };

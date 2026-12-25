@@ -17,11 +17,11 @@ const version = (JSON.parse(read('package.json')) as { version: string }).versio
 const nothingNew: string[] = [];
 /** Where each widget is taught or told about. A new kind of widget has to be put here, and in its lesson. */
 const taughtIn: Record<string, WidgetType[]> = {
-  computers: ['computers'], home: ['now', 'glance', 'vitals', 'clock', 'weather', 'cpu', 'gpu', 'mem', 'net', 'ping', 'disk', 'cpuChart', 'gpuChart', 'memDetail', 'netChart', 'disks', 'procs', 'speed', 'temp', 'machine'],
-  buttons: ['button', 'buttons', 'system', 'capture'], volume: ['mixer', 'volume', 'output', 'screens'], microphone: ['mic', 'micMeter'], music: ['media', 'player', 'lyrics', 'visualizer'],
+  computers: ['computers'], clock: ['clock'], sports: ['sports'], join: ['stack'], home: ['now', 'glance', 'vitals', 'weather', 'cpu', 'gpu', 'mem', 'net', 'ping', 'disk', 'cpuChart', 'gpuChart', 'memDetail', 'netChart', 'disks', 'procs', 'speed', 'temp', 'machine'],
+  buttons: ['button', 'buttons', 'system', 'capture'], knob: ['knob'], volume: ['mixer', 'volume', 'output', 'screens'], microphone: ['mic', 'micMeter'], music: ['media', 'player', 'lyrics', 'visualizer'],
   games: ['games', 'game', 'discord', 'chat', 'obs'], calendar: ['calendar'], meeting: ['meeting'], desk: ['windows', 'clipboard', 'files', 'notes'], live: ['app'],
-  news: ['news', 'market', 'sports', 'parcels', 'tasks', 'translator', 'pomodoro', 'frame', 'home', 'note'], chat: ['ask', 'claude', 'copilot', 'codex', 'github', 'usage'], approve: ['agents'], notices: ['status'],
-  size: ['stack'], settings: ['config'], profiles: ['profiles', 'timer'], lock: ['lock'],
+  news: ['news', 'market', 'parcels', 'tasks', 'translator', 'pomodoro', 'frame', 'home', 'note'], chat: ['ask', 'claude', 'copilot', 'codex', 'github', 'usage'], approve: ['agents'], notices: ['status'],
+  settings: ['config'], profiles: ['profiles', 'timer'], lock: ['lock'],
 };
 
 test('no feature without a lesson', () => {
@@ -38,7 +38,8 @@ test('no feature without a lesson', () => {
 
 test('who gets which lessons', () => {
   assert.equal(lessonsSince('', true).length, lessons.length);
-  assert.deepEqual(lessonsSince('0.5.0', true).map((l) => l.id), ['wake', 'microphone', 'calendar', 'live', 'updates']);
+  assert.deepEqual(lessonsSince('0.5.0', true).map((l) => l.id), ['wake', 'carousel', 'clock', 'knob', 'microphone', 'calendar', 'live', 'sports', 'result', 'add', 'around', 'join', 'size', 'sections', 'order', 'drop', 'maker', 'onpc', 'updates', 'look']);
+  assert.deepEqual(lessonsSince('0.6.1', false).map((l) => l.id), ['carousel', 'clock', 'knob', 'sports', 'result', 'add', 'around', 'join', 'size', 'sections', 'order', 'drop', 'maker', 'onpc', 'look']);
   assert.ok(lessonsSince('', false).length > 20 && lessonsSince('', false).every((l) => !l.app));
   assert.deepEqual(lessonsSince(version, true), []);
 });
@@ -112,7 +113,7 @@ test('the tutorial with a finger', { skip, timeout: process.env.CI ? 400_000 : 1
   const tap = async (x: number, y: number, ms = 40) => { await p.touch('touchStart', x, y); await p.wait(ms); await p.touch('touchEnd'); };
   const saying = (id: string, n = 0) => until(`document.querySelector('.guide .words').textContent.includes(${JSON.stringify(lessons.find((l) => l.id === id)!.moves[n].say[0])})&&document.querySelector('.ring')`);
   const done = () => until("document.querySelector('.guide.done')");
-  const jump = async (id: string) => { while (!(await p.run<boolean>(`document.querySelector('.guide .words').textContent.includes(${JSON.stringify(lessons.find((l) => l.id === id)!.moves[0].say[0])})`))) { await p.run("(document.querySelector('.guide.done .go')??document.querySelector('.guide .go:not(:disabled)'))?.click()"); await p.wait(150); } await saying(id); await p.wait(350); };
+  const jump = async (id: string) => { while (!(await p.run<boolean>(`document.querySelector('.guide .words').textContent.includes(${JSON.stringify(lessons.find((l) => l.id === id)!.title[0])})`))) { await p.run("(document.querySelector('.guide.done .go')??document.querySelector('.guide .go:not(:disabled)'))?.click()"); await p.wait(150); } await saying(id); await p.wait(350); };
   const slide = async (x: number, y: number, tx: number, ty: number, hold = 0) => { await p.touch('touchStart', x, y); await p.wait(hold); for (let i = 1; i <= 12; i++) { await p.touch('touchMove', x + (tx - x) * i / 12, y + (ty - y) * i / 12); await p.wait(20); } await p.wait(120); await p.touch('touchEnd'); };
   try {
     await p.run(`[...document.querySelectorAll('.choices button')].find(b=>b.textContent.includes('El panel')).click()`);
@@ -125,7 +126,7 @@ test('the tutorial with a finger', { skip, timeout: process.env.CI ? 400_000 : 1
     await jump('edit'); [x, y] = await ring(); await tap(x, y); await p.wait(300); assert.equal(await p.run("!!document.querySelector('.guide.done')||!!document.querySelector('.editor')"), false, 'a tap is not a hold');
     await tap(x, y, 900); await saying('edit', 1); await p.wait(400);
     [x, y] = await ring(); await slide(x, y, 400, await p.run<number>('document.body.clientHeight-30'), 400); await done();
-    await jump('size'); [x, y] = await ring(); await tap(x, y); await saying('size', 1); await p.wait(300); [x, y] = await ring(); await tap(x, y); await saying('size', 2); await p.wait(300); [x, y] = await ring(); await tap(x, y); await done();
+    await jump('size'); [x, y] = await ring(); await tap(x, y); await saying('size', 1); await p.wait(300); [x, y] = await ring(); await tap(x, y); await saying('size', 2); await p.wait(400); [x, y] = await ring(); await tap(x, y); await done();
     await jump('lock'); [x, y] = await ring(); await tap(x, y); await saying('lock', 1); await p.wait(300); [x, y] = await ring(); await tap(x, y, 1100); await done();
     // Back goes to the lesson before, and never out.
     const cancelled = await p.run<boolean>("!dispatchEvent(new Event('phonedeck-menu',{cancelable:true}))"); assert.equal(cancelled, true); await saying('profiles');

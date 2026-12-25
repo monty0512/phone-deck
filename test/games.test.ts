@@ -71,3 +71,22 @@ for (const size of [[850, 390], [390, 800]] as [number, number][]) test(`games b
   } finally { await p.stop(); pc.stop(); }
 });
 
+
+test('without the permission to count frames, every size says how to turn FPS on', { skip, timeout: 60_000 }, async () => {
+  const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
+  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
+  const fits = `[...document.querySelectorAll('.game')].map((g)=>{const a=g.querySelector('.allow')?.getBoundingClientRect(),b=g.closest('.box').getBoundingClientRect(),n=g.querySelector('.name').getBoundingClientRect();return !!a&&a.width>30&&a.left>=b.left-1&&a.right<=b.right+1&&a.bottom<=b.bottom+1&&a.top>=n.bottom-1&&!g.querySelector('.fps')?.offsetParent})`;
+  try {
+    pc.online(() => undefined);
+    pc.show([{ id: 'g', name: 'Juegos', fine: true, tablet: [], phone: [{ ...place('a', 'game', 4, 4), h: 4 }, { ...place('b', 'game', 2, 2), h: 2 }, { ...place('c', 'game', 2, 4), h: 4 }] }]);
+    await p.size(850, 390); await p.open(pc.url); await until("document.querySelectorAll('.game').length===3");
+    for (const [fps, text] of [[{ value: null, denied: true }, 'Activar FPS'], [{ value: null, denied: true, waiting: true }, 'cierra sesión en Windows']] as const) {
+      pc.says({ fps }); await until(`[...document.querySelectorAll('.game .allow')].filter((x)=>x.textContent.includes('${text}')).length===3`);
+      if (shots) fs.writeFileSync(`${shots}/fps-${text.slice(0, 3)}.png`, await p.picture());
+      assert.deepEqual(await p.run(fits), [true, true, true], text);
+    }
+    pc.says({ fps: { value: 118, denied: false } }); await until("[...document.querySelectorAll('.game .fps b')].filter((x)=>x.textContent==='118').length===3");
+    assert.equal(await p.run("document.querySelectorAll('.game .allow').length"), 0);
+    assert.deepEqual(p.errors, []);
+  } finally { await p.stop(); pc.stop(); }
+});

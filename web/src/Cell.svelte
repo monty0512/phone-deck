@@ -49,6 +49,10 @@
   import Player from './Player.svelte';
   import ConfigHome from './ConfigHome.svelte';
   import { lookOf } from './looks.ts';
+  import { heroOf } from './hero.ts';
+  import { withMatches } from './matches.svelte.ts';
+  import { openClock } from './clocks.svelte.ts';
+  import Knob from './Knob.svelte';
   import LiveApp from './LiveApp.svelte';
   import { setLyrics } from './edits.ts';
 
@@ -67,6 +71,13 @@
   const partial: Placed['type'][] = ['mixer', 'computers', 'agents', 'ask', 'games', 'meeting', 'system', 'chat', 'notes', 'windows', 'tasks', 'procs', 'market', 'disks', 'usage', 'github', 'claude', 'copilot', 'codex', 'parcels', 'sports', 'status', 'calendar', 'profiles', 'screens', 'vitals', 'machine', 'note', 'news'];
   let whole = $state(false);
   const brief = $derived(!small && (tallOf(w, shape) <= 2 || spanOf(w, shape) <= 2) && partial.includes(w.type));
+  /** The hour, wherever it is, opens the clock. */
+  const hours = (node: HTMLElement) => {
+    const cell = node.closest('[inert]') ? null : node.closest('article');
+    const press = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('button, a, input, [role="dialog"]')) openClock(); };
+    cell?.addEventListener('click', press);
+    return { destroy: () => cell?.removeEventListener('click', press) };
+  };
   const opens = (node: HTMLElement) => {
     // In the editor and in the gallery nothing opens.
     const cell = node.closest('[inert]') ? null : node.closest('article');
@@ -81,11 +92,14 @@
 <svelte:boundary onerror={(e) => console.error(e)}>
 {#if live.snap && live.settings}
   {#if brief}<i hidden use:opens></i>{/if}
+  {#if w.type === 'clock' || (w.type === 'now' && heroOf(live.snap, live.calendar, now) === 'clock')}<i hidden use:hours></i>{/if}
   {#if whole}<FullView {w} {live} {t} {now} {armed} {sure} {act} {say} {onkill} onclose={() => (whole = false)} />{/if}
   {#if w.type === 'stack'}
     <Stack {w} {shape} {live} {t} {now} {armed} {showing} {sure} {act} {say} {onkill} />
   {:else if small && w.type === 'capture'}
     <Shot title={w.title} lang={live.settings.lang} {t} {say}>{#snippet mini(take, busy)}<Small {w} cols={span} rows={tallOf(w, shape)} {live} {t} {now} {armed} {sure} {act} {say} {onkill} press={take} {busy} />{/snippet}</Shot>
+  {:else if w.type === 'knob'}
+    <Knob title={w.title} source={w.source} s={live.snap} {t} {now} {act} />
   {:else if w.type === 'app'}
     <LiveApp {w} {live} {t} {act} {say} />
   {:else if small && w.type !== 'button' && !(w.type === 'frame' && w.source)}
@@ -125,7 +139,7 @@
   {:else if w.type === 'tasks'}
     <Tasks title={w.title} lang={live.settings.lang} {t} {now} {act} {say} {onkill} />
   {:else if w.type === 'calendar'}
-    <Calendar {w} view={live.calendar} lang={live.settings.lang} {t} {now} {act} {say} />
+    <Calendar {w} view={withMatches(live.calendar, live.settings.fans)} lang={live.settings.lang} {t} {now} {act} {say} />
   {:else if w.type === 'meeting'}
     <Meeting title={w.title} s={live.snap} view={live.calendar} notes={live.notes} lang={live.settings.lang} {t} {now} {act} {say} />
   {:else if w.type === 'game'}
@@ -147,7 +161,7 @@
   {:else if w.type === 'parcels'}
     <Parcels title={w.title} {t} {say} />
   {:else if w.type === 'sports'}
-    <Sports title={w.title} leagues={w.source} teams={w.text} lang={live.settings.lang} {now} {t} {say} />
+    <Sports title={w.title} leagues={w.source} teams={w.text} fans={live.settings.fans ?? []} lang={live.settings.lang} {now} {t} {say} />
   {:else if w.type === 'home'}
     <Home title={w.title} text={w.text} {t} {say} />
   {:else if w.type === 'translator'}

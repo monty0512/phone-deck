@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sure } from './sure.ts';
   import Down from '@tabler/icons-svelte/icons/arrow-down';
   import Up from '@tabler/icons-svelte/icons/arrow-up';
   import Plus from '@tabler/icons-svelte/icons/plus';
@@ -144,7 +145,7 @@
   function tie(a: { exe: string; app: string }) { picking = false; void setApps([...(group.apps ?? []), { app: a.exe, name: a.app }]); }
 
   async function removeGroup() {
-    if (group.buttons.length && !confirm(t('removeGroupAsk', { name: group.name }))) return;
+    if (group.buttons.length && !(await sure(t, t('removeGroupAsk', { name: group.name })))) return;
     draft = null;
     await store(groups.filter((g) => g.id !== group.id));
   }
@@ -170,7 +171,7 @@
     });
   }
   async function removeDraft() {
-    if (!confirm(t('removeButtonAsk', { name: draft!.name }))) return;
+    if (!(await sure(t, t('removeButtonAsk', { name: draft!.name })))) return;
     const gone = draft!.id;
     await store(withButtons(group.buttons.filter((b) => b.id !== gone)), () => (draft = null));
   }

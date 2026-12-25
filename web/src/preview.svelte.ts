@@ -32,7 +32,7 @@ export function available(live: Live, type: string): boolean {
     case 'glance': case 'meeting': return !!live.calendar?.events.length;
     case 'weather': return !!s?.weather;
     case 'mic': return !!s?.audio?.mic || s?.levels?.micMuted != null;
-    case 'volume': case 'output': case 'mixer': return !!s?.audio;
+    case 'volume': case 'knob': case 'output': case 'mixer': return !!s?.audio;
     default: return true;
   }
 }

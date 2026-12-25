@@ -2,6 +2,7 @@
   import Download from '@tabler/icons-svelte/icons/download';
   import Restore from '@tabler/icons-svelte/icons/restore';
   import { makeBackup, readBackup, restoreSteps, type Backup } from '../../shared/backup.ts';
+  import { picturesOf } from '../../shared/pictures.ts';
   import type { Parcel } from '../../shared/packages.ts';
   import type { Profiles } from '../../shared/profiles.ts';
   import { groupsOf, systems } from '../../shared/systems.ts';
@@ -26,7 +27,8 @@
 
   async function now(): Promise<{ state: AdminState; backup: Backup; profiles: Profiles; parcels: Parcel[] }> {
     const [state, profiles, parcels] = await Promise.all([api<AdminState>('GET', '/api/admin/state'), api<Profiles>('GET', '/api/profiles'), api<Parcel[]>('GET', '/api/parcels')]);
-    return { state, profiles, parcels, backup: makeBackup(state, profiles.list, parcels, state.phone ?? '', Date.now()) };
+    const pictures = Object.fromEntries((await Promise.all(picturesOf(state.settings.themes).map((id) => api<{ data: string }>('GET', `/api/pictures?id=${id}`).then(({ data }) => [[id, data]], () => [])))).flat());
+    return { state, profiles, parcels, backup: makeBackup(state, profiles.list, parcels, state.phone ?? '', Date.now(), pictures) };
   }
 
   async function save() {
@@ -42,7 +44,7 @@
     if (picker) picker.value = '';
     if (!file) return;
     note = '';
-    found = file.size < 5_000_000 ? readBackup(await file.text()) : null;
+    found = file.size < 20_000_000 ? readBackup(await file.text()) : null;
     if (!found) tell('backupBad', true);
   }
   async function restore() {

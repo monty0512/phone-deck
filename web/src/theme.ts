@@ -1,6 +1,7 @@
 import type { Placed } from '../../shared/layout.ts';
 import { blurred, blurVars, mix } from './blur.ts';
 import type { Colors } from './cover.ts';
+import { behind } from './palette.ts';
 import { builtInThemes, type CustomTheme, type Settings } from '../../shared/types.ts';
 
 /** Black or white, whichever reads better on the colour. */
@@ -30,9 +31,13 @@ const curves = (radius: number): Record<string, string> => ({
   '--radius': `${radius}px`, '--round': String(Math.min(1, +(radius / 14).toFixed(2))), '--pill': radius < 6 ? `${radius}px` : '999px', '--icon': radius < 6 ? `${radius * 2}%` : '23%',
 });
 
+/** The background of a theme with a picture; pictures.svelte.ts says how, where there is a page to draw on. */
+let pictureOf = (_: CustomTheme, _small: boolean) => '';
+export const drawPictures = (how: typeof pictureOf): void => { pictureOf = how; };
+
 /** Every colour the panel uses, worked out from the four a custom theme chooses. */
-export function themeVars(c: CustomTheme): Record<string, string> {
-  if (c.blur) return { ...blurVars(c.blur, c.accent), ...curves(c.radius) };
+export function themeVars(c: CustomTheme, small = false): Record<string, string> {
+  if (c.blur) { const vars = blurVars(behind(c.blur, c.photo), c.accent), picture = pictureOf(c, small); return { ...vars, ...(picture && { '--backdrop': picture }), ...curves(c.radius) }; }
   const light = textOn(c.bg) !== '#fff';
   return {
     '--bg': c.bg, '--card': c.card, '--text': c.text, '--accent': c.accent, '--on-accent': textOn(c.accent),

@@ -6,12 +6,14 @@
   import { widgetName } from './library.ts';
   import type { Live } from './live.svelte.ts';
   import { minis } from './minis.ts';
+  import { openClock } from './clocks.svelte.ts';
   import WeatherFull from './WeatherFull.svelte';
   import Popup from './Popup.svelte';
 
   /** A small widget opened: its whole version, in a window. */
   interface Props { w: Placed; live: Live; t: T; now: number; armed: string; sure: (key: string) => boolean; act: <R = { ok: boolean }>(path: string, body: object) => Promise<R | null>; say: (text: string) => void; onkill: (p: Proc) => void; onclose: () => void }
   let { w, live, t, now, armed, sure, act, say, onkill, onclose }: Props = $props();
+  $effect(() => { if (w.type === 'clock') { openClock(); onclose(); } });
   const mini = $derived(minis[w.type]);
   const type = $derived(mini?.full ?? w.type);
   const large = $derived<Placed>({ ...place(`full-${w.id}`, type, 8), h: 4, look: mini?.look ?? (type === w.type ? w.look : ''), plain: true, ...(type === w.type && { source: w.source, text: w.text }) });
@@ -19,7 +21,7 @@
 
 {#if type === 'weather' && live.snap?.weather && live.settings}
   <WeatherFull weather={live.snap.weather} units={live.settings.units} lang={live.settings.lang} {t} {now} {onclose} />
-{:else}
+{:else if type !== 'clock'}
 <Popup wide tall title={w.title || widgetName(type, t)} closeLabel={t('close')} {onclose}>
   <div class="screen full"><section class="grid split"><article class="cell plain" data-type={type}>
     <Cell w={large} shape={{ form: 'phone', columns: 8 }} {live} {t} {now} {armed} {sure} {act} {say} {onkill} />

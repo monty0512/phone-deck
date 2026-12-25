@@ -30,13 +30,13 @@ import java.util.function.IntPredicate;
 import javax.net.ssl.HttpsURLConnection;
 
 /**
- * Newer versions of this app: once a day it asks GitHub, which learns only that someone looked. The file is downloaded only when it is asked for,
+ * Newer versions of this app: every six hours it asks GitHub, which learns only that someone looked. The file is downloaded only when it is asked for,
  * has to be the very one that was published and signed like this app, and it is Android who installs it, after asking.
  */
 final class Updates {
     static final String PAGE = "https://github.com/monty0512/phone-deck/releases/latest";
     private static final String API = "https://api.github.com/repos/monty0512/phone-deck/releases/latest", FILES = "https://github.com/monty0512/phone-deck/releases/download/";
-    private static final long EVERY = 24 * 3600_000L, RETRY = 3600_000L, MOST = 100_000_000L;
+    private static final long EVERY = 6 * 3600_000L, RETRY = 3600_000L, MOST = 100_000_000L;
     private static volatile long tried;
 
     private Updates() { }
@@ -67,23 +67,35 @@ final class Updates {
     }
     /** The newer version there is: {version, url, size, sha, es, en}; null if this is the last one, or if it was asked not to tell. */
     static JSONObject waiting(Context c, SharedPreferences prefs) {
-        JSONObject k = kept(prefs);
-        return wanted(prefs) && newer(k.optString("version"), mine(c)) ? k : null;
+        return wanted(prefs) ? newest(c, prefs) : null;
     }
+    /** The same, for who asks by hand: also when it was asked not to tell. */
+    static JSONObject newest(Context c, SharedPreferences prefs) {
+        JSONObject k = kept(prefs);
+        return newer(k.optString("version"), mine(c)) ? k : null;
+    }
+    /** When GitHub last answered; 0 if it never did. */
+    static long at(SharedPreferences prefs) { return kept(prefs).optLong("at"); }
 
-    /** Looks, once a day; after a failure, once an hour. Never on the main thread. */
+    /** Looks, every six hours; after a failure, once an hour. Never on the main thread. */
     static void check(Context c, SharedPreferences prefs) {
         long now = System.currentTimeMillis();
         if (!wanted(prefs) || Math.abs(now - kept(prefs).optLong("at")) < EVERY || Math.abs(now - tried) < RETRY) return;
-        tried = now;
+        look(prefs);
+    }
+    /** Looks right now: whether GitHub answered. Never on the main thread. */
+    static boolean look(SharedPreferences prefs) {
+        long now = tried = System.currentTimeMillis();
         try {
             HttpsURLConnection h = open(API);
             try {
-                if (h.getResponseCode() != 200) return;
+                if (h.getResponseCode() != 200) return false;
                 JSONObject r = read(new String(all(h.getInputStream(), 2_000_000), StandardCharsets.UTF_8));
-                if (r != null) prefs.edit().putString("update", r.put("at", now).toString()).apply();
+                if (r == null) return false;
+                prefs.edit().putString("update", r.put("at", now).toString()).apply();
+                return true;
             } finally { h.disconnect(); }
-        } catch (IOException | JSONException e) { /* without internet it waits */ }
+        } catch (IOException | JSONException e) { return false; /* without internet it waits */ }
     }
 
     /** What matters of GitHub's answer; null if it is not about a version that is out. */

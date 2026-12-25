@@ -6,9 +6,9 @@
   import type { T } from './i18n.ts';
 
   /** A window over the panel: dims the rest, closes with its X, the back of the screen, a tap outside or Escape. */
-  interface Props { title: string; closeLabel: string; wide?: boolean; /** As tall as it may be, so it does not change with what it shows. */ tall?: boolean; /** A tap outside does not close it. */ firm?: boolean; /** With changes not saved: it asks before closing, with these words. */ dirty?: boolean; t?: T; onclose: () => void; /** One step back inside the window: an arrow takes the place of the X. */ onback?: () => void;
+  interface Props { title: string; closeLabel: string; wide?: boolean; /** For a whole section of the settings. */ huge?: boolean; /** As tall as it may be, so it does not change with what it shows. */ tall?: boolean; /** A tap outside does not close it. */ firm?: boolean; /** With changes not saved: it asks before closing, with these words. */ dirty?: boolean; t?: T; onclose: () => void; /** One step back inside the window: an arrow takes the place of the X. */ onback?: () => void;
     children: Snippet; tools?: Snippet; /** In place of the title. */ lead?: Snippet; /** Stays in sight under what slides. */ foot?: Snippet; /** A picture that fills the window, under everything. */ behind?: Snippet }
-  let { title, closeLabel, wide = false, tall = false, firm = false, dirty = false, t, onclose, onback, children, tools, lead, foot, behind }: Props = $props();
+  let { title, closeLabel, wide = false, huge = false, tall = false, firm = false, dirty = false, t, onclose, onback, children, tools, lead, foot, behind }: Props = $props();
   const leaving = new Leaving(() => !onback && dirty && !!t, () => (onback ?? onclose)());
 
   /** Moves the window to the page itself, so no widget's own clipping or movement can hold it. */
@@ -20,13 +20,13 @@
     return { destroy: () => { node.remove(); if (!document.querySelector('body > .back')) document.documentElement.classList.remove('covered'); } };
   }
   /** With one window over another, Escape and Back are for the one on top. */
-  const onTop = () => !!place && [...document.querySelectorAll('body > .back')].at(-1) === place;
+  const onTop = () => !!place && [...document.querySelectorAll('body > .back')].at(-1) === place && !document.querySelector('body > .matchfull');
   const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && onTop()) leaving.back(); };
 </script>
 
 <svelte:window onkeydown={key} />
 <div class="back" bind:this={place} use:portal role="presentation" onpointerdown={(e) => { if (!firm && e.target === e.currentTarget) leaving.leave(); }}>
-  <div class="pop" class:wide class:tall class:picture={behind} role="dialog" aria-modal="true" aria-label={title}>
+  <div class="pop" class:wide class:huge class:tall class:picture={behind} role="dialog" aria-modal="true" aria-label={title}>
     {@render behind?.()}
     <div class="head">
       {#if onback}<button class="step" aria-label={closeLabel} onclick={leaving.leave}><Back size="1.3em" /></button>{/if}
@@ -52,6 +52,7 @@
     background: linear-gradient(var(--card), var(--card)), var(--bg); border: 1px solid var(--line); border-radius: calc(var(--radius, calc(16px * var(--round))) * 1.1);
     box-shadow: 0 14px 40px rgb(0 0 0 / .5); }
   .pop.wide { width: min(44rem, 100%); }
+  .pop.huge { width: min(74rem, 100%); }
   .pop.tall { height: min(34rem, 100%); }
   .picture { position: relative; overflow: hidden; color: #fff; --text: #fff; --muted: #dfe6f0; }
   .picture > .head, .picture > .body { position: relative; }

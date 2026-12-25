@@ -1,4 +1,5 @@
-import { builtIn, finePage, inside, looks, maxColumns, maxStack, placedDefaults, turns, widgetTypes, type Cells, type Page, type Placed } from '../shared/layout.ts';
+import { builtIn, finePage, inside, looks, maxColumns, maxStack, pageIcons, placedDefaults, turns, widgetTypes, type Cells, type Page, type Placed } from '../shared/layout.ts';
+import { maxKept } from '../shared/readypages.ts';
 import { buttonLook, id, isBool, items, shape, text } from './control.ts';
 import type { From } from '../shared/actions.ts';
 import type { Button, Group, GroupApp, Step } from '../shared/types.ts';
@@ -30,6 +31,8 @@ export function readPages(v: unknown): Page[] {
   };
   const pages = items<Page>(v, Infinity, 'pages', (raw, at) => { const p = raw && Array.isArray(raw.phone) && Array.isArray(raw.tablet) ? finePage(raw) : raw; return ({
     ...shape<Pick<Page, 'id' | 'name'>>(p, { id, name: text(30, builtIn.includes(p?.id) ? 0 : 1) }, at),
+    // One that came with a later version is left out, not refused.
+    ...(pageIcons.includes(p.icon) ? { icon: p.icon } : {}),
     ...(p.fit === undefined ? {} : shape<Pick<Page, 'fit'>>(p, { fit: isBool }, at)),
     ...(p.grid === undefined ? {} : { grid: shape<NonNullable<Page['grid']>>(p.grid, Object.fromEntries(Object.keys(p.grid ?? {}).filter((k) => k === 'phone' || k === 'tablet').map((k) => [k, isCells])), `${at}.grid`) }),
     phone: widgets(p.phone, `${at}.phone`),
@@ -39,6 +42,9 @@ export function readPages(v: unknown): Page[] {
   if (!pages.length || new Set(pages.map((p) => p.id)).size !== pages.length) throw new Error('pages');
   return pages;
 }
+
+/** The pages someone kept apart: none at all is fine too. */
+export const readKept = (v: unknown): Page[] => { if (Array.isArray(v) && v.length > maxKept) throw new Error('pages'); return Array.isArray(v) && !v.length ? [] : readPages(v); };
 
 /** Whether any page can show Claude Code's questions. */
 export const canAnswer = (pages: Page[]) => pages.some((p) => inside([...p.phone, ...p.tablet]).some((w) => w.type === 'agents'));

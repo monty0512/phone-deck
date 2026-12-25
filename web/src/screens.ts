@@ -1,4 +1,4 @@
-import type { Placed, Spotted } from '../../shared/layout.ts';
+import type { Form, Page, Placed, Spotted } from '../../shared/layout.ts';
 import { isUpright, spanOf, tallOf, type Shape } from './layout.ts';
 
 /**
@@ -237,15 +237,34 @@ export function putFree(list: Placed[], w: Placed, shape: Shape, rows: number, s
   return putAt(held, w, shape, rows, screens.length, 0, 0, cols, h);
 }
 
-/** The largest free place that has a cell in it (all from 0). Among equals, the widest. */
-export function holeAt({ spots, rows }: Screen, columns: number, x: number, y: number): { x: number; y: number; w: number; h: number } | null {
-  const board = new Board(columns, rows, spots);
-  let best: { x: number; y: number; w: number; h: number } | null = null;
-  for (let j = 0; j <= y; j++) for (let i = 0; i <= x; i++) for (let h = y - j + 1; j + h <= rows; h++) for (let w = columns - i; w > x - i; w--) {
-    if (best && (w * h < best.w * best.h || (w * h === best.w * best.h && w <= best.w))) break;
-    if (board.free(i, j, w, h)) { best = { x: i, y: j, w, h }; break; }
+/** A page with one more widget over the free cell that was touched, or in the nearest way it fits around it; with no room there, wherever there is. */
+export function putIn(list: Placed[], w: Placed, shape: Shape, rows: number, s: number, x: number, y: number): Placed[] {
+  const held = pinned(list, shape, rows), here = drawn(held, shape, rows, true)[s] ?? { spots: [], rows }, board = new Board(shape.columns, here.rows, here.spots);
+  const cols = Math.min(spanOf(w, shape), shape.columns), h = Math.min(tallOf(w, shape), here.rows);
+  for (let j = y; j > y - h; j--) for (let i = x; i > x - cols; i--) if (board.free(i, j, cols, h)) return putAt(held, w, shape, rows, s, i, j, cols, h);
+  return putFree(list, w, shape, rows, s);
+}
+
+/** Widgets whose screens may have others missing between them, with those screens one after another from the first. */
+function closeUp(list: Placed[]): Placed[] {
+  for (const k of ['at', 'up'] as const) {
+    const used = [...new Set(list.flatMap((w) => (w[k] ? [w[k]!.s] : [])))].sort((a, b) => a - b);
+    list = list.map((w) => (w[k] ? { ...w, [k]: { ...w[k]!, s: used.indexOf(w[k]!.s) } } : w));
   }
-  return best;
+  return list;
+}
+/** A section cut in two: from the screen `s` on, what it has goes to another one, right after. Only on this kind of device: the other keeps its own. */
+export function splitPage(pages: Page[], id: string, form: Form, shape: Shape, rows: number, s: number, fresh: Pick<Page, 'id' | 'name'>): Page[] {
+  const p = pages.find((x) => x.id === id)!, held = pinned(p[form], shape, rows), screens = drawn(held, shape, rows);
+  if (s < 1 || s >= screens.length) return pages;
+  const gone = new Set(screens.slice(s).flatMap((o) => o.spots.map((x) => x.w.id))), part = (out: boolean) => closeUp(held.filter((w) => gone.has(w.id) === out));
+  const next: Page = { ...fresh, fine: true, phone: [], tablet: [], ...(p.grid && { grid: p.grid }), [form]: part(true) };
+  return pages.flatMap((x) => (x === p ? [{ ...p, [form]: part(false) }, next] : [x]));
+}
+/** "Control" → "Control 2", or the next number nobody has. */
+export function nextName(name: string, taken: string[]): string {
+  const base = name.replace(/ \d+$/, '').slice(0, 26);
+  for (let n = 2; ; n++) if (!taken.includes(`${base} ${n}`)) return `${base} ${n}`;
 }
 
 /** The cells of a screen with nothing on them, from 1, to draw them while something moves. */

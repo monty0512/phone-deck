@@ -2,6 +2,7 @@
   import type { Lang, Settings, Weather } from '../../shared/types.ts';
   import { sky, type T } from './i18n.ts';
   import { skyIcon, skyKind } from './skyicons.ts';
+  import { openClock } from './clocks.svelte.ts';
   import WeatherFull from './WeatherFull.svelte';
   import WeatherScene from './WeatherScene.svelte';
 
@@ -64,6 +65,7 @@
 </div>
 {/if}
 <button class="open" aria-label="{t('weather')}: {weather.city}" onclick={() => (open = true)}></button>
+{#if time}<button class="open hour" aria-label={t('ckTitle')} onclick={() => openClock()}></button>{/if}
 {#if open}<WeatherFull {weather} {units} {lang} {t} {now} onclose={() => (open = false)} />{/if}
 
 <style>
@@ -72,6 +74,8 @@
   .sky > :global(:not(.scene)) { position: relative; }
   /* The sun and the moon keep to the space the words leave free. */
   .sky:not(.wx) { --from: 60%; --to: 63%; }
+  /* With the hour, that half is the clock's. */
+  .open.hour { right: 50%; bottom: 35%; }
   .open { position: absolute; inset: 0; border: 0; padding: 0; background: none; border-radius: inherit; touch-action: manipulation; }
   .now { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; min-width: 0; }
   .when { display: flex; flex-direction: column; min-width: 0; }

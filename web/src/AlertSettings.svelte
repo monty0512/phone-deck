@@ -4,7 +4,7 @@
   import { alertIcons } from './alerts.ts';
   import type { Key, T } from './i18n.ts';
 
-  interface Props { s: Settings; t: T; set: (patch: Partial<Settings>) => Promise<void>; /** Claude's own alerts instead of the PC's. */ claude?: boolean }
+  interface Props { s: Settings; t: T; set: (patch: Partial<Settings>) => Promise<unknown>; /** Claude's own alerts instead of the PC's. */ claude?: boolean }
   let { s, t, set, claude = false }: Props = $props();
   const rules = $derived(fullAlerts(s.alerts));
   const units: Record<AlertKind, string> = { gpuTemp: '°C', cpuTemp: '°C', mem: '%', disk: 'GB', net: '', download: '', meeting: 'min', aiDone: '', aiAsk: '', aiLimit: '%', aiReset: '' };

@@ -1,6 +1,7 @@
 import { fullAlerts } from './alerts.ts';
 import { finePages, type Page } from './layout.ts';
 import type { Parcel } from './packages.ts';
+import { isPicture } from './pictures.ts';
 import type { Profile } from './profiles.ts';
 import { groupsOf, mapGroups, systems, withGroups } from './systems.ts';
 import type { AdminState, Control, Design, Settings } from './types.ts';
@@ -11,10 +12,14 @@ export interface Backup {
   settings: Partial<Settings>; pages: Page[]; control: Control; profiles: Profile[]; parcels: Parcel[];
   /** Devices with a design of their own, put back only on those still paired; from a phone, the systems and PCs that have one. */
   designs: { id: string; name: string; pages: Page[] | null; theme: string }[];
+  /** Pages kept to add them again; not in the older ones. */
+  kept?: Page[];
+  /** The pictures its themes use, by name. */
+  pictures?: Record<string, string>;
 }
 /** The backup that keeps itself: whether it is on, when it was last written, and whether it could not be. */
 export interface BackupState { on: boolean; at: number; failed: boolean }
-type State = Pick<AdminState, 'settings' | 'pages' | 'control'> & { devices: Pick<AdminState['devices'][number], 'id' | 'name' | 'pages' | 'theme'>[] } & Partial<Pick<AdminState, 'system' | 'phone' | 'designs'>>;
+type State = Pick<AdminState, 'settings' | 'pages' | 'control'> & { devices: Pick<AdminState['devices'][number], 'id' | 'name' | 'pages' | 'theme'>[] } & Partial<Pick<AdminState, 'system' | 'phone' | 'designs' | 'kept'>>;
 
 /** The buttons without their secrets: the OBS password and the authorization of webhooks. */
 function withoutSecrets(c: Control): Control {
@@ -24,11 +29,13 @@ function withoutSecrets(c: Control): Control {
   };
 }
 
-export function makeBackup(s: State, profiles: Profile[], parcels: Parcel[], from: string, at: number): Backup {
+export function makeBackup(s: State, profiles: Profile[], parcels: Parcel[], from: string, at: number, pictures: Record<string, string> = {}): Backup {
   return {
     app: 'phone-deck', version: 1, at, from, settings: s.settings, pages: s.pages, control: withoutSecrets(s.control), profiles, parcels,
     designs: s.designs ? s.designs.filter((d) => d.pages).map((d) => ({ id: d.id, name: d.name, pages: d.pages, theme: '' }))
       : s.devices.filter((d) => d.pages || d.theme).map((d) => ({ id: d.id, name: d.name, pages: d.pages, theme: d.theme })),
+    ...(s.kept?.length && { kept: s.kept }),
+    ...(Object.keys(pictures).length && { pictures }),
   };
 }
 
@@ -40,7 +47,8 @@ export function readBackup(text: string): Backup | null {
   if (typeof v !== 'object' || v === null || v.app !== 'phone-deck' || v.version !== 1 || !Number.isFinite(v.at)) return null;
   if (typeof v.settings !== 'object' || v.settings === null || !list(v.pages) || !v.pages.length || !list(v.control?.groups) || typeof v.control.obs !== 'object' || v.control.obs === null) return null;
   for (const groups of [v.control.groups, v.control.mac ?? [], v.control.linux ?? []]) if (!list(groups) || !groups.every((g: any) => list(g.buttons) && g.buttons.every((b: any) => list(b.steps)))) return null;
-  if (!list(v.profiles) || !list(v.parcels) || !list(v.designs)) return null;
+  if (!list(v.profiles) || !list(v.parcels) || !list(v.designs) || !list(v.kept ?? [])) return null;
+  if (v.pictures !== undefined && (typeof v.pictures !== 'object' || v.pictures === null || !Object.values(v.pictures).every(isPicture))) return null;
   // One made before the fine grid comes back with the sizes it had.
   try { return { ...v, pages: finePages(v.pages), designs: v.designs.map((d: Backup['designs'][number]) => ({ ...d, pages: d.pages && finePages(d.pages) })), from: String(v.from ?? '') }; } catch { return null; }
 }
@@ -66,8 +74,11 @@ export function restoreSteps(b: Backup, now: State): Change[] {
   // A newer Phone Deck may have saved settings this one does not have.
   const settings = Object.fromEntries(Object.entries(b.settings).filter(([k]) => k in now.settings).map(([k, v]) => [k, k === 'alerts' ? fullAlerts(v) : v]));
   return [
+    // The same picture gets the same name, so its themes find it.
+    ...Object.values(b.pictures ?? {}).map((data): Change => ['POST', '/api/pictures', { data }]),
     ['PATCH', '/api/admin/settings', settings], ['PUT', '/api/admin/control', control], ['PUT', '/api/admin/pages', b.pages],
     ['POST', '/api/profiles', { list: b.profiles }], ['PUT', '/api/parcels', b.parcels],
+    ...(b.kept ? [['PUT', '/api/admin/kept', finePages(b.kept)] as Change] : []),
     ...(now.designs ? restoreDesigns(b, now.designs) : []),
     ...b.designs.filter((d) => now.devices.some((x) => x.id === d.id)).flatMap((d): Change[] => [
       ['PUT', `/api/admin/pages?device=${encodeURIComponent(d.id)}`, d.pages], ['PATCH', `/api/admin/devices/${encodeURIComponent(d.id)}`, { theme: d.theme }]]),

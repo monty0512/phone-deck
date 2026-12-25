@@ -1,0 +1,23 @@
+/* The bar of what is chosen while editing: the same for a widget and for a section. */
+.edits { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.edits .line, .edits .drawer { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.edits:not(.onphone) :is(.line, .drawer) { flex-wrap: wrap; }
+.edits.onphone .line, .edits.onphone .drawer { padding: 0 14px; }
+.edits.onphone .drawer { overflow-x: auto; scrollbar-width: none; }
+.edits .who { margin-right: 6px; white-space: nowrap; font-weight: 600; }
+.edits .act { flex: none; min-height: 42px; border: 0; border-radius: var(--pill); padding: 6px 15px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); font: inherit; font-weight: 600; white-space: nowrap; }
+.edits:not(.onphone) .act { min-height: 36px; font-size: .92rem; }
+.edits .act:not(:focus-visible) { outline: 0; }
+.edits .act[aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--accent); }
+.edits .act.go { background: var(--accent); color: var(--on-accent); }
+.edits .act.x { padding: 6px 12px; }
+.edits .hint, .edits .ask { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edits .hint { color: var(--muted); font-size: .88rem; }
+.edits .ask { font-weight: 600; }
+/* Standing up, the three share the width: nothing slides out of sight. */
+@media (orientation: portrait) and (max-width: 640px) {
+  .edits.onphone .line { gap: 6px; padding: 0 10px; }
+  .edits.onphone .hint { display: none; }
+  .edits.onphone .act:not(.x) { flex: 1 1 auto; min-width: 0; padding: 6px 8px; gap: 5px; font-size: .88rem; }
+  .edits.onphone .act:not(.x) svg { display: none; }
+}

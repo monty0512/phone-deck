@@ -1,4 +1,7 @@
 /** An invented computer that serves the built panel, for looking at it without any real one: everything in it is made up. */
+import { createHash } from 'node:crypto';
+import { ownSettings } from '../shared/designs.ts';
+import { areFans } from '../shared/fans.ts';
 import fs from 'node:fs';
 import http, { type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -13,7 +16,7 @@ import { invent } from '../web/src/sample.ts';
 const web = path.resolve(import.meta.dirname, '..', 'web', 'dist');
 export const built = fs.existsSync(path.join(web, 'index.html'));
 const settings = { lang: 'es', dayTheme: 'light', nightTheme: 'midnight', hiddenThemes: [], rest: 0, theme: 'midnight', themes: [], accent: '', corners: 'round', textSize: 'normal', autoTheme: false, units: 'C', city: { name: 'Madrid', lat: 40.4, lon: -3.7 },
-  ping: true, allowKill: true, vibrate: false, updates: false, market: ['DEMO'], notify: [], alerts: defaultAlerts(), autoPages: defaultAutoPages() };
+  ping: true, allowKill: true, vibrate: false, updates: false, market: ['DEMO'], notify: [], alerts: defaultAlerts(), autoPages: defaultAutoPages(), fans: [] };
 const b = (id: string, name: string, icon: string, color: string) => ({ id, name, icon, color, confirm: false, image: '' });
 const groups: object[] = [{ id: 'g1', name: 'Trabajo', buttons: [b('b1', 'Editor', 'brand-vscode', 'blue'), b('b2', 'Navegador', 'brand-chrome', 'orange'), b('b3', 'GitHub', 'brand-github', 'purple'), b('b4', 'Música', 'brand-spotify', 'green'),
   b('b5', 'Vídeos', 'brand-youtube', 'red'), b('b6', 'Juegos', 'device-gamepad-2', 'teal'), b('b7', 'Viajes', 'plane', 'pink'), b('b8', 'Lectura', 'book', 'yellow')] }];
@@ -47,6 +50,8 @@ export async function demo(port = 0) {
   let patch: Record<string, unknown> = {};
   let without: { design: string; designs: unknown[]; pc: string; pcs: { id: string; name: string; system: string; at: number }[] } | null = null;
   const asked: string[] = [];
+  /** Pages kept to add them again. */
+  let kept: Page[] = [];
   /** What a public page or picture answers; without `body`, the invented cover. */
   let internet: ((url: string, image: boolean) => { body?: string | Buffer; head?: Record<string, string> } | undefined | Promise<{ body: Buffer; head: Record<string, string> }>) | null = null;
   /** The PC's games and the picture of each. */
@@ -55,6 +60,9 @@ export async function demo(port = 0) {
   let touched = 'ok', windows: unknown[] = [], follows: ((part: { id: string; x: number; y: number; w: number; h: number; px: number; seen: string }) => number | { body: Buffer; about: string }) | null = null;
   /** What the PC does when its sound is changed: whether it could. */
   let sounds: ((change: Record<string, unknown>) => boolean) | null = null;
+  /** The settings page, as a PC or a phone serves it. */
+  const pictures = new Map<string, string>();
+  let admin: { settings: object; pages: Page[]; designs?: { id: string; pages: Page[] | null }[] } & Record<string, unknown> | null = null;
   const say = (res: ServerResponse, event: string, data: unknown) => void res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   const server = http.createServer((req, res) => {
     const url = new URL(req.url!, 'http://demo');
@@ -96,9 +104,38 @@ export async function demo(port = 0) {
       });
       return;
     }
+    if (admin && url.pathname.startsWith('/api/admin/')) {
+      let text = '';
+      req.on('data', (d) => (text += d)).on('end', () => {
+        const a = admin!, body = text ? JSON.parse(text) : null, door = url.pathname.slice(11);
+        if (req.method !== 'GET' && door !== 'preview') asked.push(`${req.method} ${url.pathname}${url.search} ${text}`);
+        if (req.method === 'PATCH' && door === 'settings') a.settings = { ...a.settings, ...body };
+        if (req.method === 'PUT' && door === 'pages') { const whose = url.searchParams.get('device'); if (whose) a.designs = a.designs?.map((d) => (d.id === whose ? { ...d, pages: body } : d)); else a.pages = body; }
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(door === 'kept' ? { list: [] } : door === 'pair' ? {} : a));
+      });
+      return;
+    }
     if (url.pathname === '/api/order' || url.pathname === '/api/calendar/join' || (req.method === 'PUT' && url.pathname === '/api/edit/pages') || (req.method === 'PATCH' && url.pathname === '/api/edit/settings')) {
       let text = '';
-      req.on('data', (d) => (text += d)).on('end', () => { asked.push(`${req.method} ${url.pathname} ${text}`); res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true}'); });
+      req.on('data', (d) => (text += d)).on('end', () => { // As strict as a real one: only what a panel may change, and favourites as they must be.
+        const patch = url.pathname === '/api/edit/settings' ? JSON.parse(text) : {}, ok = Object.keys(patch).every((k) => ownSettings.includes(k as never)) && (!('fans' in patch) || areFans(patch.fans));
+        if (ok) asked.push(`${req.method} ${url.pathname} ${text}`);
+        res.writeHead(ok ? 200 : 400, { 'Content-Type': 'application/json' }).end(ok ? '{"ok":true}' : '{"error":"bad-value"}'); });
+      return;
+    }
+    // The pictures behind themes, as agent/pictures.ts keeps them.
+    if (url.pathname === '/api/pictures') {
+      let text = '';
+      req.on('data', (d) => (text += d)).on('end', () => {
+        const id = url.searchParams.get('id') ?? '', data = text && JSON.parse(text).data;
+        if (data) { const name = createHash('sha256').update(data).digest('hex').slice(0, 32); pictures.set(name, data); res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ id: name })); return; }
+        res.writeHead(pictures.has(id) ? 200 : 404, { 'Content-Type': 'application/json' }).end(JSON.stringify(pictures.has(id) ? { data: pictures.get(id) } : { error: 'no-picture' }));
+      });
+      return;
+    }
+    if (url.pathname === '/api/edit/kept') {
+      let text = '';
+      req.on('data', (d) => (text += d)).on('end', () => { if (req.method === 'PUT') kept = JSON.parse(text); res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, list: kept })); });
       return;
     }
     if (url.pathname === '/api/pc-system' || url.pathname === '/api/search/apps') {
@@ -133,7 +170,7 @@ export async function demo(port = 0) {
       res.writeHead(f ? 200 : 404, { 'Content-Type': 'application/json' }).end(JSON.stringify(f ? f(url.searchParams) : { error: 'demo' }));
       return;
     }
-    const file = path.join(web, url.pathname === '/' || url.pathname === '/panel' ? 'index.html' : url.pathname);
+    const file = path.join(web, url.pathname === '/' || url.pathname === '/panel' ? 'index.html' : url.pathname === '/settings' ? 'settings.html' : url.pathname);
     if (!file.startsWith(web) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
     res.writeHead(200, { 'Content-Type': types[file.split('.').pop()!] ?? 'application/octet-stream' }).end(fs.readFileSync(file));
   });
@@ -142,6 +179,12 @@ export async function demo(port = 0) {
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/panel`, missing,
     show(next: Page[]) { pages = next; for (const r of open) say(r, 'pages', pages); },
+    /** Turns on the settings page, at /settings, with this state over an ordinary one. */
+    admin(over: Record<string, unknown>, control: object) {
+      admin = { version: '0', autostart: false, settings, connection: { port: 8766, wifi: true, remote: false }, control, pages, ai: { claude: false, codex: false, answers: true, chat: false, tasks: false, github: false, copilotCredits: 0, hasToken: false, hooks: false }, kept: [],
+        devices: [], addresses: [], fingerprint: 'AB:CD', androidApp: false, calendar: { feeds: [], weekStart: 1, join: true }, feeds: {}, system: 'windows', ...over } as typeof admin;
+      return admin!;
+    },
     /** As a phone serves it when no PC is connected, and what the page asked it. */
     alone(state: NonNullable<typeof without>) { without = state; }, asked,
     /** Changes the settings, as the phone's own do. */

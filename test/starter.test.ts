@@ -49,7 +49,7 @@ const id = '0123456789ab';
 test('Windows: stays, connects when asked and takes itself away', { skip: process.platform !== 'win32' && 'only on Windows', timeout: 180_000 }, async () => {
   const base = path.join(home, 'win'), did = path.join(home, 'did.txt');
   fs.mkdirSync(base);
-  const p = await phone(`[IO.File]::AppendAllText('${did}', 'connected ')`);
+  const p = await phone(`$w = Add-Type -PassThru -Name W -Namespace T -MemberDefinition '[DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr w);'; [IO.File]::AppendAllText('${did}', "connected quiet=$dpQuiet seen=$($w::IsWindowVisible($w::GetConsoleWindow())) ")`);
   try {
     const agent = read('android/app/src/main/assets/agent.ps1');
     const save = /^function Save-Starter[\s\S]*?^}/m.exec(agent)![0];
@@ -72,6 +72,11 @@ test('Windows: stays, connects when asked and takes itself away', { skip: proces
     const before = p.calls;
     await until('it waits again', () => p.calls > before);
     assert.equal(p.scripts, 1);
+    assert.equal(fs.readFileSync(did, 'utf8'), 'connected quiet=True seen=False ', 'it connects without a window');
+    // The way a starter from before does it, with the file already renewed.
+    const old = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(base, id, 'wait.ps1'), '-Connect'], { env: { ...process.env, PHONEDECK_HOME: base } }); children.push(old);
+    await until('the old way', () => p.scripts === 2 && fs.readFileSync(did, 'utf8').split('connected').length === 3);
+    assert.ok(fs.readFileSync(did, 'utf8').endsWith('quiet=True seen=False '));
     p.known = false;
     await until('it is gone', () => !fs.existsSync(link) && !fs.existsSync(path.join(base, id)));
   } finally { p.known = false; await new Promise((r) => setTimeout(r, 1500)); p.close(); }

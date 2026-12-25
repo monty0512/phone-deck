@@ -4,7 +4,7 @@ import type { Key } from './i18n.ts';
 /** What a widget shows when it is made small, in the order they are offered. `full` is what opens from it; without it, the widget itself. */
 export interface Mini { name: Key; full?: WidgetType; look?: Look; }
 const first: Partial<Record<WidgetType, Mini>> = {
-  button: { name: 'miniApp' }, media: { name: 'w_media' }, volume: { name: 'volume', full: 'mixer' }, mic: { name: 'mic', full: 'mixer' }, output: { name: 'miniOutput', full: 'mixer' }, screens: { name: 'brightness' }, capture: { name: 'w_capture' }, lock: { name: 'lock' },
+  button: { name: 'miniApp' }, knob: { name: 'w_knob' }, media: { name: 'w_media' }, volume: { name: 'volume', full: 'mixer' }, mic: { name: 'mic', full: 'mixer' }, output: { name: 'miniOutput', full: 'mixer' }, screens: { name: 'brightness' }, capture: { name: 'w_capture' }, lock: { name: 'lock' },
   cpu: { name: 'cpu', full: 'cpuChart' }, gpu: { name: 'gpu', full: 'gpuChart' }, mem: { name: 'memory', full: 'memDetail' }, temp: { name: 'miniTemp', full: 'vitals' }, game: { name: 'miniFps' }, net: { name: 'network', full: 'netChart' }, ping: { name: 'ping', full: 'netChart' }, disk: { name: 'disk', full: 'disks' },
   clock: { name: 'miniTime', look: 'full' }, calendar: { name: 'miniDate', look: 'full' }, weather: { name: 'weather' }, glance: { name: 'miniMeeting', full: 'meeting' }, pomodoro: { name: 'pomodoro' }, timer: { name: 'miniOff' }, parcels: { name: 'miniParcel' }, sports: { name: 'miniMatch' },
   claude: { name: 'miniClaude' }, agents: { name: 'miniAsks' }, github: { name: 'miniGithub' }, obs: { name: 'record' }, discord: { name: 'w_call' }, profiles: { name: 'miniProfile' }, status: { name: 'miniServices' }, speed: { name: 'miniSpeed' },

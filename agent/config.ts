@@ -3,9 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { builtInThemes, restMinutes } from '../shared/types.ts';
-import type { AiSettings, Blur, CalendarSettings, Connection, Control, CustomTheme, DeviceScreen, Lang, Settings } from '../shared/types.ts';
+import type { AiSettings, Blur, CalendarSettings, Connection, Control, CustomTheme, DeviceScreen, Lang, Settings, ThemePhoto } from '../shared/types.ts';
+import { pictureId } from '../shared/pictures.ts';
 import { defaultPages, growAi, laterPages, withLater, type Page } from '../shared/layout.ts';
 import { defaultMarket, isSymbol } from '../shared/market.ts';
+import { areFans } from '../shared/fans.ts';
 import { defaultAlerts, fullAlerts, isAlerts } from '../shared/alerts.ts';
 import { defaultAutoPages, isAutoPages } from '../shared/autopages.ts';
 import { defaultNotify } from '../shared/notices.ts';
@@ -17,7 +19,7 @@ import { groupsOf, withGroups } from '../shared/systems.ts';
 import { defaultControl, readControl, thisSystem } from './control.ts';
 import { defaultProfiles, readBefore, readProfiles, type Profiles } from '../shared/profiles.ts';
 import type { Before } from '../shared/designs.ts';
-import { readPages } from './pages.ts';
+import { readKept, readPages } from './pages.ts';
 
 export interface StoredDevice {
   id: string;
@@ -53,6 +55,8 @@ export interface Config {
   autoBackup: boolean;
   /** The designs there were before the last changes, newest first (shared/designs.ts). `whose` is a device's id, or '' for everyone's. */
   before: Before[];
+  /** Pages kept to add them again or on another PC. */
+  kept: Page[];
 }
 
 export function dataDir(): string {
@@ -69,7 +73,7 @@ export function defaults(): Config {
     settings: {
       lang, theme: 'midnight', themes: [], accent: '', corners: 'round', textSize: 'normal', autoTheme: false, dayTheme: 'light', nightTheme: 'midnight', hiddenThemes: [], rest: 5,
       units: 'C', city: null, ping: false, allowKill: true, market: [...defaultMarket], notify: [...defaultNotify],
-      alerts: defaultAlerts(), autoPages: defaultAutoPages(), vibrate: true, updates: true,
+      alerts: defaultAlerts(), autoPages: defaultAutoPages(), vibrate: true, updates: true, fans: [],
     },
     connection: { wifi: false, remote: false, port: 8766 },
     control: defaultControl(lang),
@@ -82,6 +86,7 @@ export function defaults(): Config {
     parcels: [],
     autoBackup: false,
     before: [],
+    kept: [],
     profiles: { list: defaultProfiles(lang === 'es'), active: null, before: null },
   };
 }
@@ -118,6 +123,7 @@ const settingRules: Rules<Settings> = {
   autoPages: isAutoPages,
   vibrate: isBool,
   updates: isBool,
+  fans: areFans,
 };
 
 const hex = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
@@ -129,9 +135,10 @@ function isBlur(v: unknown): v is Blur {
   return typeof b === 'object' && b !== null && Object.keys(b).length === 3 && Array.isArray(b.colors) && b.colors.length === 3 && b.colors.every(hex)
     && ['diagonal', 'across', 'down', 'centre'].includes(b.way) && whole(b.glass, -80, 80);
 }
+const isPhoto = (v: ThemePhoto) => typeof v === 'object' && v !== null && Object.keys(v).length === 3 && typeof v.id === 'string' && pictureId.test(v.id) && whole(v.blur, 0, 100) && whole(v.dark, 0, 90);
 export function isCustomTheme(v: unknown): v is CustomTheme {
   const t = v as CustomTheme;
-  return typeof t === 'object' && t !== null && Object.keys(t).length === (t.blur === undefined ? 8 : 9) && (t.blur === undefined || isBlur(t.blur)) && /^c-[\w-]{1,40}$/.test(t.id)
+  return typeof t === 'object' && t !== null && Object.keys(t).length === 8 + (t.blur === undefined ? 0 : 1) + (t.photo === undefined ? 0 : 1) && (t.blur === undefined || isBlur(t.blur)) && (t.photo === undefined || (t.blur !== undefined && isPhoto(t.photo))) && /^c-[\w-]{1,40}$/.test(t.id)
     && typeof t.name === 'string' && t.name.trim().length > 0 && t.name.length <= 30
     && hex(t.bg) && hex(t.card) && hex(t.accent) && hex(t.text) && whole(t.radius, 0, 28) && whole(t.scale, 80, 140);
 }
@@ -215,6 +222,7 @@ export class Store {
       this.config.parcels = readParcels(saved.parcels) ?? [];
       this.config.autoBackup = saved.autoBackup === true;
       if (Array.isArray(saved.before)) this.config.before = saved.before.flatMap((b: Before) => { try { return [{ at: Number(b.at) || 0, whose: String(b.whose ?? ''), pages: readPages(b.pages) }]; } catch { return []; } });
+      try { this.config.kept = readKept(saved.kept ?? []); } catch { /* none */ }
       if (saved.calendar !== undefined) this.config.calendar = readCalendar(saved.calendar) ?? defaultCalendar();
     } catch {
       fs.copyFileSync(this.file, this.file + '.bad');

@@ -8,20 +8,44 @@ Convierte tu teléfono o tablet en un panel de control para tu PC con Windows, M
 
 | | |
 |---|---|
-| <img src="docs/imagenes/control.png" alt="Botones, mezclador y controles del sistema"><br>**Control**: botones para tus apps y volumen de cada programa | <img src="docs/imagenes/musica.png" alt="Reproductor con la letra de la canción"><br>**Música**: letra, visualizador, aleatorio y repetir |
+| <img src="docs/imagenes/control.png" alt="Botones, mezclador y controles del sistema"><br>**Control**: botones para tus apps y volumen de cada programa | <img src="docs/imagenes/musica.png" alt="Reproductor con la letra de la canción"><br>**Música**: letra, visualizer, aleatorio y repetir |
 | <img src="docs/imagenes/editor.png" alt="Editor en el teléfono, con los widgets de Inicio"><br>**Editor**: mueve, agrega y cambia de tamaño los widgets desde el teléfono | <img src="docs/imagenes/graficos.png" alt="Los mismos datos como línea, anillo, barra y calor"><br>**Gráficos**: la PC, la red y la IA como tú quieras verlas |
 | <img src="docs/imagenes/ia.png" alt="Conversación con Claude, sesiones y límites"><br>**IA**: habla con Claude y mira tus límites | <img src="docs/imagenes/calendario.png" alt="Los eventos de un día, con el botón para unirse"><br>**Calendario**: toca un día para ver lo que hay y unirte a las llamadas |
 | <img src="docs/imagenes/computadoras.png" alt="Lista de tus computadoras y opciones del teléfono"><br>**Computadoras**: todas a la vez, y lo que copias pasa de una a otra | <img src="docs/imagenes/carpetas.png" alt="Grupos de botones como carpetas"><br>**Grupos de botones**: cambian solos con la app que usas |
-| <img src="docs/imagenes/temas.png" alt="Galería de temas"><br>**Temas**: veinte, y los que tú crees | <img src="docs/imagenes/configuracion.png" alt="Editor, temas, páginas, botones y ajustes"><br>**Ajustes**: todo se personaliza desde el teléfono |
+| <img src="docs/imagenes/temas.png" alt="Galería de temas"><br>**Temas**: veinte, y los que tú crees | <img src="docs/imagenes/configuracion.png" alt="Editor, temas, secciones, botones y ajustes"><br>**Ajustes**: todo se personaliza desde el teléfono |
 | <img src="docs/imagenes/escritorio.png" alt="Perfiles y pantallas"><br>**Escritorio**: perfiles, brillo y pantallas | <img src="docs/imagenes/mercado.png" alt="Acciones, fondos y monedas"><br>**Mercado**: acciones, fondos y monedas |
 | <img src="docs/imagenes/app-en-vivo.png" alt="Una ventana de la PC que se toca desde el teléfono"><br>**App en vivo**: mira y toca una ventana de tu PC con Windows | <img src="docs/imagenes/juegos.png" alt="El juego abierto y los juegos instalados"><br>**Juegos**: los de todas tus tiendas, con FPS y temperatura |
 | <img src="docs/imagenes/botones.png" alt="Galería de apps y acciones para agregar"><br>**Galería de botones**: busca una app o una acción y tócala | <img src="docs/imagenes/encender.png" alt="Aviso de PC apagada con el botón Encender"><br>**Encender la PC**: despiértala desde el teléfono |
 
 *Imágenes con datos de ejemplo.*
 
+## Nuevo en la 0.7
+
+- **Reloj:** toca la hora y tienes hora mundial, alarmas, cronómetro y temporizadores con nombre. En la app de Android suenan aunque la cierres.
+- **Deportes:** sigue a varios equipos y peleadores, elegidos en carpetas por deporte y liga, o con el buscador. Pantalla de partido, avisos por equipo y, si quieres, sus partidos en tu calendario. [Más detalles](#deportes).
+- **Esports** sin cuenta, junto a los demás deportes.
+- **Ajustes desde la PC, tocando el teléfono:** tu panel aparece en grande y lo que tocas se cambia ahí mismo. Pasas de pantalla con las flechas y ordenas las secciones arrastrando sus iconos. Con buscador, deshacer y guardado automático.
+- **Secciones a tu manera:** con el **+** agregas un widget, una sección desde cero o una de la galería de secciones listas. Cada una lleva el nombre y el ícono que elijas, y puedes guardarla para usarla en otra PC.
+- **Convertir una pantalla en sección:** si una sección ocupa varias pantallas, la separas en dos con un toque.
+- **Editor del teléfono más cómodo:** las secciones están abajo, como siempre, y con las flechas pasas de pantalla sin salir de la edición. La sección en la que estás se ve más grande.
+- **Edición de widgets más clara:** en **Personalizar** eliges primero la forma y los colores, y después el tamaño, viéndolo en tu propia sección. Suelta un widget sobre otro y forman una pila.
+- **Secciones en carrusel:** toca el nombre de la sección, arriba, desliza y usa **Editar** para agregarlas, ordenarlas o borrarlas.
+- **Crear tema:** de fondo sólido, difuminado o a partir de una imagen tuya.
+- **Diseños en carpetas:** el de todos, el de cada sistema y el de cada computadora, con una muestra.
+- **Perilla** para el volumen y el brillo, **Rehacer** y orden de las secciones manteniendo pulsado su ícono.
+- **FPS:** si a Windows le falta un permiso para medirlos, la app te lo dice y lo pide una sola vez.
+- **Sin ventana de PowerShell** al conectarse sola una computadora con **Recordar**.
+- **Buscar actualización** cuando quieras, desde los ajustes del teléfono o de la PC.
+
+| | |
+|---|---|
+| <img src="docs/imagenes/ajustes-pc.png" alt="Los ajustes en la PC, con el teléfono en el centro y un widget elegido"><br>**Ajustes desde la PC**: toca lo que quieras cambiar | <img src="docs/imagenes/deportes.png" alt="Un partido en vivo y los próximos de tus equipos"><br>**Deportes**: tus equipos, en vivo |
+| <img src="docs/imagenes/reloj.png" alt="Temporizadores del reloj"><br>**Reloj**: alarmas, cronómetro y temporizadores | <img src="docs/imagenes/paginas-listas.png" alt="Galería de secciones listas"><br>**Secciones listas**: elige una y agrégala |
+| <img src="docs/imagenes/secciones.png" alt="Las secciones en carrusel, con los botones Ajustes y Editar"><br>**Secciones**: desliza para elegir una y edítalas ahí mismo | |
+
 ## Nuevo en la 0.6
 
-- **App en vivo:** una ventana de tu PC con Windows, entera o solo un pedazo, como una pequeña segunda pantalla. También puedes tocarla, bajar por ella y escribir desde el teléfono. Tiene su propia página.
+- **App en vivo:** una ventana de tu PC con Windows, entera o solo un pedazo, como una pequeña segunda pantalla. También puedes tocarla, bajar por ella y escribir desde el teléfono. Tiene su propia sección.
 - **Encender la PC** suspendida o apagada desde el teléfono, si ya la conectaste una vez con **Recordar** y su tarjeta de red lo permite.
 - **Cambiar de micrófono,** también durante una llamada, en Windows, Mac y Linux.
 - **Calendario:** los días con eventos se distinguen, y al tocar uno se abre lo que hay ese día.
@@ -45,7 +69,7 @@ Convierte tu teléfono o tablet en un panel de control para tu PC con Windows, M
 
 ## Nuevo en la 0.4
 
-- **Editar mi panel sin una PC:** al abrir la app, cambia widgets, páginas, temas y botones con datos de ejemplo. Eliges si es para todas tus computadoras, un sistema o una sola, y se aplica la próxima vez que la conectes. Los botones salen de las apps que cada PC tenía la última vez.
+- **Editar mi panel sin una PC:** al abrir la app, cambia widgets, secciones, temas y botones con datos de ejemplo. Eliges si es para todas tus computadoras, un sistema o una sola, y se aplica la próxima vez que la conectes. Los botones salen de las apps que cada PC tenía la última vez.
 - **Una X grande para cerrar,** siempre arriba a la derecha en todo lo que se abre. Si había algo sin guardar, pregunta antes.
 - **Archivos entre computadoras:** con dos o más conectadas, eliges a cuál enviar y pasas archivos de una a otra desde el teléfono.
 - **Compartir de Android:** en cualquier app, Compartir › Phone Deck envía fotos y archivos a la PC, o copia un texto en ella.
@@ -56,10 +80,10 @@ Convierte tu teléfono o tablet en un panel de control para tu PC con Windows, M
 
 De la 0.3:
 
-- **Editor como la pantalla de inicio del teléfono:** estira un widget desde sus bordes, mantenlo pulsado para moverlo y llévalo al borde para pasarlo a otra página.
-- **Páginas en carrusel:** ves una muestra de cada una y las ordenas arrastrando.
+- **Editor como la pantalla de inicio del teléfono:** estira un widget desde sus bordes, mantenlo pulsado para moverlo y llévalo al borde para pasarlo a otra sección.
+- **Secciones en carrusel:** toca el nombre de la sección, arriba, y deslízalas. Con **Editar** las agregas, ordenas, borras o les cambias el nombre. También se ordenan manteniendo pulsado su ícono en la barra de abajo.
 - **Opciones del teléfono** en el nombre de la PC: computadoras, pantalla, giro y avisos.
-- **Visualizador** cuando una canción no tiene letra, y uno pequeño en la pantalla de reposo.
+- **Visualizer** cuando una canción no tiene letra, y uno pequeño en la pantalla de reposo.
 
 De la 0.2:
 
@@ -67,11 +91,11 @@ De la 0.2:
 - **Editor en el teléfono:** mueve, agrega, apila y cambia de tamaño los widgets con el dedo. [Cómo se usa](#desde-el-teléfono).
 - **Diseños según para qué lo uses:** trabajo, juegos, música o estar al día, uno o varios, o desde cero. Los cinco anteriores se guardan solos.
 - **Tus gráficos:** barra, anillo, línea, número, área o calor para la PC, la red, los límites de Claude, Codex y Copilot y el uso de IA.
-- **Música:** letra línea por línea, visualizador, aleatorio, repetir, salida de audio y pantalla completa.
+- **Música:** letra línea por línea, visualizer, aleatorio, repetir, salida de audio y pantalla completa.
 - **Veinte temas,** con cambio automático de día y de noche, y una pantalla de reposo.
-- **Varias computadoras a la vez,** con páginas y botones propios para cada una o para cada sistema, y portapapeles entre ellas.
+- **Varias computadoras a la vez,** con secciones y botones propios para cada una o para cada sistema, y portapapeles entre ellas.
 - **Pilas de widgets** y **grupos de botones** que cambian con la app que usas, con grupos listos para agregar.
-- **Mac:** funcionan la música, las ventanas, los botones, los juegos, el visualizador y Claude.
+- **Mac:** funcionan la música, las ventanas, los botones, los juegos, el visualizer y Claude.
 
 ## Descargar
 
@@ -115,7 +139,7 @@ Para PC donde no puedes o no quieres instalar nada, como la del trabajo. El tel�
 
 1. En la app, toca **Conectar una PC**. Elige Windows, Mac o Linux y aparece un comando como `irm 192.168.1.42:8800/k7q2|iex` (Windows) o `curl 192.168.1.42:8800/k7q2|sh` (Mac y Linux), válido 10 minutos.
 2. En la PC, abre PowerShell (tecla Windows → `powershell` → Enter), o la Terminal en Mac y Linux, y escríbelo.
-3. En Windows la ventana se minimiza; en Mac y Linux déjala abierta. El teléfono muestra el panel de esa PC: métricas, música con carátula, volumen, botones, cerrar apps y procesos, clima, calendario e IA.
+3. En Windows la ventana se minimiza; en Mac y Linux déjala abierta. Una PC con Windows que ya recordaste se conecta sin abrir ventana, y se desconecta desde la app. El teléfono muestra el panel de esa PC: métricas, música con carátula, volumen, botones, cerrar apps y procesos, clima, calendario e IA.
 
 Para personalizar, abre en la PC la dirección que muestra la ventana, o toca **Abrir ajustes en la PC** en el menú de la app. Diseño, botones, IA, calendarios, temas y ajustes generales se guardan **en el teléfono** y te acompañan a cualquier PC.
 
@@ -169,7 +193,7 @@ Para crear los paquetes:
 
 ## Qué incluye
 
-- **Control:** botones propios con el ícono real de cada app, mezclador de volumen por app, OBS, bloquear y suspender
+- **Control:** botones propios con el ícono real de cada app, mezclador de volumen por app, una perilla que se gira con el dedo (volumen, una app, el micrófono o el brillo), OBS, bloquear y suspender
 - **Tu PC:** procesador, gráfica, memoria, discos, red y procesos; alertas si algo se calienta, se llena o se desconecta
 - **Tareas:** las apps y los procesos, con Cerrar, Forzar y Finalizar
 - **Escritorio:** perfiles, brillo y pantallas, ventanas y pestañas, temporizador, portapapeles, archivos y notas
@@ -177,9 +201,11 @@ Para crear los paquetes:
 - **Reuniones y calendario:** tus calendarios iCal, la próxima llamada y botones para unirte, silenciarte y colgar
 - **Avisos:** los de Teams, Slack, WhatsApp y Discord en el panel, para responder dictando
 - **Juegos:** los de Steam, Riot, Epic, Xbox, Battle.net, EA, Ubisoft y GOG, con filtro por tienda y tu propia imagen para cada uno, y los FPS en Windows
+- **Deportes y esports:** tus equipos y peleadores, sus partidos y avisos
+- **Reloj:** hora mundial, alarmas, cronómetro y temporizadores
 - **Noticias, mercado y clima**
 - **Buscador y captura:** encuentra apps y archivos de la PC, escribiendo o dictando, y captura cualquiera de sus pantallas
-- **Páginas automáticas:** el panel cambia de página al abrir un juego o una app, y vuelve al salir
+- **Secciones automáticas:** el panel cambia de sección al abrir un juego o una app, y vuelve al salir
 - **A tu gusto:** temas propios que se exportan e importan, diseños distintos para cada dispositivo y copia de seguridad en un archivo
 - **Conexión:** por comando sin instalar nada, por Wi-Fi con QR o código, o desde fuera de casa con Tailscale
 - En español e inglés, para teléfono y tablet, en horizontal y en vertical
@@ -190,12 +216,12 @@ Para crear los paquetes:
 - El código de emparejamiento dura 5 minutos, sirve una vez y se anula tras 5 intentos fallidos.
 - Las conexiones desde fuera de la red local o de Tailscale se cortan antes de responder.
 - Un panel emparejado puede ver las métricas, controlar la música, el volumen y OBS, tocar tus botones, responder los permisos de Claude Code (se puede desactivar), bloquear o suspender la PC, ver los avisos de las apps que elijas y responderlos, capturar tus pantallas, buscar archivos por nombre y abrirlos en la PC (nunca programas sueltos ni scripts) y, si lo permites en Ajustes, cerrar procesos.
-- Desde el panel también se cambian las páginas, los temas y los ajustes de aspecto, y se agregan botones que abren apps instaladas. Los que ejecutan comandos, atajos u otra cosa solo se crean y se quitan en Ajustes, en la propia PC. El panel recibe su nombre y su ícono, nunca lo que ejecutan.
+- Desde el panel también se cambian las secciones, los temas y los ajustes de aspecto, y se agregan botones que abren apps instaladas. Los que ejecutan comandos, atajos u otra cosa solo se crean y se quitan en Ajustes, en la propia PC. El panel recibe su nombre y su ícono, nunca lo que ejecutan.
 - Las direcciones, los tokens de los webhooks y de GitHub y la contraseña de OBS se guardan sin cifrar en `config.json`, en la carpeta de datos de tu usuario.
 
 ## Tareas
 
-La página **Tareas** muestra arriba las apps con ventana abierta y abajo todos los procesos, ordenables por CPU o memoria. Solo pide los datos a la PC mientras la página está en pantalla.
+La sección **Tareas** muestra arriba las apps con ventana abierta y abajo todos los procesos, ordenables por CPU o memoria. Solo pide los datos a la PC mientras la sección está en pantalla.
 
 - **Cerrar** pide a la app que se cierre como con su X, así que puede preguntar si guardas. Si a los 5 segundos sigue abierta, o Windows dice que no responde, aparece **Forzar**.
 - **Forzar** y **Finalizar** cierran al instante y piden confirmación, porque se pierde lo que no esté guardado.
@@ -204,12 +230,22 @@ La página **Tareas** muestra arriba las apps con ventana abierta y abajo todos 
 
 ## Mercado
 
-En **Ajustes → Mercado** buscas acciones, ETF, criptomonedas, monedas (como USD/COP) o índices y los agregas; se arrastran para ordenarlos (hasta 30). La página **Mercado** los muestra con su precio, el cambio del día y una mini gráfica, separados por tipo. Al tocar uno ves la gráfica de 1 día, 1 semana, 1 mes o 1 año.
+En **Ajustes → Mercado** buscas acciones, ETF, criptomonedas, monedas (como USD/COP) o índices y los agregas; se arrastran para ordenarlos (hasta 30). La sección **Mercado** los muestra con su precio, el cambio del día y una mini gráfica, separados por tipo. Al tocar uno ves la gráfica de 1 día, 1 semana, 1 mes o 1 año.
 
 - Los datos vienen de Yahoo Finance: acciones y ETF con unos 15 minutos de retraso. Es solo informativo; no se compra ni se vende nada.
-- Solo se consultan mientras la página está en pantalla, como mucho una vez por minuto.
+- Solo se consultan mientras la sección está en pantalla, como mucho una vez por minuto.
 - Los símbolos de bolsas de EE. UU. y las criptomonedas `-USD` están en dólares; uno de otra bolsa (por ejemplo `.TO`) se muestra en su propia moneda.
 - Funciona también en el modo por comando: ahí los pide el teléfono.
+
+## Deportes
+
+En el widget **Deportes** toca la estrella y elige a quién seguir: primero el deporte, luego la liga y después el equipo, como carpetas, o búscalo por su nombre. En **Siguiendo** eliges los avisos de cada uno. En UFC y tenis eliges personas. Puedes seguir a varios a la vez.
+
+- Por cada uno decides si te avisa antes de empezar, en cada gol y al final, y si sus partidos van a tu calendario. Los avisos de goles y de final llegan solo con Phone Deck abierto.
+- Al tocar un partido se abre su pantalla con el marcador y lo que ha pasado.
+- Los partidos que ya pasaron siguen en el calendario: tócalos para ver el resultado, las jugadas, las estadísticas y las alineaciones. En UFC, tenis y F1 se ve solo el resultado.
+- En tenis solo se ven los partidos del torneo en curso.
+- **Esports:** Dota 2, LoL y Call of Duty funcionan sin cuenta, con calendario y resultados pero sin marcador en vivo. En Dota 2 y en los torneos oficiales de LoL se ven además las estadísticas de cada partida. Los equipos sin logo disponible muestran sus iniciales. En Counter-Strike y Valorant eliges a tus equipos sin clave; para ver sus partidos hace falta una gratuita de PandaScore, que es personal y se guarda solo en ese dispositivo.
 
 ## Avisos y respuestas
 
@@ -223,9 +259,9 @@ Cuando llega un mensaje de **Teams, Slack, WhatsApp o Discord** a la PC, aparece
 
 ## Escritorio
 
-La página **Escritorio** reúne lo que se hace en la PC sin tocarla:
+La sección **Escritorio** reúne lo que se hace en la PC sin tocarla:
 
-- **Perfiles**: un toque enciende un perfil y otro toque lo apaga. Al encenderlo se guarda cómo estaba todo (brillo de cada pantalla, volumen general, micrófono, salida de audio, modo de pantallas, tema y página) y al apagarlo vuelve a como estaba. Solo hay uno encendido: encender otro apaga el anterior. Un perfil puede además abrir apps (de la lista de apps instaladas de la PC) y cerrar programas, y si lo marcas, cerrar al apagarse lo que abrió. Se crean con **Nuevo** y se editan o borran manteniendo pulsado uno; también en **Ajustes → Perfiles**. Vienen tres de ejemplo: Trabajo, Juego y Noche. El modo «no molestar» de Windows no se puede activar desde fuera (no tiene una función pública).
+- **Perfiles**: un toque enciende un perfil y otro toque lo apaga. Al encenderlo se guarda cómo estaba todo (brillo de cada pantalla, volumen general, micrófono, salida de audio, modo de pantallas, tema y sección) y al apagarlo vuelve a como estaba. Solo hay uno encendido: encender otro apaga el anterior. Un perfil puede además abrir apps (de la lista de apps instaladas de la PC) y cerrar programas, y si lo marcas, cerrar al apagarse lo que abrió. Se crean con **Nuevo** y se editan o borran manteniendo pulsado uno; también en **Ajustes → Perfiles**. Vienen tres de ejemplo: Trabajo, Juego y Noche. El modo «no molestar» de Windows no se puede activar desde fuera (no tiene una función pública).
 - **Pantallas**: brillo de cada monitor (por DDC/CI; algunos monitores no lo permiten), Extender, Duplicar, Solo la principal o Solo la segunda, y apagar las pantallas.
 - **Ventanas**: un carrusel con una tarjeta grande por ventana; se desliza entre ellas. Tocar una la trae al frente en la PC y muestra botones grandes para minimizar, maximizar, pasarla al otro monitor o cerrarla (como con su X, así que puede preguntar si guardas). En Chrome, Edge, Brave, Opera, Vivaldi y Firefox aparecen también sus pestañas: tocar una la abre y su X la cierra. Las pestañas se leen de la propia ventana del navegador, sin extensión.
 - **Temporizador**: suspender, apagar o bloquear en 15 min, 30 min, 1 h, 2 h o al terminar la música (medio minuto sin sonar). Se cancela con un toque.
@@ -253,18 +289,19 @@ Para OBS, activa **Herramientas → Ajustes del servidor WebSocket** y copia el 
 
 ## Diseño
 
-Puedes crear todas las páginas que quieras. En **Ajustes → Diseño** los widgets están en una barra arriba y las opciones de la página o del widget elegido en otra abajo; arrastras los widgets a la cuadrícula, los reordenas y cambias su tamaño desde la esquina. Con el teclado: flechas para mover, Supr para quitar y Ctrl+Z para deshacer. Las pestañas de las páginas también se arrastran para ordenarlas, y en **Botones** se arrastran los grupos y los botones.
+Puedes crear todas las secciones que quieras con el **+** del final de la barra. Los ajustes en la PC tienen dos pestañas. En **Mi panel** ves tu teléfono en grande: toca un widget, la barra de arriba o la de secciones y sus opciones aparecen debajo; arrastra los widgets para moverlos y estíralos desde sus esquinas. En **Mi PC** están la conexión, los dispositivos, los avisos, las alertas, los perfiles y lo general. El buscador lleva a cualquier ajuste. Con el teclado: flechas para mover, Supr para quitar Ctrl+Z para deshacer y Ctrl+Y para rehacer. En el propio teléfono de la imagen arrastras los iconos de las secciones para ordenarlas, y en **Botones** se arrastran los grupos y los botones.
 
-El diseño original trae ocho secciones: Inicio, Control, Música, Juegos, Calendario, Noticias, App en vivo y Ajustes. **App en vivo** muestra una ventana de tu PC con Windows, o un pedazo de ella, como una pequeña segunda pantalla. La tarjeta grande de **Inicio** muestra lo más importante del momento: una reunión cercana, el juego abierto, la música o el reloj con el clima. Sistema, IA, Tareas, Mercado, Escritorio y Reuniones se agregan desde **Ajustes → Páginas**. A pantalla completa, **Tocar** deja usarla con el dedo: tocar es hacer clic, arrastrar es desplazarse, y **Escribir** manda texto desde el teclado del teléfono. Una PC recordada que esté apagada o suspendida se puede **Encender** desde la pantalla de conexión, si su tarjeta de red lo permite.
+El diseño original trae ocho secciones: Inicio, Control, Música, Juegos, Calendario, Noticias, App en vivo y Ajustes. **App en vivo** muestra una ventana de tu PC con Windows, o un pedazo de ella, como una pequeña segunda pantalla. La tarjeta grande de **Inicio** muestra lo más importante del momento: una reunión cercana, el juego abierto, la música o el reloj con el clima. Sistema, IA, Tareas, Mercado, Escritorio y Reuniones se agregan desde **Ajustes → Secciones**. A pantalla completa, **Tocar** deja usarla con el dedo: tocar es hacer clic, arrastrar es desplazarse, y **Escribir** manda texto desde el teclado del teléfono. Una PC recordada que esté apagada o suspendida se puede **Encender** desde la pantalla de conexión, si su tarjeta de red lo permite.
 
 ### Desde el teléfono
 
-En la página **Ajustes**, o en **Todas las páginas → Personalizar**:
+En la sección **Ajustes**, o con el botón **Ajustes** del carrusel de secciones:
 
-- **Modo editor**: toca un widget para cambiar su tamaño, su color, hacer una pila o quitarlo; mantenlo pulsado para moverlo. También se abre manteniendo pulsada una parte libre del panel. Nada cambia hasta tocar **Guardar**.
+- **Modo editor**: toca un widget y elige **Personalizar** para elegir primero su forma y sus colores, y después su tamaño, viéndolo en tu propia sección. Mantenlo pulsado para moverlo, soltarlo sobre otro y hacer una pila, o llevarlo a la papelera. También se abre manteniendo pulsada una parte libre del panel. Abajo tocas el ícono de otra sección para ir a ella, lo mantienes pulsado para ordenarla o llevarla a la papelera, y al tocar el de la actual cambias su nombre y su ícono, la separas o la quitas. Nada cambia hasta tocar **Guardar**.
 - **Temas**: se prueban en el panel antes de elegirlos, y puedes usar uno de día y otro de noche.
-- **Páginas → Elegir un diseño**: eliges para qué lo usas (trabajo, juegos, música, estar al día), uno o varios, o empiezas de cero.
-- **Páginas → Diseños anteriores**: los últimos cinco se guardan solos.
+- **Secciones → Elegir un diseño**: eliges para qué lo usas (trabajo, juegos, música, estar al día), uno o varios, o empiezas de cero.
+- **Secciones listas**: secciones hechas para agregar a las tuyas, y las que guardes para usarlas en otra PC.
+- **Secciones → Diseños anteriores**: los últimos cinco se guardan solos.
 - **Botones**: agrega apps instaladas en la computadora. Los comandos y los atajos solo se crean en la PC.
 
 Para ordenar rápido, mantén pulsado un botón o los iconos de abajo, arrastra y toca **Listo**.
@@ -273,15 +310,15 @@ Tras unos minutos sin tocarlo aparece la **pantalla de reposo**, un reloj grande
 
 Una **pila** guarda hasta 8 widgets en el mismo sitio. En el panel se pasan deslizando arriba o abajo, o con los puntos de la derecha, y con **Cambiar sola** rotan cada 15, 30 o 60 segundos.
 
-Cada página tiene **Ajustar a la pantalla**, activado de serie: si sus widgets no caben, se achican para llenar justo la pantalla de cada teléfono o tablet, sin desplazarse. Por debajo del 60 % se leerían mal, así que ahí vuelve a desplazarse.
+Cada sección tiene **Ajustar a la pantalla**, activado de serie: si sus widgets no caben, se achican para llenar justo la pantalla de cada teléfono o tablet, sin desplazarse. Por debajo del 60 % se leerían mal, así que ahí vuelve a desplazarse.
 
-Los dispositivos conectados muestran los cambios mientras editas, pero solo se conservan al pulsar **Guardar**. Una página sin widgets para un tipo de dispositivo no aparece en él.
+En la PC los cambios se guardan solos y se ven enseguida en los dispositivos conectados. En el teléfono se conservan al tocar **Guardar**. Una sección sin widgets para un tipo de dispositivo no aparece en él.
 
 Al tocar un widget eliges su gráfico y sus colores. Los de la PC, el consumo de red y los límites y el uso de IA se pueden ver como barra, anillo, línea, número, área o calor, según el widget; también desde el editor del celular, con **Gráfico**. Arriba puedes elegir un dispositivo y darle un diseño y un tema propios; los demás siguen el diseño de todos.
 
-Si te conectas por comando, arriba eliges un **sistema** (Windows, Mac o Linux) o una **computadora** en vez de un dispositivo. El panel muestra el diseño propio de esa computadora; si no tiene, el de su sistema; y si tampoco, el de todos. Cada diseño nuevo empieza como copia de otro, y al pasar de una computadora a otra cambian también las páginas.
+Si te conectas por comando, en **Diseño de** eliges, como en carpetas, un **sistema** (Windows, Mac o Linux) o una **computadora** en vez de un dispositivo. El panel muestra el diseño propio de esa computadora; si no tiene, el de su sistema; y si tampoco, el de todos. Cada diseño nuevo empieza como copia de otro, y al pasar de una computadora a otra cambian también las secciones.
 
-En **Ajustes → Temas** creas temas con tus colores, esquinas y tamaño del texto, y los ves en los paneles mientras los editas. **Exportar** guarda un archivo `.deskpilot-theme.json` para compartirlo, e **Importar tema** lo carga.
+En **Ajustes → Temas** o en el celular, **Crear tema** hace uno de fondo sólido, difuminado o a partir de una imagen tuya, con sus colores, esquinas y tamaño del texto; el lápiz de cada tema lo edita. De la imagen se guarda una copia más pequeña en tu Phone Deck y no se sube a ningún sitio. Los ves en los paneles mientras los editas. **Exportar** guarda un archivo `.deskpilot-theme.json` para compartirlo, e **Importar tema** lo carga.
 
 ## Calendario
 
@@ -312,9 +349,9 @@ Todo se activa en **Ajustes → IA**.
 
 ## Conexiones a internet
 
-**Aviso de versión nueva:** una vez al día se pregunta a GitHub cuál es la última versión, sin enviar datos tuyos. Sale una ventana una sola vez con lo que cambia, y después queda un botón pequeño. En la app de Android se descarga ahí mismo, se comprueba que sea el archivo publicado y firmado igual, y Android te pide confirmar antes de instalar. En la PC se abre la página de descarga. Viene activado, nada se instala solo y se apaga en **Ajustes → General**.
+**Aviso de versión nueva:** cada 6 horas se pregunta a GitHub cuál es la última versión, sin enviar datos tuyos. Sale una ventana una sola vez con lo que cambia, y después queda un botón pequeño. En la app de Android se descarga ahí mismo, se comprueba que sea el archivo publicado y firmado igual, y Android te pide confirmar antes de instalar. En la PC se abre la página de descarga. Viene activado, nada se instala solo y se apaga en **Ajustes → General**, donde también está el botón **Buscar actualización**.
 
-Las demás, solo si las activas: LRCLIB (letras; recibe el título, el artista, el álbum y la duración de lo que suena), Open-Meteo (clima de la ciudad elegida; en una PC por comando lo pide el teléfono), Yahoo Finance (página Mercado), `1.1.1.1` (ping), GitHub (PR y Copilot), las direcciones de tus calendarios y Claude Code, que consulta tus límites a Anthropic. Los botones se conectan a las direcciones que tú pongas.
+Las demás, solo si las activas: LRCLIB (letras; recibe el título, el artista, el álbum y la duración de lo que suena), Open-Meteo (clima de la ciudad elegida; en una PC por comando lo pide el teléfono), Yahoo Finance (sección Mercado), ESPN, OpenDota, Fandom y PandaScore (deportes y esports), Wikimedia y las páginas oficiales de los equipos (logos), `1.1.1.1` (ping), GitHub (PR y Copilot), las direcciones de tus calendarios y Claude Code, que consulta tus límites a Anthropic. Los botones se conectan a las direcciones que tú pongas.
 
 ## Qué funciona en cada sistema
 
@@ -335,13 +372,13 @@ Las demás, solo si las activas: LRCLIB (letras; recibe el título, el artista, 
 | Límites de Claude y Codex | sí | sí | sí |
 | Hablar con Claude, tareas y permisos | sí | sí | sí |
 | Juegos | Steam, Riot, Epic, Xbox, Battle.net, EA, Ubisoft y GOG | Steam | Steam, Epic, Riot y los de la App Store |
-| Visualizador | sí | no | macOS 14.4 o posterior, con permiso de audio del sistema |
+| Visualizer | sí | no | macOS 14.4 o posterior, con permiso de audio del sistema |
 | FPS, avisos del sistema y llamadas | sí | no | no |
 
 En macOS hay que dar permiso una vez, en **Ajustes del Sistema → Privacidad y seguridad**, a **Terminal** (por comando) o a **node** (instalado):
 
 - **Accesibilidad:** los atajos de teclado y manejar las ventanas.
-- **Grabación de pantalla y audio del sistema:** la lista de arriba es para las miniaturas y la captura de pantalla. El visualizador necesita la de abajo, **Solo grabación de audio del sistema**, donde Terminal se añade a mano: pulsa **+** y elige Aplicaciones → Utilidades → Terminal. Después cierra Terminal del todo (Cmd+Q) y conecta otra vez.
+- **Grabación de pantalla y audio del sistema:** la lista de arriba es para las miniaturas y la captura de pantalla. El visualizer necesita la de abajo, **Solo grabación de audio del sistema**, donde Terminal se añade a mano: pulsa **+** y elige Aplicaciones → Utilidades → Terminal. Después cierra Terminal del todo (Cmd+Q) y conecta otra vez.
 - **Automatización:** macOS lo pregunta al ver las pestañas de un navegador.
 
 Los botones hechos en Windows sirven también en el Mac: Phone Deck busca la app que se llama igual o su equivalente (Bloc de notas → TextEdit, Explorador → Finder) y cambia los atajos (Ctrl+C → Cmd+C). Si esa app no está en el Mac, lo dice.

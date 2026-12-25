@@ -177,4 +177,13 @@
     <string name="update_install">Install</string>
     <string name="update_confirm">Downloaded. Android asks you to confirm; the first time, it also asks to allow Phone Deck to install.</string>
     <string name="update_failed">It could not be downloaded. Check your connection and try again.</string>
+    <string name="clock_channel">Alarms and timers</string>
+    <string name="clock_missed">Alarms that already rang</string>
+    <string name="clock_alarm">Alarm</string>
+    <string name="clock_timer">Timer</string>
+    <string name="clock_done">Done</string>
+    <string name="clock_more">10 more min</string>
+    <string name="clock_rang">It rang at %1$s</string>
+    <string name="clock_matches">Your teams’ matches</string>
+    <string name="clock_soon">It starts in 10 minutes</string>
 </resources>

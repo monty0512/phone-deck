@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sure } from './sure.ts';
   import Edit from '@tabler/icons-svelte/icons/edit';
   import Refresh from '@tabler/icons-svelte/icons/refresh';
   import Trash from '@tabler/icons-svelte/icons/trash';
@@ -30,8 +31,8 @@
     const list = isNew ? [...cal.feeds, f] : cal.feeds.map((x) => (x.id === f.id ? f : x));
     if (await save({ ...cal, feeds: list })) form = null;
   }
-  function remove(f: CalendarFeed) {
-    if (confirm(t('cal_removeAsk', { name: f.name }))) void save({ ...cal, feeds: cal.feeds.filter((x) => x.id !== f.id) });
+  async function remove(f: CalendarFeed) {
+    if (await sure(t, t('cal_removeAsk', { name: f.name }))) void save({ ...cal, feeds: cal.feeds.filter((x) => x.id !== f.id) });
   }
   async function refresh() {
     busy = true;

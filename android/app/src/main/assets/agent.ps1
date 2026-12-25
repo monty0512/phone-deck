@@ -940,7 +940,8 @@ Write-Host "  @@MSG_CONNECTED@@" -ForegroundColor Green
 Write-Host "  @@MSG_SETTINGS@@ $uiUrl"
 Write-Host "  @@MSG_CLOSE@@"
 Write-Host ''
-$DpSys::Minimize()
+# A remembered PC connects without a window: there is nothing to put away.
+if (-not $dpQuiet) { $DpSys::Minimize() }
 
 [void]$DpSys::Cores()
 Start-Sleep -Milliseconds 300

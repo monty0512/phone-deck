@@ -25,7 +25,7 @@
 </script>
 
 <div class="box">
-  <div class="game" class:idle={!g}>
+  <div class="game" class:idle={!g} class:off={denied}>
     {#if g}
       <div class="top">
         <div class="art">
@@ -47,7 +47,7 @@
       <span><b>{n(s.cpu.pct, '%')}</b><small>CPU</small></span>
       <span><b>{n(s.gpu?.pct, '%')}</b><small>GPU</small></span>
     </div>
-    {#if g && denied}<button class="allow" onclick={allow}>{t('fpsAllow')}</button>{/if}
+    {#if g && denied}{#if s.fps?.waiting}<span class="allow">{t('fpsWaiting')}</span>{:else}<button class="allow" onclick={allow}>{t('fpsAllow')}</button>{/if}{/if}
   </div>
 </div>
 
@@ -72,6 +72,8 @@
   .fps.good b { color: var(--ok); } .fps.fair b { color: var(--warn, #ffd60a); } .fps.poor b { color: var(--danger); }
   .allow.allow { flex: none; min-height: 0; align-self: flex-start; border: 0; border-radius: var(--pill); padding: 4px 12px; font: inherit; font-size: .78rem;
     background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+  /* Not allowed yet: how to turn it on takes the place of a number that will not come. */
+  .off .fps { display: none !important; }
 
   /* Wide: cover beside everything, the numbers in one row at the bottom. */
   @container game ((min-aspect-ratio: 7 / 5) and (min-height: 9.5rem)) or (min-aspect-ratio: 17 / 10) {
@@ -90,7 +92,7 @@
   }
   /* Small (about 1×1): the name, FPS big, then the GPU in one line. */
   @container game (max-height: 9.5rem) and (min-aspect-ratio: 4 / 5) and (max-aspect-ratio: 17 / 10) {
-    .art, .now, .time, .allow { display: none; }
+    .art, .now, .time { display: none; }
     .game:not(.idle) .stats { grid-auto-flow: row; grid-template-columns: 1fr 1fr; align-content: end; row-gap: 2px; }
     .game:not(.idle) .stats .fps { grid-column: 1 / -1; }
     .game:not(.idle) .stats .fps b { font-size: clamp(1.4rem, 20cqmin, 2.6rem); }

@@ -12,6 +12,8 @@ import { table } from '../shared/actions.ts';
 import type { ReadyId } from '../shared/readygroups.ts';
 import { appButton, appsGroup, groupsOf, withGroups } from '../shared/systems.ts';
 import { AutoBackup } from './autobackup.ts';
+import { Pictures } from './pictures.ts';
+import { pictureMost } from '../shared/pictures.ts';
 import { ownSettings, remember } from '../shared/designs.ts';
 import { callActions, discordActions, discordKeys, gameId, repeats } from '../shared/types.ts';
 import type { InstalledApp } from './desktop.ts';
@@ -28,7 +30,7 @@ import { Calendars, readCalendar } from './calendar.ts';
 import { forPanel, isMediaAction, isSystemAction, isTarget, isVolume, isWeb, readControl, readSteps, runAll, runSteps, thisSystem, type Tools } from './control.ts';
 import { profileSteps, readBefore, readProfiles } from '../shared/profiles.ts';
 import { AppIcons, iconTarget } from './icons.ts';
-import { canAnswer, isCells, readPages, reorder, arrange } from './pages.ts';
+import { canAnswer, isCells, readKept, readPages, reorder, arrange } from './pages.ts';
 import { isAllowed, localAddresses, originOf, wakeAddresses } from './network.ts';
 import { describeAgent, findDevice, newDeviceKey, PairingCode } from './pairing.ts';
 import { programName } from './desktop.ts';
@@ -110,6 +112,7 @@ export class App {
   private readonly clip: ClipBook;
   private readonly files: FileBox;
   private readonly backup: AutoBackup;
+  private readonly pictures: Pictures;
   autostart: boolean | null;
   /** Called when the language or the start with the system changes. */
   onchange: () => void = () => {};
@@ -125,7 +128,9 @@ export class App {
     this.timer = new ShutdownTimer((a) => this.sampler.desktop.system(a), async () => (await this.sampler.platform.media())?.playing ?? null, () => this.broadcast('timer', this.timer.state));
     this.clip = new ClipBook(this.sampler.desktop);
     this.files = new FileBox(() => o.store.config.settings.lang);
-    this.backup = new AutoBackup(o.store);
+    this.pictures = new Pictures(o.store.dir);
+    this.pictures.tidy(JSON.stringify(o.store.config));
+    this.backup = new AutoBackup(o.store, undefined, undefined, this.pictures);
     this.admin = http.createServer((req, res) => this.handle(req, res, true));
     this.icons = new AppIcons(o.store.dir, (target) => this.idle(() => this.sampler.desktop.icon(target)));
   }
@@ -288,6 +293,8 @@ export class App {
       this.keepPages(whose, checked(readPages)(await readJson(req, 4_000_000)));
       return send(res, 200, { ok: true });
     }
+    if (route === 'GET /api/edit/kept') return send(res, 200, { list: store.config.kept });
+    if (route === 'PUT /api/edit/kept') return this.keep(await readJson(req, 4_000_000), res);
     if (route === 'PUT /api/edit/screen') {
       const { long, short, cells } = (await readJson(req, 1000)) ?? {}, side = (n: unknown) => Number.isInteger(n) && (n as number) > 0 && (n as number) < 20_000;
       if (!side(long) || !side(short) || !isCells(cells)) throw new HttpError(400, 'bad-value');
@@ -310,11 +317,17 @@ export class App {
     throw new HttpError(404, 'not-found');
   }
 
+  private keep(list: unknown, res: Res) {
+    this.o.store.config.kept = checked(readKept)(list);
+    this.o.store.save();
+    send(res, 200, { ok: true });
+  }
+
   /** Saves the pages of a device, or everyone's (''), and keeps the ones they replace. */
-  private keepPages(whose: string, next: Page[] | null) {
+  private keepPages(whose: string, next: Page[] | null, /** It goes on from the change before: that one kept how it was. */ more = false) {
     const { config } = this.o.store, d = whose ? this.deviceOf(whose) : null;
     const now = d ? d.pages : config.pages;
-    if (now && next) config.before = remember(config.before, whose, now, next, Date.now());
+    if (now && next && !more) config.before = remember(config.before, whose, now, next, Date.now());
     if (d) d.pages = next; else if (next) config.pages = next;
     this.o.store.save();
     this.tryOut(whose, null);
@@ -499,6 +512,17 @@ export class App {
       if (displayModes.includes(mode)) return send(res, 200, { ok: (await desktop.displayMode?.(mode as DisplayMode)) ?? false });
       if (typeof id === 'string' && id.length < 100 && isVolume(brightness)) return send(res, 200, { ok: (await desktop.setBrightness?.(id, brightness)) ?? false });
       throw new HttpError(400, 'bad-screen');
+    }
+    // The pictures behind themes: reduced by whoever chose them, and never sent anywhere else.
+    if (route === 'GET /api/pictures') {
+      const data = this.pictures.get(url.searchParams.get('id') ?? '');
+      if (!data) throw new HttpError(404, 'no-picture');
+      return send(res, 200, { data });
+    }
+    if (route === 'POST /api/pictures') {
+      const id = this.pictures.put((await readJson(req, pictureMost + 1000))?.data);
+      if (!id) throw new HttpError(400, 'bad-picture');
+      return send(res, 200, { id });
     }
     if (route === 'GET /api/games') return send(res, 200, { list: (await desktop.games?.()) ?? null });
     if (route === 'GET /api/games/cover') {
@@ -805,6 +829,8 @@ export class App {
 
     if (!admin) throw new HttpError(404, 'not-found');
     if (route === 'GET /api/admin/state') return send(res, 200, await this.state());
+    if (route === 'GET /api/admin/kept') return send(res, 200, { list: store.config.kept });
+    if (route === 'PUT /api/admin/kept') return this.keep(await readJson(req, 4_000_000), res);
     if (route === 'GET /api/admin/backup') return send(res, 200, this.backup.state);
     if (route === 'POST /api/admin/backup') {
       const { on } = await readJson(req);
@@ -857,7 +883,7 @@ export class App {
       const body = await readJson(req, 10_000_000);
       if (target && !this.deviceOf(target)) throw new HttpError(404, 'no-device');
       // null: a device goes back to everyone's design.
-      this.keepPages(target, target && body === null ? null : checked(readPages)(body));
+      this.keepPages(target, target && body === null ? null : checked(readPages)(body), url.searchParams.has('more'));
       return send(res, 200, await this.state());
     }
     if (route === 'POST /api/admin/preview') {
@@ -1022,10 +1048,10 @@ export class App {
   }
 
   private async state(): Promise<AdminState> {
-    const { settings, connection, control, pages, ai, devices } = this.o.store.config;
+    const { settings, connection, control, pages, ai, devices, kept } = this.o.store.config;
     const online = new Set(this.streams.values());
     return {
-      system: thisSystem, version: this.o.version, autostart: this.autostart, settings, connection, control, pages,
+      system: thisSystem, version: this.o.version, autostart: this.autostart, settings, connection, control, pages, kept,
       ai: { claude: ai.claude, codex: ai.codex, answers: ai.answers, chat: ai.chat, tasks: ai.tasks, github: ai.github, copilotCredits: ai.copilotCredits, hasToken: ai.githubToken !== '', hooks: hooksInstalled() },
       fingerprint: this.o.cert.fingerprint,
       addresses: await this.addresses(),

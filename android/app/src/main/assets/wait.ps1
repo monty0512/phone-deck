@@ -1,7 +1,7 @@
 # Phone Deck: waits, without a window, until this PC is asked for from the phone that remembers it. Then it opens the
 # same connection the command opens. It only calls that phone, known by its certificate, and opens no port here.
 # To take it away: delete the PC in the app, or delete this folder and "Phone Deck" from the Startup folder.
-param([switch]$Connect)
+param([switch]$Connect, [switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $self = $MyInvocation.MyCommand.Path
@@ -93,8 +93,15 @@ public static class DpWait {
 }
 "@
 
+# Through conhost, so no window shows also where Windows Terminal opens the consoles. It is ended from the phone.
+function Start-Connection {
+    Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\conhost.exe') -WindowStyle Hidden -PassThru -ArgumentList "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$self`" -Connect -Quiet"
+}
+
 if ($Connect) {
-    # The window of the connection, the same the command has: closing it disconnects.
+    # Asked by a starter from before, which opens a window: it goes on without one.
+    if (-not $Quiet) { [void](Start-Connection); return }
+    $dpQuiet = $true
     $script = [DpWait]::Post($phone.host, $phone.port, $phone.pin, $phone.key, '/pc/script', '{}', 15000)
     if ($script) { Invoke-Expression $script }
     return
@@ -121,8 +128,7 @@ while ($true) {
         $missed = 0
         if ($now - [int64]$phone.seen -gt 86400) { $phone.seen = $now; Save-Phone $phone }
         if (($answer | ConvertFrom-Json).do -eq 'go') {
-            $shell = (Get-Process -Id $PID).Path
-            $p = Start-Process -FilePath $shell -WindowStyle Minimized -PassThru -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$self`" -Connect"
+            $p = Start-Connection
             $p.WaitForExit()
         }
         Start-Sleep -Milliseconds 300

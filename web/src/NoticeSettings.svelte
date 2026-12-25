@@ -5,7 +5,7 @@
   import { api } from './api.ts';
   import type { T } from './i18n.ts';
 
-  interface Props { s: Settings; t: T; set: (patch: Partial<Settings>) => Promise<void>; phone: boolean }
+  interface Props { s: Settings; t: T; set: (patch: Partial<Settings>) => Promise<unknown>; phone: boolean }
   let { s, t, set, phone }: Props = $props();
 
   let access = $state('');

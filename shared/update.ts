@@ -1,9 +1,9 @@
-/** Whether there is a newer Phone Deck: asked once a day to GitHub, which learns only that someone looked. */
+/** Whether there is a newer Phone Deck: asked every few hours to GitHub, which learns only that someone looked. */
 export const releasesUrl = 'https://github.com/monty0512/phone-deck/releases/latest';
 /** Where a problem is told, with its words already written; whoever tells it sends it there. */
 export const issueUrl = (title: string, body: string) => `https://github.com/monty0512/phone-deck/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
 export const releaseApi = 'https://api.github.com/repos/monty0512/phone-deck/releases/latest';
-export const checkEvery = 24 * 3600_000;
+export const checkEvery = 6 * 3600_000;
 
 const parts = (v: string) => /^v?(\d+)\.(\d+)(?:\.(\d+))?$/.exec(v.trim())?.slice(1).map((n) => Number(n ?? 0));
 /** 1.10.0 is newer than 1.9.2; something that is not a version never is. */

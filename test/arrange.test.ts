@@ -102,6 +102,10 @@ test('pages, widgets and the ones in a stack go in the bin too', { skip, timeout
     await shot('editor-undo');
     await click('Deshacer', '.undo button'); await p.wait(300);
     assert.ok((await words('.editor [data-id]')).includes('c'));
+    const redo = '.editor header .redo', can = () => p.run<boolean>(`!document.querySelector('${redo}').disabled`), press = async (css: string) => { await p.run(`document.querySelector('${css}').click()`); await p.wait(250); };
+    assert.equal(await can(), true); await shot('editor-redo'); await press(redo); assert.ok(!(await words('.editor [data-id]')).includes('c')); assert.equal(await can(), false);
+    await click('Deshacer', '.editor header button'); await p.wait(250); assert.ok((await words('.editor [data-id]')).includes('c')); assert.equal(await can(), true);
+    await drag('.editor [data-id=v]', [bin]); assert.equal(await can(), false, 'another change ends it'); await click('Deshacer', '.undo button'); await p.wait(300); assert.ok((await words('.editor [data-id]')).includes('v'));
     await p.run("(()=>{const b=document.querySelector('.editor .screens');b.scrollTo({left:b.clientWidth,behavior:'instant'})})()"); await p.wait(700);
     const cell = await p.run<[number, number]>("(()=>{const r=document.querySelector('.editor [data-id=s]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()");
     await p.touch('touchStart', ...cell); await p.wait(60); await p.touch('touchEnd'); await p.wait(400);

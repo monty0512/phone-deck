@@ -1,0 +1,94 @@
+/** Changing a widget: one window for all of it, pulling it from its corners and two of them in one place. */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { test } from 'node:test';
+import { maxStack, place, type Page, type Placed } from '../shared/layout.ts';
+import { joined } from '../web/src/join.ts';
+import { browser, openPage } from './browser.ts';
+import { built, demo } from './demo.ts';
+
+const id = (x: string) => `${x}'`;
+test('two widgets become one stack in the larger place', () => {
+  const small: Placed = { ...place('a', 'clock', 2, 2), h: 2 }, large: Placed = { ...place('b', 'vitals', 4, 4), h: 4 }, other = place('c', 'note', 2, 2);
+  const out = joined([small, large, other], 'a', 'b', id);
+  assert.deepEqual(out.map((w) => [w.id, w.type]), [['b', 'stack'], ['c', 'note']]);
+  assert.deepEqual([out[0].w, out[0].h, out[0].stack!.map((x) => x.id)], [4, 4, ["b'", "a'"]]);
+  // Into one that is a stack already, up to as many as fit.
+  const again = joined(out, 'c', 'b', id);
+  assert.deepEqual(again.map((w) => w.stack?.length), [3]);
+  const full = { ...place('f', 'stack', 4, 4), stack: Array.from({ length: maxStack }, (_, i) => place(`p${i}`, 'clock', 4, 4)) };
+  assert.equal(joined([full, small], 'a', 'f', id).length, 2);
+  assert.equal(joined([small], 'a', 'b', id).length, 1);
+});
+
+const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`', shots = process.env.SHOTS;
+const pages: Page[] = [{ id: 'one', name: 'Uno', fine: true, tablet: [], phone: [{ ...place('v', 'vitals', 4, 4), h: 4 }, { ...place('c', 'clock', 4, 4), h: 2 }, { ...place('n', 'note', 2, 2), h: 2, text: 'hola' }] }];
+for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`all of a widget in one window, ${size.join(' × ')}`, { skip, timeout: 60_000 }, async () => {
+  const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
+  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
+  const shot = async (name: string) => { if (shots) fs.writeFileSync(`${shots}/${name}-${size[0]}.png`, await p.picture()); };
+  const touch = async (css: string) => { const [x, y] = await p.run<[number, number]>(`(()=>{const r=document.querySelector(${JSON.stringify(css)}).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`); await p.touch('touchStart', x, y); await p.touch('touchEnd'); await p.wait(350); };
+  const click = async (css: string) => { await until(`document.querySelector(${JSON.stringify(css)})`); await p.run(`document.querySelector(${JSON.stringify(css)}).click()`); await p.wait(150); };
+  const undo = async () => { await p.run("[...document.querySelectorAll('.editor header button')].find(b=>b.textContent.trim()==='Deshacer').click()"); await p.wait(150); };
+  /** Everything that is not in a bar that slides is whole on the screen. */
+  const whole = async (where: string) => assert.deepEqual(await p.run("(()=>{const b=document.querySelector('.pop').getBoundingClientRect();return [...document.querySelectorAll('.pop .low > button,.pop .close,.pop .pull,.pop [data-size],.pop .forms')].filter(e=>{const r=e.getBoundingClientRect();return r.width<20||r.left<b.left||r.right>b.right+1||r.top<b.top||r.bottom>b.bottom+1}).map(e=>e.className+e.textContent.trim())})()"), [], where);
+  const cell = (x: string) => `.editor .screens [data-id=${x}]`;
+  try {
+    pc.show(pages); await p.size(...size); await p.open(pc.url); await until("document.querySelector('.pager article.cell')");
+    await p.run("dispatchEvent(new CustomEvent('config-open',{detail:'editor'}))"); await until(`document.querySelector('${cell('v')}')`); await p.wait(500);
+    await touch(cell('v')); await shot('edit-bar');
+    // The three, whole and in sight, with the way out.
+    assert.deepEqual(await p.run("[...document.querySelectorAll('.edits .act')].filter(b=>{const r=b.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&b.scrollWidth<=b.clientWidth+1}).map(b=>b.textContent.trim())"), ['Personalizar', 'Duplicar', 'Juntar con otro', '']);
+    assert.equal(await p.run(`document.querySelectorAll('${cell('v')} .grip').length`), 4);
+    // Touched again it opens too.
+    await touch(cell('v')); await until("document.querySelector('.pop [data-step=form]')"); await p.wait(200); await shot('custom-form'); await whole('form');
+    // First its form, with its colours; then its size, in its own section.
+    await click('.pop [data-look=ring]'); await click('.pop .dot[title="#143d33"]');
+    assert.match(await p.run(`document.querySelector('${cell('v')}').getAttribute('style')`), /143d33|20, 61, 51/);
+    await click('.pop [data-next]'); await until("document.querySelector('.pop [data-step=size] .pull')"); await p.wait(200); await shot('custom-size'); await whole('size');
+    const sizeOf = () => p.run<string>("document.querySelector('.pop .said .now').textContent"), places = () => p.run<string>("[...document.querySelectorAll('.pop .stage article:not([data-id=v])')].map(a=>a.dataset.id+a.style.gridArea).sort().join()"), was = await places();
+    assert.equal(await p.run("document.querySelectorAll('.pop .stage article').length"), 3, 'the others are there');
+    await click('.pop [data-size=medium]'); assert.match(await sizeOf(), /^4 columnas x 2 filas$/); await click('.pop [data-size=full]'); await shot('custom-full'); await whole('full'); assert.match(await p.run("document.querySelector('.pop .said').textContent"), /propia pantalla/);
+    await click('.pop [data-size=large]'); assert.equal(await places(), was, 'whoever made room is back where it was');
+    // Pulled from its corner, it grows right there.
+    const [hx, hy] = await p.run<[number, number]>("(()=>{const r=document.querySelector('.pop .corner').getBoundingClientRect();return [r.left+8,r.top+8]})()"), one = await p.run<number>("(()=>{const r=document.querySelector('.pop .pull').getBoundingClientRect();return r.height/4})()");
+    await p.touch('touchStart', hx, hy); for (let i = 1; i <= 6; i++) { await p.touch('touchMove', hx, hy - one * 2 * i / 6); await p.wait(20); } await shot('custom-pull'); await p.touch('touchEnd'); await p.wait(150); assert.match(await sizeOf(), /^4 columnas x 2 filas$/);
+    await click('.pop [data-size=large]'); await click('.pop [data-before]'); await until("document.querySelector('.pop [data-look=ring][aria-pressed=true]')"); await click('.pop [data-next]'); await click('.pop [data-done]'); await until("!document.querySelector('.pop')");
+    // All of its sizes were one step back; its colour and its form, two more.
+    for (let i = 0; i < 3; i++) await undo(); assert.equal(await p.run("[...document.querySelectorAll('.editor header button')].find(b=>b.textContent.trim()==='Deshacer').disabled"), true); await touch(cell('v'));
+    // Joined with another one: the larger place, and the one being changed is the one that shows.
+    await p.run("[...document.querySelectorAll('.edits .act')].find(b=>b.textContent.includes('Juntar')).click()"); await p.wait(150); await shot('join');
+    await touch(cell('c')); await until("document.querySelector('.editor .drawer [data-sort]')"); await shot('joined');
+    assert.deepEqual(await p.run("[...document.querySelectorAll('.editor .screens article.cell')].map(c=>c.dataset.type).sort()"), ['note', 'stack']);
+    assert.equal(await p.run("document.querySelectorAll('.editor .drawer [data-sort]').length"), 2);
+    await p.run("document.querySelector('.edits .x').click()"); await p.wait(150); assert.equal(await p.run("!!document.querySelector('.edits')"), false);
+    await p.run("[...document.querySelectorAll('.editor header button')].find(b=>b.textContent.trim()==='Deshacer').click()"); await p.wait(200);
+    assert.equal(await p.run("document.querySelectorAll('.editor .screens article.cell').length"), 3);
+    assert.deepEqual(p.errors, []);
+  } finally { await p.stop(); pc.stop(); }
+});
+
+// What each kind of widget asks first: a form, something to be told, both, or nothing.
+const kinds = ['disk', 'news', 'calendar', 'clock', 'sports', 'note', 'temp', 'weather', 'visualizer', 'buttons', 'discord'] as const;
+for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) test(`customizing each kind of widget, ${size.join(' × ')}`, { skip, timeout: 90_000 }, async () => {
+  const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}"), form = size[0] > 1000 ? 'tablet' : 'phone';
+  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
+  try {
+    await p.size(...size);
+    for (const type of kinds) {
+      const mine = [{ ...place('x', type, 4, 4), h: 4 }, { ...place('y', 'vitals', 4, 4), h: 4 }];
+      pc.show([{ id: 'one', name: 'Uno', fine: true, phone: form === 'phone' ? mine : [], tablet: form === 'tablet' ? mine : [] }]);
+      await p.open(pc.url); await until("document.querySelector('.pager article.cell')"); await p.run("dispatchEvent(new CustomEvent('config-open',{detail:'editor'}))"); await until("document.querySelector('.editor .screens [data-id=x]')"); await p.wait(350);
+      const [x, y] = await p.run<[number, number]>("(()=>{const r=document.querySelector('.editor .screens [data-id=x]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()");
+      await p.touch('touchStart', x, y); await p.touch('touchEnd'); await until("document.querySelector('.edits .go')"); await p.run("document.querySelector('.edits .go').click()"); await until("document.querySelector('.pop .custom')"); await p.wait(250);
+      const has = () => p.run<string>("[document.querySelector('.pop .custom').dataset.step,document.querySelector('.pop .forms')?'form':'',document.querySelector('.pop .told .content')?.children.length?'told':''].filter(Boolean).join()");
+      if (shots) fs.writeFileSync(`${shots}/kind-${type}-${size[0]}.png`, await p.picture());
+      assert.equal(await has(), { disk: 'form,form,told', news: 'form,form,told', clock: 'form,form,told', calendar: 'form,form', visualizer: 'form,form', weather: 'one', discord: 'one,told' }[type as string] ?? 'form,told', type);
+      assert.deepEqual(await p.run("(()=>{const b=document.querySelector('.pop').getBoundingClientRect();return [b.left<0||b.right>innerWidth||b.bottom>innerHeight,[...document.querySelectorAll('.pop .low > button,.pop .pull')].some(e=>{const r=e.getBoundingClientRect();return r.right>b.right||r.bottom>b.bottom||r.width<20})]})()"), [false, false], type);
+      if (type !== 'note') continue;
+      // Its title is changed by touching it.
+      await p.run("document.querySelector('.pop .named').click()"); await until("document.activeElement.matches('.pop input.name')"); await p.run("(()=>{const i=document.querySelector('.pop input.name');i.value='Compras';i.dispatchEvent(new Event('input',{bubbles:true}));i.blur()})()"); await until("document.querySelector('.pop .named').textContent.includes('Compras')");
+    }
+    assert.deepEqual(p.errors, []);
+  } finally { await p.stop(); pc.stop(); }
+});

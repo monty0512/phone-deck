@@ -177,4 +177,13 @@
     <string name="update_install">Instalar</string>
     <string name="update_confirm">Descargada. Android te pide confirmar; la primera vez también pide permitir que Phone Deck instale.</string>
     <string name="update_failed">No se pudo descargar. Revisa tu conexión e inténtalo de nuevo.</string>
+    <string name="clock_channel">Alarmas y temporizadores</string>
+    <string name="clock_missed">Alarmas que ya sonaron</string>
+    <string name="clock_alarm">Alarma</string>
+    <string name="clock_timer">Temporizador</string>
+    <string name="clock_done">Hecho</string>
+    <string name="clock_more">10 min más</string>
+    <string name="clock_rang">Sonó a las %1$s</string>
+    <string name="clock_matches">Partidos de tus equipos</string>
+    <string name="clock_soon">Empieza en 10 minutos</string>
 </resources>

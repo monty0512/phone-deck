@@ -34,26 +34,36 @@ export function iconsIn(html: string, base: string): { icons: string[]; manifest
 }
 
 const load = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
-/** The picture, small and square; '' when it is not one that can be seen at this size. */
-async function draw(url: string): Promise<string> {
+/** The picture, small and square; '' when it is not one that can be seen at this size. The crest of a team may be smaller, and gets a disc behind when it is all dark or all light. */
+async function draw(url: string, crest = false): Promise<string> {
   let i: HTMLImageElement;
   try { i = await load(proxied(url)); } catch { return ''; }
   const w = i.naturalWidth || 160, h = i.naturalHeight || 160;
-  if (Math.min(w, h) < 44 && !/svg/.test(url) && i.naturalWidth) return '';
-  const c = document.createElement('canvas'), n = c.width = c.height = 160, k = n / Math.max(w, h), g = c.getContext('2d')!;
+  if (Math.min(w, h) < (crest ? 30 : 44) && !/svg/.test(url) && i.naturalWidth) return '';
+  const c = document.createElement('canvas'), n = c.width = c.height = crest ? 112 : 160, k = n / Math.max(w, h), g = c.getContext('2d')!;
   g.imageSmoothingQuality = 'high';
   g.drawImage(i, (n - w * k) / 2, (n - h * k) / 2, w * k, h * k);
   try {
     const px = g.getImageData(0, 0, n, n).data;
     let seen = 0;
-    for (let p = 3; p < px.length; p += 64) if (px[p] > 40) seen++;
+    let light = 0;
+    for (let p = 3; p < px.length; p += 64) if (px[p] > 40) { seen++; light += px[p - 3] * .3 + px[p - 2] * .59 + px[p - 1] * .11; }
+    light /= seen || 1;
+    if (crest && seen > 60 && seen < px.length / 64 * .8 && (light < 70 || light > 225)) disc(g, n, light < 70 ? '#fff' : '#1c1c1e');
     return seen > 60 ? c.toDataURL('image/webp', .92) : '';
   } catch { return ''; }
 }
 
-async function find(host: string): Promise<{ logo: string; sure: boolean }> {
+/** The picture smaller, over a disc. */
+function disc(g: CanvasRenderingContext2D, n: number, color: string) {
+  const own = document.createElement('canvas'); own.width = own.height = n; own.getContext('2d')!.drawImage(g.canvas, 0, 0);
+  g.clearRect(0, 0, n, n); g.fillStyle = color; g.beginPath(); g.arc(n / 2, n / 2, n / 2, 0, 7); g.fill();
+  g.drawImage(own, n * .15, n * .15, n * .7, n * .7);
+}
+
+async function find(host: string, crest = false): Promise<{ logo: string; sure: boolean }> {
   const home = `https://${host}`;
-  if (known[host]) { const logo = await draw(known[host]); if (logo) return { logo, sure: true }; }
+  if (known[host]) { const logo = await draw(known[host], crest); if (logo) return { logo, sure: true }; }
   let page = '', sure = true;
   try { page = (await fetchText(home)).text; } catch { sure = false; }
   const { icons, manifest } = iconsIn(page, home), more: string[] = [];
@@ -61,7 +71,7 @@ async function find(host: string): Promise<{ logo: string; sure: boolean }> {
     const list = JSON.parse((await fetchText(manifest)).text).icons as { src: string; sizes?: string }[];
     more.push(...list.filter((x) => (parseInt(x.sizes ?? '') || 0) >= 96).sort((a, b) => parseInt(a.sizes!) - parseInt(b.sizes!)).map((x) => new URL(x.src, manifest).href).slice(0, 2));
   } catch { /* no manifest that can be read */ }
-  for (const url of [...new Set([...more, ...icons.slice(0, 4), `${home}/apple-touch-icon.png`, `${home}/favicon.ico`])]) { const logo = await draw(url); if (logo) return { logo, sure: true }; }
+  for (const url of [...new Set([...more, ...icons.slice(0, 4), `${home}/apple-touch-icon.png`, `${home}/favicon.ico`])]) { const logo = await draw(url, crest); if (logo) return { logo, sure: true }; }
   return { logo: '', sure };
 }
 
@@ -75,13 +85,16 @@ async function next(): Promise<void> {
   const host = busy < 4 ? line.shift() : undefined;
   if (!host) return;
   busy++;
-  const { logo, sure } = await find(host).catch(() => ({ logo: '', sure: false }));
+  const { logo, sure } = await (host.startsWith(team) ? find(host.slice(team.length), true) : find(host)).catch(() => ({ logo: '', sure: false }));
   busy--;
   logos[host] = logo;
   // Without internet it is asked for again the next time.
   if (logo || sure) try { localStorage[`logo:${host}`] = logo || String(Date.now()); } catch { /* full or private */ }
   void next();
 }
+const team = 'crest:';
+/** The crest of a team, from its site. */
+export const crestAt = (host: string) => logoOf(team + host);
 /** null while it is not known. */
 export function logoOf(host: string): string | null {
   const got = logos[host];

@@ -1,17 +1,23 @@
 <script lang="ts">
   import type { Look, Placed } from '../../shared/layout.ts';
+  import Cell from './Cell.svelte';
   import type { T } from './i18n.ts';
-  import { isChart, lookOf, looksOf } from './looks.ts';
+  import type { Shape } from './layout.ts';
+  import type { Live } from './live.svelte.ts';
+  import { isChart, lookOf, looksOf, restyled } from './looks.ts';
 
-  /** The charts a widget can use, each drawn, in one row. */
-  let { w, t, onpick }: { w: Placed; t: T; onpick: (look: Look) => void } = $props();
+  /** The forms a widget can have, large: the charts drawn, and those that are more than a chart as the widget itself. */
+  let { w, t, onpick, live, now: clock, shape }: { w: Placed; t: T; onpick: (look: Look) => void; live: Live; now: number; shape: Shape } = $props();
+  let boxW = $state<number[]>([]), boxH = $state<number[]>([]);
+  /** Of a size where they are told apart. */
+  const cols = 4, rows = $derived(w.type === 'calendar' ? 4 : 2), width = cols * 104 - 12, height = $derived(rows * 78 - 12), scale = $derived(Math.min((boxW[0] ?? 0) / width, (boxH[0] ?? 0) / height));
   const now = $derived(lookOf(w.type, w.look));
   const wave = '4,28 16,20 28,24 40,11 52,17 64,8 76,18 88,12';
   const squares = [2, 4, 3, 6, 5, 8, 6, 9, 4, 7, 3, 5, 8, 6, 4, 2, 5, 7, 9, 6, 3];
 </script>
 
-{#each looksOf(w.type) as [look, name] (look)}
-  <button type="button" class="look" class:drawn={isChart(w.type)} aria-pressed={now === look} onclick={() => onpick(look)}>
+{#each looksOf(w.type) as [look, name], i (look)}
+  <button type="button" class="look" data-look={look || 'usual'} aria-pressed={now === look} onclick={() => onpick(look)}>
     {#if isChart(w.type)}
       <svg viewBox="0 0 92 36" aria-hidden="true">
         {#if name === 'look_bar'}<rect class="off" x="8" y="14" width="76" height="8" rx="4" /><rect class="fill" x="8" y="14" width="40" height="8" rx="4" />
@@ -31,17 +37,25 @@
         {:else if name === 'eqDots'}{#each [3, 2, 3, 1, 2, 3, 1] as n, i}{#each { length: 3 } as _, k}<circle class={k < n ? 'fill' : 'faint'} cx={10 + i * 12} cy={30 - k * 12} r="4" />{/each}{/each}
         {:else}{#each squares as v, i}<rect class="fill" x={5 + (i % 7) * 12} y={1 + Math.floor(i / 7) * 12} width="10" height="10" rx="2" opacity={v / 10} />{/each}{/if}
       </svg>
-    {/if}
-    <span>{t(name)}</span>
+    {:else}<span class="shot" bind:clientWidth={boxW[i]} bind:clientHeight={boxH[i]}>{#if scale > 0}<span class="fit" style="width:{width * scale}px;height:{height * scale}px"><span class="screen" style="width:{width}px;height:{height}px;transform:scale({scale})" inert>
+      <span class="grid split"><span class="cell" data-type={w.type}><Cell w={{ ...restyled(w, look), id: `f-${look}`, w: cols, h: rows, narrow: 0, at: undefined, up: undefined }} {shape} {live} {t} now={clock} armed="" sure={() => false} act={async () => null} say={() => {}} onkill={() => {}} /></span></span>
+    </span></span>{/if}</span>{/if}
+    <span class="word">{t(name)}</span>
   </button>
 {/each}
 
 <style>
-  .look { flex: none; min-height: 42px; border: 0; border-radius: var(--pill); padding: 6px 18px; font: inherit; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
-  .drawn { display: flex; flex-direction: column; align-items: center; gap: 3px; border-radius: calc(14px * var(--round)); padding: 6px 10px; min-width: 5.4rem; font-size: .8rem; font-weight: 500; }
-  .look[aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
-  .drawn[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: -2px; }
-  svg { width: 62px; height: 24px; display: block; }
+  .look { min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 7px 8px 6px; border: 2px solid transparent; border-radius: calc(14px * var(--round)); font: inherit; color: var(--text); background: color-mix(in srgb, var(--text) 9%, var(--card)); }
+  .look:not(:focus-visible) { outline: 0; }
+  .look[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, var(--card)); }
+  .word { flex: none; font-size: .88rem; line-height: 1.2; }
+  [aria-pressed='true'] .word { font-weight: 600; }
+  svg { flex: 1 1 0; min-height: 0; width: 100%; max-height: 92px; display: block; }
+  .shot { flex: 1 1 0; min-height: 0; width: 100%; display: grid; place-items: center; }
+  .fit { position: relative; display: block; }
+  .screen { position: absolute; left: 0; top: 0; display: flex; transform-origin: 0 0; pointer-events: none; text-align: left; }
+  .screen .grid.grid { flex: 1; min-width: 0; padding: 0; overflow: visible; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+  .screen .cell.cell { min-height: 0; min-width: 0; animation: none; container: cell / size; background-color: color-mix(in srgb, var(--text) 7%, var(--card)); }
   .line { fill: none; stroke: var(--accent); stroke-width: 5; stroke-linecap: round; }
   .thin { stroke-width: 3.5; stroke-linejoin: round; }
   .fill { fill: var(--accent); }

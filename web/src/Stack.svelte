@@ -40,7 +40,7 @@
 
   /** Whatever slides up and down inside a widget keeps the finger. */
   function keeps(from: HTMLElement): boolean {
-    if (from.closest('input[type="range"], textarea, .arranging')) return true;
+    if (from.closest('input[type="range"], [role="slider"], textarea, .arranging')) return true;
     for (let e: HTMLElement | null = from; e && e !== root; e = e.parentElement)
       if (e.scrollHeight > e.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return true;
     return false;

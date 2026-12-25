@@ -47,4 +47,4 @@ export function remember(list: Before[], whose: string, pages: Page[], next: Pag
   return [...mine, ...rest.filter((b) => b.whose !== whose)].slice(0, 60);
 }
 /** What of the settings a phone may change by itself: how the panel looks and speaks, never what it is allowed to do on the PC. */
-export const ownSettings = ['lang', 'theme', 'themes', 'accent', 'corners', 'textSize', 'autoTheme', 'dayTheme', 'nightTheme', 'hiddenThemes', 'rest', 'units', 'city', 'vibrate'] as const;
+export const ownSettings = ['lang', 'theme', 'themes', 'accent', 'corners', 'textSize', 'autoTheme', 'dayTheme', 'nightTheme', 'hiddenThemes', 'rest', 'units', 'city', 'vibrate', 'updates', 'fans'] as const;

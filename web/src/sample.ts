@@ -62,7 +62,7 @@ export function invent(lang: Lang) {
   /** What the panel would hear from that PC. Changes to the design and what comes from the internet are the phone's: undefined. */
   const answer = (method: string, path: string): unknown => {
     const u = new URL(path, 'http://sample');
-    if (/^\/api\/(edit|search|fetch)\b/.test(u.pathname)) return undefined;
+    if (/^\/api\/(edit|search|fetch|pictures)\b/.test(u.pathname)) return undefined;
     return method === 'GET' ? answers[u.pathname]?.(u.searchParams) : { ok: true };
   };
   return { ai, calendar, profiles, notes, snapshot, answers, answer };

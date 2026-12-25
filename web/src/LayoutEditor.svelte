@@ -1,18 +1,33 @@
+<script lang="ts" module>
+  export type Spot = '' | 'pages' | 'theme' | 'add';
+</script>
+
 <script lang="ts">
+  import Palette from '@tabler/icons-svelte/icons/palette';
+  import Pages from '@tabler/icons-svelte/icons/layout-dashboard';
+  import Finger from '@tabler/icons-svelte/icons/hand-finger';
   import { sideways } from './sideways.ts';
-  import Undo from '@tabler/icons-svelte/icons/arrow-back-up';
+  import Before from '@tabler/icons-svelte/icons/chevron-left';
+  import After from '@tabler/icons-svelte/icons/chevron-right';
+  import AddSheet from './AddSheet.svelte';
+  import PageStrip from './PageStrip.svelte';
+  import SectionBar from './SectionBar.svelte';
+  import SectionSheet from './SectionSheet.svelte';
   import Left from '@tabler/icons-svelte/icons/arrow-left';
   import Right from '@tabler/icons-svelte/icons/arrow-right';
+  import Back from '@tabler/icons-svelte/icons/restore';
   import Phone from '@tabler/icons-svelte/icons/device-mobile';
   import Tablet from '@tabler/icons-svelte/icons/device-tablet';
   import Plus from '@tabler/icons-svelte/icons/plus';
+  import PageGallery from './PageGallery.svelte';
+  import { keepPage } from './kept.ts';
   import Rotate from '@tabler/icons-svelte/icons/rotate-2';
-  import Trash from '@tabler/icons-svelte/icons/trash';
   import Cross from '@tabler/icons-svelte/icons/x';
   import Grip from '@tabler/icons-svelte/icons/grip-vertical';
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import EditBar, { type Panel } from './EditBar.svelte';
   import { cursorOf, edgeAt } from './edges.ts';
+  import { joined, joins } from './join.ts';
   import { restyled } from './looks.ts';
   import WidgetGallery from './WidgetGallery.svelte';
   import { builtIn, defaultPages, maxStack, place, turns, type Form, type Page, type Placed, type WidgetType } from '../../shared/layout.ts';
@@ -22,18 +37,23 @@
   import type { Key, T } from './i18n.ts';
   import { pageName, rowsOf, shapeOf, spanOf, tallOf } from './layout.ts';
   import { doubled, freshWidget, widgetName } from './library.ts';
-  import { pageIcon } from './pageicons.ts';
-  import { drawn, freeCells, pinned, putAt, putFree, sized } from './screens.ts';
+  import { addedPage } from '../../shared/readypages.ts';
+  import { drawn, freeCells, nextName, pinned, putAt, putFree, putIn, sized, splitPage } from './screens.ts';
   import { blankPage, cellsFor, fitPages, formFor } from './cells.ts';
-  import { bare, tidy } from './edits.ts';
+  import { bare, named, tidy } from './edits.ts';
   import { Live } from './live.svelte.ts';
+  import { matches } from './matches.svelte.ts';
+  import { Ahead } from './ahead.svelte.ts';
+  import { sure } from './sure.ts';
+  import type { Steps } from './steps.svelte.ts';
+  import type { Snippet } from 'svelte';
   import { clearUndo, hideBin, offerUndo, overBin, showBin } from './bin.svelte.ts';
   import { moveTo, sortable } from './sortable.ts';
   import { cardStyle } from './theme.ts';
   import './widgets.css';
 
-  interface Props { saved: Page[]; device: string; groups: Group[]; online: number; lang: string; t: T; /** A type of widget to show ready to be turned on. */ seek?: string; /** The devices that use this design, as they measured themselves; the last one first. */ screens?: DeviceScreen[]; save: (pages: Page[]) => Promise<void>; dirty: boolean }
-  let { saved, device, groups, online, lang, t, seek = '', screens: measured = [], save, dirty = $bindable() }: Props = $props();
+  interface Props { saved: Page[]; device: string; groups: Group[]; online: number; lang: string; t: T; /** A type of widget to show ready to be turned on. */ seek?: string; /** The devices that use this design, as they measured themselves; the last one first. */ screens?: DeviceScreen[]; /** Kept by itself after each change; `more`: it goes on from the last time. */ save: (device: string, pages: Page[], more: boolean) => Promise<void>; steps: Steps; /** What of the phone is being changed when no widget is. */ spot?: Spot; /** To begin with. */ start?: string; onpage?: (id: string) => void; /** What to look for among the widgets. */ look?: string; /** Beside what a widget has: where what it shows is set up. */ about: Snippet<[WidgetType]>; /** The theme and the shape of things. */ dress: Snippet; /** More for the pages. */ whole: Snippet; /** Before the sizes of screen. */ lead: Snippet; onseek?: () => void; dirty: boolean }
+  let { saved, device, groups, online, lang, t, seek = '', screens: measured = [], save, steps, spot = $bindable(''), start = '', onpage, look = '', about, dress, whole, lead, onseek, dirty = $bindable() }: Props = $props();
 
   // Each kind of device is drawn with the screen of the one that is really there, or else with an ordinary one.
   const usual = { phone: [844, 390], tablet: [1180, 820] } as const;
@@ -48,14 +68,19 @@
   const fitted = (l: Page[]) => fitPages(fitPages(l, 'phone', cellsNow.phone), 'tablet', cellsNow.tablet);
   const mineNow = untrack(() => fitted(saved));
 
+  // The design being changed: what is still to be kept goes to it, even if another is chosen meanwhile.
+  const whose = untrack(() => device), keepIt = untrack(() => save);
   const nameOf = (type: WidgetType) => widgetName(type, t);
 
   const live = new Live('/api/stream?editor');
   let now = $state(Date.now());
+  const beat = $derived(Math.floor(now / 5000));
+  $effect(() => { void beat; const fans = live.settings?.fans; if (fans) untrack(() => matches.tick(fans, Date.now(), false)); });
   let pages = $state.raw(mineNow);
   let kept = $state.raw(mineNow);
   let past = $state.raw<Page[][]>([]);
-  let pageId = $state(untrack(() => saved[0].id));
+  const ahead = new Ahead<Page[]>();
+  let pageId = $state(untrack(() => (saved.find((p) => p.id === start) ?? saved[0]).id));
   let form = $state<Form>('phone');
   let upright = $state(false);
   let chosen = $state('');
@@ -81,13 +106,51 @@
   const rows = $derived(rowsOf(shape));
   const moving = $derived(!!drag?.moved || !!resize);
   const screens = $derived.by(() => { const l = drawn(list, shape, rows, moving); return l.length ? l : [{ spots: [], rows }]; });
+  /** Which of its screens is in view; while something moves it may be a new one after the last. */
+  let screen = $state(0);
+  const view = $derived(screens[screen] ?? { spots: [], rows: screens[0].rows });
+  /** The sections of the phone's bar, and which one this is. */
+  const bar = $derived(pages.filter((p) => p[form].length || p === page || bare(p)));
+  const nth = $derived(bar.indexOf(page));
+  $effect(() => { void page.id; void form; void upright; untrack(() => (screen = 0)); });
+  $effect(() => { if (!moving && screen >= screens.length) screen = screens.length - 1; });
+  // What is being changed is always in view.
+  const homeOf = $derived(chosen ? screens.findIndex((o) => o.spots.some((x) => x.w.id === chosen)) : -1);
+  $effect(() => { void list; if (homeOf >= 0 && !drag?.moved) untrack(() => (screen = homeOf)); });
+  const canTurn = (by: number) => (moving ? (resize ? false : by < 0 ? screen > 0 : screen < screens.length - 1 || view.spots.some((x) => x.w.id !== drag?.id)) : by < 0 ? screen > 0 || nth > 0 : screen < screens.length - 1 || nth < bar.length - 1);
+  /** An arrow: the next screen of the section or, after the last one, the next section. */
+  async function step(by: number) {
+    chosen = '';
+    if (screens[screen + by]) { screen += by; return; }
+    const to = bar[nth + by];
+    if (!to) return;
+    pageId = to.id;
+    await tick();
+    screen = by < 0 ? screens.length - 1 : 0;
+  }
+  /** Something held over an arrow goes on to that screen. */
+  let turning: ReturnType<typeof setTimeout> | undefined, turnBy = 0;
+  function over(by: number) {
+    if (by === turnBy) return;
+    turnBy = by; clearTimeout(turning);
+    const go = () => { if (!drag?.moved || !turnBy || !canTurn(turnBy)) return; screen += turnBy; drag = { ...drag, tried: '' }; turning = setTimeout(go, 700); };
+    if (by) turning = setTimeout(go, 400);
+  }
+  /** The bar at the foot of the phone, in its own size whatever that of the phone. */
+  const barHigh = 48;
+  /** What opens below the phone has its room kept, so nothing moves when it opens or closes. */
+  let below = $state(0);
   // Lying down, the whole screen fits between the bars; standing up it would be too small for that.
   let windowHeight = $state(900);
-  const tallest = $derived(upright ? 620 : Math.max(260, Math.min(620, windowHeight - 660)));
-  const scale = $derived(Math.min(1, room / size[0], tallest / size[1]));
+  const tallest = $derived(upright ? 620 : Math.max(260, Math.min(760, windowHeight - 430)));
+  const scale = $derived(Math.min(1.7, Math.max(0, room - 120) / size[0], tallest / size[1]));
   const known = $derived(new Set(kept.flatMap((p) => [...p.phone, ...p.tablet].map((w) => w.id))));
   const same = (a: Page[], b: Page[]) => a === b || JSON.stringify(a) === JSON.stringify(b);
-  $effect(() => { dirty = !same(pages, kept); });
+  const changed = $derived(!same(pages, kept));
+  $effect(() => { dirty = changed; });
+  $effect(() => { onpage?.(page.id); });
+  $effect(() => { if (chosen) spot = ''; });
+  $effect(() => { if (spot) chosen = ''; });
 
   // Arriving from the panel's "Set up on the PC": the first widget of that type still off, on whatever page it is.
   $effect(() => {
@@ -95,13 +158,10 @@
     untrack(() => {
       for (const kind of ['phone', 'tablet'] as const) for (const p of pages) for (const w of p[kind]) {
         const off = [w, ...(w.stack ?? [])].find((x) => x.type === seek && x.source !== 'on');
-        if (off) { pageId = p.id; form = kind; chosen = w.id; if (off !== w) part = off.id; return; }
+        if (off) { onseek?.(); pageId = p.id; form = kind; chosen = w.id; if (off !== w) part = off.id; drawer = { id: off.id, what: 'content' }; return; }
       }
     });
   });
-  // The words are off until someone turns them on, so choosing the widget shows the switch.
-  const offNow = $derived((focus?.type === 'lyrics' || focus?.type === 'player') && focus.source !== 'on' ? focus.id : '');
-  $effect(() => { if (offNow) drawer = { id: offNow, what: 'content' }; });
 
   // ---- The connected devices show each change while it is being made ----
   let timer: ReturnType<typeof setTimeout>;
@@ -120,9 +180,10 @@
     return () => {
       live.close();
       clearInterval(clock);
-      clearTimeout(timer);
+      clearTimeout(timer); clearTimeout(turning);
       clearUndo(); hideBin();
-      if (!same(pages, kept)) void send(null);
+      gone = true; clearTimeout(later); steps.forget('pages');
+      if (!same(pages, kept)) void keepIt(whose, named(tidy(pages), t('newPage')), true).catch(() => send(null));
     };
   });
 
@@ -131,17 +192,29 @@
   /** `key` joins a run of small changes, like typing a title, into one step back. */
   function change(next: Page[], key = '') {
     clearUndo();
-    if (!key || key !== typing) past = [...past, pages].slice(-100);
+    if (!key || key !== typing) mark(pages);
     typing = key;
     error = '';
     show(next);
   }
+  /** A step back more, in line with those of the other options. */
+  function mark(was: Page[]) { past = [...past, was].slice(-100); steps.did({ of: 'pages', undo, redo }); }
   function undo() {
-    if (!past.length || drag) return;
+    if (!past.length || drag || resize) return false;
     clearUndo();
     typing = '';
+    const was = pages;
     show(past[past.length - 1]);
     past = past.slice(0, -1);
+    ahead.undone(was, pages);
+  }
+  function redo() {
+    if (!ahead.can(pages) || drag || resize) return false;
+    clearUndo();
+    typing = '';
+    past = [...past, pages].slice(-100);
+    show(ahead.peek());
+    ahead.redone(pages);
   }
   const withPage = (patch: Partial<Page>, all = pages) => all.map((p) => (p.id === page.id ? { ...p, ...patch } : p));
   const withList = (next: Placed[]) => withPage({ [form]: next });
@@ -159,6 +232,21 @@
   // ---- Stacks ----
   const inStack = (to: (list: Placed[]) => Placed[], key = '') => everywhere((w) => ({ ...w, stack: to(w.stack ?? []) }), key);
   let stacking = $state(false);
+  /** The next widget touched goes in the same place as the chosen one. */
+  let joining = $state(false);
+  $effect(() => { if (!chosen) joining = false; });
+  function joinWith(id: string) {
+    const from = still(), a = from.find((w) => w.id === chosen)!, b = from.find((w) => w.id === id)!;
+    joining = false;
+    if (!joins(a, b)) return;
+    const names = new Map<string, string>(), name = (x: string) => names.get(x) ?? names.set(x, crypto.randomUUID()).get(x)!;
+    const next = joined(from, chosen, id, name), there = joined(page[other], chosen, id, name);
+    const home = next.find((w) => w.type === 'stack' && (w.id === chosen || w.id === id) && !from.includes(w))!;
+    // Where only one of them is, the stack takes its place too, so nothing of it is lost there.
+    change(withPage({ [form]: next, [other]: there }));
+    chosen = home.id; part = home.stack!.at(-1)!.id;
+    drawer = { id: part, what: 'stack' };
+  }
   function addToStack(w: Placed) {
     stacking = false;
     inStack((l) => [...l, w]);
@@ -169,6 +257,7 @@
   const spaceOf = ({ w, h, narrow, at, up }: Placed) => ({ w, h, narrow, at, up });
   /** The widget chosen becomes the first of a stack in its same place. */
   function makeStack() {
+    joining = false;
     const id = crypto.randomUUID();
     everywhere((w) => ({ ...place(w.id, 'stack', w.w, w.narrow), ...spaceOf(w), stack: [{ ...w, id }], turn: 0 }));
     part = id;
@@ -192,14 +281,14 @@
     // Past the edge it grows towards the other side, and with no room there it gets a screen of its own.
     return sized(from, w, shape, rows, o.s, left ? right - wide : o.x, up ? foot - high : o.y, wide, high);
   }
-  const setSize = (cols: number, tall: number) => { const next = resized(still(), cols, tall); change(withList(next.apart ?? next.list)); };
+  const plan = (from: Placed[], cols: number, tall: number, at?: [number, number]) => { const next = at ? sized(from, from.find((x) => x.id === chosen)!, shape, rows, whereIs(from, chosen).s, ...at, cols, tall) : resized(from, cols, tall); return { list: next.apart ?? next.list, alone: !!next.apart }; };
 
   const create = freshWidget;
   /** They need something said before they are of any use. */
   const asks: WidgetType[] = ['note', 'chat', 'home', 'frame', 'lyrics', 'player', 'app'];
   function add(w: Placed) {
-    change(withList(putFree(list, w, shape, rows, 0)));
-    chosen = w.id;
+    change(withList(hole ? putIn(list, w, shape, rows, screen, hole.x - 1, hole.y - 1) : putFree(list, w, shape, rows, screen)));
+    chosen = w.id; spot = ''; touched = null;
     if (asks.includes(w.type)) drawer = { id: w.id, what: 'content' };
   }
   function double() {
@@ -241,54 +330,98 @@
     if (value === other) chosen = '';
   }
 
+  /** The gallery of pages ready to be added. */
+  let choosing = $state(false), /** What the + adds. */ adding = $state(false), /** Its name and icon. */ looking = $state<'' | 'new' | 'all'>(''), told = $state('');
+  function addReady(p: Page) { change([...pages, fitted([p])[0]]); pageId = p.id; chosen = ''; }
+  async function keep() {
+    const ok = await keepPage('/api/admin', page, t).catch(() => null), name = pageName(page, t);
+    told = ok === null ? t('saveFailed') : ok ? `✓ ${t('pgKept', { name })}` : t('pgKeepFull');
+    setTimeout(() => (told = ''), 5000);
+  }
   function addPage() {
     const p = blankPage(t('newPage'), cellsNow);
     change([...pages, p]);
     pageId = p.id;
     chosen = '';
+    spot = 'pages'; looking = 'new';
   }
-  function movePage(by: number) {
-    const i = pages.findIndex((p) => p.id === page.id), next = [...pages];
-    [next[i], next[i + by]] = [next[i + by], next[i]];
-    change(next);
+  function doublePage() {
+    const p = { ...addedPage(page, crypto.randomUUID()), name: nextName(pageName(page, t), pages.map((x) => pageName(x, t))) }, i = pages.indexOf(page);
+    looking = '';
+    change([...pages.slice(0, i + 1), p, ...pages.slice(i + 1)]);
+    pageId = p.id; chosen = '';
   }
-  function removePage() {
-    if (page.phone.length + page.tablet.length && !confirm(t('removePageAsk', { name: pageName(page, t) }))) return;
+  /** From the screen in view on, a section of its own; from the first one, all the rest. */
+  async function split() {
+    const id = crypto.randomUUID(), name = nextName(pageName(page, t), pages.map((p) => pageName(p, t)));
+    change(splitPage(pages, page.id, form, shape, rows, Math.max(1, screen), { id, name }));
+    pageId = id; chosen = '';
+    await tick();
+    spot = 'pages'; looking = 'new';
+  }
+  async function removePage() {
+    if (page.phone.length + page.tablet.length && !(await sure(t, t('removePageAsk', { name: pageName(page, t) })))) return;
     change(pages.filter((p) => p.id !== page.id));
     pageId = pages[0].id;
   }
   /** Out with it; the way back is the same as Undo's. */
-  function binned(name: string, next: Page[]) { typing = ''; change(next); offerUndo(t('binGone', { name }), t('undo'), undo); }
-  function dropPage(id: string) {
-    const gone = pages.find((p) => p.id === id)!;
-    binned(pageName(gone, t), pages.filter((p) => p !== gone));
-    if (pageId === id) { pageId = pages[0].id; chosen = ''; }
-  }
+  function binned(name: string, next: Page[]) { typing = ''; change(next); offerUndo(t('binGone', { name }), t('undo'), steps.undo); }
   function dropPart(id: string) {
     const x = widget!.stack!.find((y) => y.id === id)!;
     const apply = (l: Placed[]) => l.map((w) => (w.id === chosen ? { ...w, stack: w.stack?.filter((y) => y.id !== id) } : w));
     binned(x.title || nameOf(x.type), withPage({ phone: apply(page.phone), tablet: apply(page.tablet) }));
   }
+  /** A whole section, its icon dragged to the bin. */
+  function binPage(id: string) {
+    const gone = pages.find((p) => p.id === id)!, i = pages.indexOf(gone), rest = pages.filter((p) => p !== gone), away = page.id === id;
+    binned(pageName(gone, t), rest);
+    if (away) { pageId = rest[Math.max(0, i - 1)].id; chosen = ''; }
+  }
   let near = $state(false);
-  function restore() {
+  async function restore() {
+    if (!(await sure(t, t('restoreAsk'), 'restoreYes'))) return;
     change(fitted(defaultPages()));
     pageId = pages[0].id;
     chosen = '';
   }
 
+  // ---- Kept by itself, a moment after the last change ----
+  let gone = false, at = 0, seen = untrack(() => JSON.stringify(saved)), later: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    if (!changed || moving || busy) return;
+    void pages;
+    later = setTimeout(store, 700);
+    return () => clearTimeout(later);
+  });
   async function store() {
     busy = true;
     clearTimeout(timer);
     await queue;
-    const sent = tidy(pages);
-    if (sent.length < pages.length) { pages = sent; if (!sent.some((p) => p.id === pageId)) { pageId = sent[0].id; chosen = ''; } }
+    const mine = pages;
     try {
-      await save(sent);
-      kept = sent;
+      // A page still empty is not kept, but stays here to be filled.
+      await keepIt(whose, named(tidy(mine), t('newPage')), Date.now() - at < 10 * 60_000);
+      at = Date.now(); seen = JSON.stringify(saved);
+      kept = mine;
       error = '';
-    } catch (e) { error = e instanceof ApiError && e.message.startsWith('bad-value') ? 'badLayout' : 'saveFailed'; }
-    busy = false;
+      busy = false;
+    } catch (e) {
+      const bad = e instanceof ApiError && e.message.startsWith('bad-value');
+      error = bad ? 'badLayout' : 'saveFailed';
+      // Tried again by itself: Phone Deck may be starting again.
+      if (!bad && !gone) setTimeout(() => (busy = false), 4000); else busy = false;
+    }
   }
+  /** Changed from somewhere else, like the phone itself: shown here too. */
+  $effect(() => {
+    const next = JSON.stringify(saved);
+    untrack(() => {
+      if (next === seen || changed || busy || drag || resize) return;
+      seen = next; at = 0; pages = kept = fitted(saved); past = []; ahead.forget(); steps.forget('pages');
+      if (!pages.some((p) => p.id === pageId)) { pageId = pages[0].id; chosen = ''; }
+      if (!page[form].some((w) => w.id === chosen)) chosen = '';
+    });
+  });
 
   // ---- Dragging ----
   function grab(e: PointerEvent, fresh: Placed | null, id: string, name: string) {
@@ -312,15 +445,17 @@
       if (!drag.fresh) showBin();
     }
     near = overBin(e.clientX, e.clientY);
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    over(near ? 0 : Number(under?.closest<HTMLElement>('[data-turn]')?.dataset.turn ?? 0));
     const d = (drag = { ...drag, x: e.clientX, y: e.clientY, moved: true });
     if (near) return;
-    const box = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('.canvas [data-screen]');
+    const box = under?.closest<HTMLElement>('.canvas [data-screen]');
     if (!box) {
       if (d.fresh && list.some((w) => w.id === d.id)) { show(d.before); drag = { ...d, tried: '' }; }
       return;
     }
     const css = getComputedStyle(box), b = box.getBoundingClientRect(), left = parseFloat(css.paddingLeft) * scale, top = parseFloat(css.paddingTop) * scale, gap = (parseFloat(css.columnGap) || 0) * scale;
-    const s = Number(box.dataset.screen), high = screens[s]?.rows ?? rows, cols = spanOf(d.carried, shape), tall = tallOf(d.carried, shape);
+    const s = Number(box.dataset.screen), high = view.rows, cols = spanOf(d.carried, shape), tall = tallOf(d.carried, shape);
     const stepX = (b.width - 2 * left + gap) / shape.columns, stepY = (b.height - 2 * top + gap) / high;
     const x = Math.round((e.clientX - b.left - left) / stepX - d.gx * cols), y = Math.round((e.clientY - b.top - top + box.scrollTop * scale) / stepY - d.gy * tall), now = [s, x, y].join();
     if (now === d.tried) return;
@@ -331,21 +466,25 @@
   function settle(before: Page[]) {
     if (same(before, pages)) return;
     typing = '';
-    past = [...past, before].slice(-100);
+    mark(before);
   }
   function drop() {
+    over(0);
     if (resize) { if (resize.apart) show(withList(resize.apart)); settle(resize.before); resize = null; }
     if (drag?.moved && near) {
       const { before, base, carried } = drag;
       drag = null;
       show(emptied(withList(base))); settle(before); chosen = '';
-      offerUndo(t('binGone', { name: carried.title || nameOf(carried.type) }), t('undo'), undo);
+      offerUndo(t('binGone', { name: carried.title || nameOf(carried.type) }), t('undo'), steps.undo);
     }
-    else if (drag?.moved) { settle(drag.before); if (list.some((w) => w.id === drag!.id)) chosen = drag.id; }
+    else if (drag?.moved) { if (drag.fresh) swallow(); settle(drag.before); if (list.some((w) => w.id === drag!.id)) chosen = drag.id; }
     drag = null; near = false;
     hideBin();
   }
+  /** The click that ends a drag from the gallery is not a tap on what is under it. */
+  function swallow() { const no = (c: Event) => { c.stopPropagation(); c.preventDefault(); }; addEventListener('click', no, { capture: true, once: true }); setTimeout(() => removeEventListener('click', no, { capture: true }), 200); }
   function cancel() {
+    over(0);
     const before = drag?.moved ? drag.before : resize?.before;
     if (before) show(before);
     drag = resize = null; near = false;
@@ -355,6 +494,7 @@
   /** Taken by an edge or a corner it changes its size; by the middle it moves. */
   function take(e: PointerEvent, w: Placed) {
     const way = e.button ? '' : wayOf(e), box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (joining && w.id !== chosen) { joinWith(w.id); return; }
     chosen = w.id;
     if (!way) { grab(e, null, w.id, w.title || nameOf(w.type)); return; }
     const from = still(), o = whereIs(from, w.id);
@@ -364,11 +504,10 @@
   const hover = (e: PointerEvent) => { if (!moving && e.pointerType === 'mouse') (e.currentTarget as HTMLElement).style.cursor = cursorOf(wayOf(e)); };
 
   function shortcut(e: KeyboardEvent) {
-    if (e.key === 'Escape') return cancel();
+    if (e.key === 'Escape') { if (joining) joining = false; return cancel(); }
     if (e.defaultPrevented || stacking || (e.target as HTMLElement).closest('input, textarea, select')) return;
     if (widget && e.key === 'Delete') { e.preventDefault(); remove(); }
     if (widget && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'd') { e.preventDefault(); double(); }
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
   }
   function cellKey(e: KeyboardEvent, id: string) {
     const by = { ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowDown: [0, 1] }[e.key];
@@ -380,6 +519,12 @@
   }
   const nothing = () => {};
 
+  // ---- The free places: what is chosen after touching one goes there ----
+  let touched = $state.raw<{ at: string; x: number; y: number } | null>(null);
+  const seenAt = $derived([page.id, screen, form, upright].join());
+  const hole = $derived(spot === 'add' && touched?.at === seenAt ? touched : null);
+  function touch(x: number, y: number) { chosen = ''; touched = { at: seenAt, x, y }; spot = 'add'; }
+
   // ---- The bars ----
   /** What a widget has opens over the bar, and closes when another one is chosen. */
   let drawer = $state<{ id: string; what: Panel } | null>(null);
@@ -388,64 +533,58 @@
 
 <svelte:window bind:innerHeight={windowHeight} onpointermove={dragged} onpointerup={drop} onpointercancel={cancel} onkeydown={shortcut} onpagehide={forget} onbeforeunload={(e) => { if (dirty) e.preventDefault(); }} />
 
+{#snippet shut()}<button class="x" aria-label={t('letGo')} title={t('letGo')} onclick={() => (spot = '')}><Cross size={18} /></button>{/snippet}
 <div class="editor" class:dragging={drag?.moved} bind:this={root}>
   <div class="bar-top">
-    <div class="tabs" title={t('dragToSort')} use:sideways={page.id} use:sortable={{ move: (a, b) => change(moveTo(pages, (p) => p.id, a, b), 'sort-pages'), done: () => (typing = ''), drop: dropPage, drops: () => pages.length > 1 }}>
-      {#each pages as p (p.id)}
-        <button data-sort={p.id} aria-current={p.id === page.id ? 'page' : undefined} onclick={() => { pageId = p.id; chosen = ''; }}>{pageName(p, t)}</button>
-      {/each}
-      <button aria-label={t('newPage')} title={t('newPage')} onclick={addPage}><Plus size={18} /></button>
-    </div>
+    {@render lead()}
     <div class="tools">
       {#each [['phone', Phone], ['tablet', Tablet]] as const as [f, Icon]}
         <button aria-pressed={form === f} onclick={() => { form = f; }}><Icon size={18} />{t(f)}</button>
       {/each}
-      <button aria-label={t('rotate')} title={t('rotate')} onclick={() => (upright = !upright)}><Rotate size={18} /></button>
-      <button aria-label={t('undo')} title={t('undo')} disabled={!past.length} onclick={undo}><Undo size={18} /></button>
-      <button class="primary" disabled={!dirty || busy} onclick={store}>{t('save')}</button>
+      <button aria-label={t('rotate')} title={t('rotate')} aria-pressed={upright} onclick={() => (upright = !upright)}><Rotate size={18} /></button>
     </div>
   </div>
   {#if error}<p class="error" role="alert">{t(error)}</p>{/if}
 
-  <div class="strip library">
-    <WidgetGallery {live} {form} {t} {now} grid={[shape.columns, rows]} row {add} grab={(e, w, name) => grab(e, w, w.id, name)} />
-  </div>
-
   <div class="canvas" bind:clientWidth={room}>
-      <span class="muted">{t('gridInfo', { form: t(form), side: t(upright ? 'upright' : 'wide').toLowerCase(), n: `${shape.columns} × ${rows}` })}</span>
       {#snippet cellOf(w: Placed, column: string, row: string)}
         <div class="cell" class:plain={w.plain} class:chosen={chosen === w.id} class:unsaved={!known.has(w.id)} class:held={drag?.moved && drag.id === w.id} data-cell={w.id} style={cardStyle(w)}
           role="button" tabindex="0" aria-label={w.title || nameOf(w.type)} aria-pressed={chosen === w.id}
           style:grid-column={column} style:grid-row={row}
-          onpointermove={hover} onpointerdown={(e) => take(e, w)} onkeydown={(e) => cellKey(e, w.id)}>
+          onpointermove={hover} onpointerdown={(e) => take(e, w)} ondblclick={() => { if (focus) drawer = { id: focus.id, what: 'content' }; }} onkeydown={(e) => cellKey(e, w.id)}>
           <div class="inside" inert><Cell {w} {shape} {live} {t} {now} armed="" showing={(chosen === w.id && child?.id) || w.stack?.[0]?.id || '-'} sure={() => false} act={async () => null} say={nothing} onkill={nothing} /></div>
+          {#if chosen === w.id && !joining}{#each ['nw', 'ne', 'sw', 'se'] as c (c)}<i class="grip {c}"></i>{/each}{/if}
+          {#if joining && chosen !== w.id}<b class="take"><Plus size={28} /></b>{/if}
           {#if resize && chosen === w.id}<b class="measure">{spanOf(w, shape)} × {tallOf(w, shape)}</b>{/if}
         </div>
       {/snippet}
-      {#each screens as o, k}
-        {#if screens.length > 1}<span class="muted">{t('screenOf', { n: String(k + 1), m: String(screens.length) })}</span>{/if}
+      <button class="turn" data-turn="-1" class:off={!canTurn(-1)} disabled={!moving && !canTurn(-1)} aria-label={t('goBefore')} title={t('goBefore')} onclick={() => step(-1)}><Before size={26} /></button>
         <div class="frame" style:width="{size[0] * scale}px" style:height="{size[1] * scale}px">
           <div class="screen" style:width="{size[0]}px" style:height="{size[1]}px" style:transform="scale({scale})" style:--px="{1 / scale}px">
-            <div class="label top">Phone Deck · {pageName(page, t)}</div>
+            <button class="top" data-spot="theme" aria-label={t('themes')} title={t('themes')} aria-pressed={spot === 'theme'} onclick={() => (spot = 'theme')}>Phone Deck · {pageName(page, t)}<Palette size="1.1em" />{#if screens.length > 1 || screen}<span class="nth">{t('screenOf', { n: String(screen + 1), m: String(Math.max(screens.length, screen + 1)) })}</span>{/if}</button>
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="grid phone" data-screen={k} bind:this={grid} style:grid-template-columns="repeat({shape.columns}, minmax(0, 1fr))"
-              style:grid-template-rows="repeat({o.rows}, minmax(0, 1fr))" onclick={(e) => { if (e.target === e.currentTarget) chosen = ''; }}>
-              {#each o.spots as s (s.w.id)}{@render cellOf(s.w, `${s.col} / span ${s.cols}`, `${s.row} / span ${s.rows}`)}
-              {:else}{#if !moving}<p class="empty">{t('emptyPage')}<br />{t('hiddenHere')}</p>{/if}{/each}
-              {#if moving}{#each freeCells(o, shape.columns) as [x, y] (`${x},${y}`)}<i class="free" style:grid-column={x} style:grid-row={y}></i>{/each}{/if}
+            <div class="grid phone" data-screen={screen} bind:this={grid} style:grid-template-columns="repeat({shape.columns}, minmax(0, 1fr))"
+              style:grid-template-rows="repeat({view.rows}, minmax(0, 1fr))" onclick={(e) => { if (e.target === e.currentTarget) chosen = ''; }}>
+              {#each view.spots as s (s.w.id)}{@render cellOf(s.w, `${s.col} / span ${s.cols}`, `${s.row} / span ${s.rows}`)}
+              {/each}
+              {#if moving}{#each freeCells(view, shape.columns) as [x, y] (`${x},${y}`)}<i class="free" style:grid-column={x} style:grid-row={y}></i>{/each}
+              {:else if !joining}
+                {#each freeCells(view, shape.columns) as [x, y] (`${x},${y}`)}<button class="hole" class:held-open={hole?.x === x && hole.y === y} aria-label="{t('widHole')} {x}, {y}" style:grid-column={x} style:grid-row={y} onclick={() => touch(x, y)}><Plus size="1.3em" /></button>{/each}
+              {/if}
             </div>
-            <div class="dots" style:gap="{Math.max(3, Math.min(26, (size[0] - 40) / pages.length - 18))}px">{#each pages.filter((p) => p[form].length || p === page) as p (p.id)}{@const Icon = pageIcon(p, form)}<span class:on={p === page}><Icon size="1.15em" /></span>{/each}</div>
+            <i class="under-bar" style:height="{barHigh / scale}px"></i>
           </div>
+          <div class="bar" class:on={spot === 'pages'}><PageStrip pages={bar} {form} current={nth} at={screen} of={screens.length} {t} pull go={(i, k) => { pageId = bar[i].id; chosen = ''; spot = 'pages'; if (k) screen = k; }}
+            move={(a, b) => change(moveTo(pages, (p) => p.id, a, b))} drop={pages.length > 1 ? binPage : undefined} more={() => { chosen = ''; spot = 'pages'; }} add={() => { touched = null; adding = true; }} /></div>
         </div>
-      {/each}
-      <span class="muted">{t('liveHint')}{widget ? '' : ` ${t('pageHint')}`}</span>
+      <button class="turn" data-turn="1" class:off={!canTurn(1)} disabled={!moving && !canTurn(1)} aria-label={t('goAfter')} title={t('goAfter')} onclick={() => step(1)}><After size={26} /></button>
     </div>
 
-    <div class="props">
+    <div class="props" bind:clientHeight={below}>
       <div class="strip options">
       {#if widget && focus}
         <EditBar {live} {now} w={widget} {focus} {shape} most={rows} {t} {lang} {groups} disks={(live.snap?.disks ?? []).map((d) => d.name)}
-          open={opened} onopen={(what) => (drawer = what ? { id: focus!.id, what } : null)} {edit} look={(look) => { const { source } = restyled(focus!, look); edit({ look, source }); }} size={setSize} stack={makeStack} {double} {remove}>
+          open={opened} onopen={(what) => (drawer = what ? { id: focus!.id, what } : null)} {edit} look={(look) => { const { source } = restyled(focus!, look); edit({ look, source }); }} list={still()} {plan} place={(l) => change(withList(l), `${chosen}.size`)} {double} {joining} onjoin={(on) => { drawer = null; if (on && list.length < 2) makeStack(); else joining = on; }} fresh={makeStack} done={() => { chosen = ''; }}>
           {#snippet parts()}
             {@const list = widget!.stack ?? []}
             <div class="parts" title={t('dragToSort')} use:sideways={child?.id} use:sortable={{ move: (a, b) => inStack((l) => moveTo(l, (x) => x.id, a, b), 'sort-stack'), done: () => (typing = ''), drop: dropPart, drops: () => list.length > 1 }}>
@@ -462,54 +601,57 @@
           {/snippet}
           {#snippet places()}
             <span class="chips"><span class="muted">{t('barShowOn')}</span>{#each [['both', 'onBoth'], ['phone', 'onPhone'], ['tablet', 'onTablet']] as const as [v, name] (v)}<button aria-pressed={shownOn === v} onclick={() => showOn(v)}>{t(name)}</button>{/each}</span>
-            <button class="small" aria-label={t('moveWidgetBack')} title={t('moveWidgetBack')} onclick={() => move(-1, 0)}><Left size={18} /></button>
-            <button class="small" aria-label={t('moveWidgetOn')} title={t('moveWidgetOn')} onclick={() => move(1, 0)}><Right size={18} /></button>
             <small class="muted">{t('uprightOnly')}</small>
           {/snippet}
         </EditBar>
+        {@render about(focus.type)}
+      {:else if spot === 'theme'}
+        {@render dress()}{@render shut()}
+      {:else if spot === 'pages'}
+        <SectionBar {t} name={pageName(page, t) || t('newPage')} empty={!list.length} {told} custom={() => (looking = 'all')} double={doublePage} split={screens.length > 1 ? { word: t(screen ? 'splitHere' : 'splitTwo'), go: () => void split() } : undefined} done={() => (spot = '')} />
       {:else}
-        {@const i = pages.indexOf(page)}
-        <h2>{t('pageProps')}</h2>
-        <label class="field"><span>{t('name')}</span>
-          <input maxlength="30" value={page.name} placeholder={builtIn.includes(page.id) ? t(page.id as Key) : ''} oninput={(e) => change(withPage({ name: e.currentTarget.value }), `${page.id}.name`)} />
-        </label>
-          <button aria-label={t('pageLeft')} title={t('pageLeft')} disabled={i === 0} onclick={() => movePage(-1)}><Left size={18} /></button>
-          <button aria-label={t('pageRight')} title={t('pageRight')} disabled={i === pages.length - 1} onclick={() => movePage(1)}><Right size={18} /></button>
-        <span class="end">
-          <button onclick={restore}>{t('restore')}</button>
-          <button class="danger" disabled={pages.length === 1} onclick={removePage}><Trash size={17} />{t('removePage')}</button>
-        </span>
+        <span class="touch"><Finger size={20} />{t('touchHint')}</span>
+        <button onclick={() => (spot = 'pages')}><Pages size={17} />{t('pagesWord')}</button>
+        <button onclick={() => (spot = 'theme')}><Palette size={17} />{t('themes')}</button>
       {/if}
       </div>
     </div>
-  <div class="foot muted"><span>{t('devicesNow', { n: String(online) })}</span><span role="status">{t(dirty ? 'unsaved' : 'allSaved')}</span></div>
+    <i style:height="{Math.max(0, 204 - below)}px"></i>
 </div>
+{#if adding}<AddSheet {t} name={pageName(page, t)} widget={() => { adding = false; spot = 'add'; }} blank={() => { adding = false; addPage(); }} ready={() => { adding = false; choosing = true; }} onclose={() => (adding = false)} />{/if}
+{#if looking}<SectionSheet {t} {page} {form} fresh={looking === 'new'} keep={list.length ? () => { looking = ''; void keep(); } : undefined} drop={pages.length > 1 ? () => { looking = ''; void removePage(); } : undefined} rename={(name) => change(withPage({ name }), `${page.id}.name`)} icon={(icon) => change(withPage({ icon }))} onclose={() => (looking = '')}>
+    {#snippet more()}{@render whole()}<button onclick={() => { looking = ''; void restore(); }}><Back size="1.15em" />{t('restore')}</button>{/snippet}
+  </SectionSheet>{/if}
+{#if spot === 'add'}{#key look}<WidgetGallery {live} {form} {t} {now} seek={look} grid={[shape.columns, rows]} {add} grab={(e, w, name) => grab(e, w, w.id, name)} away={!!drag?.moved && !!drag.fresh} onclose={() => { spot = ''; touched = null; }} />{/key}{/if}
 {#if stacking}<WidgetGallery {live} {form} {t} {now} title={t('stackAdd')} without={['stack']} add={addToStack} onclose={() => (stacking = false)} />{/if}
+{#if choosing}<PageGallery {pages} {live} {now} {shape} size={[size[0], size[1] - 60]} door="/api/admin" {t} add={addReady} drop={(id) => { change(pages.filter((p) => p.id !== id)); if (pageId === id) { pageId = pages[0].id; chosen = ''; } }} onclose={() => (choosing = false)} />{/if}
 {#if drag?.moved}<div class="ghost" class:near style:left="{drag.x}px" style:top="{drag.y}px">{drag.name}</div>{/if}
 
 <style>
   .editor { display: flex; flex-direction: column; gap: 12px; }
   .editor.dragging { cursor: grabbing; user-select: none; }
   .bar-top { display: flex; justify-content: space-between; gap: 12px; }
-  .tabs, .tools { display: flex; gap: 6px; align-items: center; }
-  .tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .tabs button { flex: none; }
+  .tools { display: flex; gap: 6px; align-items: center; }
   .tools { flex: none; }
-  .tabs button { background: none; border-color: transparent; color: var(--muted); max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tabs [aria-current] { background: var(--card); border-color: var(--line); color: var(--text); }
-  .tabs button { cursor: grab; }
-  .tabs:global(.sorting) button { cursor: grabbing; }
-  .tabs :global(.held) { outline: 1.5px dashed var(--accent); color: var(--accent); }
   .tools button { display: flex; align-items: center; gap: 6px; align-self: stretch; }
   button:disabled { opacity: .45; cursor: default; }
-  /* Every menu lies along its own line: the widgets above the phone, what is chosen below it. */
+  /* What was touched on the phone opens below it, along its own lines. */
   .strip { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .library > :global(*) { flex: 1; }
   .small { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: .88rem; }
-  .canvas { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; text-align: center; }
-  .frame { border-radius: calc(14px * var(--round)); outline: 6px solid var(--line); margin: 6px; overflow: hidden; background: var(--bg); text-align: left; }
+  .canvas { display: flex; justify-content: center; align-items: center; gap: 4px; min-width: 0; }
+  .turn.turn { flex: none; width: 40px; height: 64px; display: grid; place-items: center; padding: 0; border: 0; border-radius: calc(14px * var(--round)); background: none; color: var(--text); }
+  .turn:hover, .dragging .turn:not(.off) { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  .turn.off { visibility: hidden; }
+  .nth { margin-left: auto; }
+  .under-bar { flex: none; }
+  .bar { position: absolute; inset: auto 0 0; height: 48px; display: flex; flex-direction: column; justify-content: center; }
+  .frame { border-radius: calc(26px * var(--round)); position: relative; flex: none; outline: 11px solid color-mix(in srgb, var(--text) 16%, var(--bg)); margin: 11px 11px 14px; overflow: hidden; background: var(--bg); text-align: left; }
+  .frame { box-sizing: content-box; }
   .screen { transform-origin: 0 0; display: flex; flex-direction: column; }
-  .top { flex: none; padding: 8px 14px 4px; }
+  .top { flex: none; display: flex; align-items: center; gap: 8px; margin: 4px 10px 0; padding: 5px 8px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .95rem; text-align: left; cursor: pointer; }
+  .top :global(svg) { opacity: 0; }
+  .top:hover, .top[aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 16%, transparent); outline: calc(2 * var(--px)) solid var(--accent); outline-offset: 0; border-radius: calc(10px * var(--round)); }
+  .top:hover :global(svg), .top[aria-pressed='true'] :global(svg) { opacity: 1; }
   .screen .grid { flex: 1 1 0; min-height: 0; }
   .screen .grid.phone { gap: 12px; padding: 6px 14px 8px; overflow: hidden; }
   .screen .grid.phone .cell { min-height: 0; container: cell / size; }
@@ -517,29 +659,27 @@
   .cell.chosen, .cell:focus-visible { outline: calc(2 * var(--px)) solid var(--accent); outline-offset: 0; }
   .cell.unsaved { border: calc(1.5 * var(--px)) dashed var(--ok); }
   .cell.held { opacity: .45; }
+  .grip { position: absolute; z-index: 2; width: calc(13 * var(--px)); height: calc(13 * var(--px)); box-sizing: border-box; border-radius: 50%; background: #fff; border: calc(3 * var(--px)) solid var(--accent); pointer-events: none; }
+  .grip.nw, .grip.ne { top: calc(-7 * var(--px)); } .grip.sw, .grip.se { bottom: calc(-7 * var(--px)); } .grip.nw, .grip.sw { left: calc(-7 * var(--px)); } .grip.ne, .grip.se { right: calc(-7 * var(--px)); }
+  .take { position: absolute; z-index: 2; inset: 0; display: grid; place-items: center; border-radius: inherit; background: color-mix(in srgb, var(--accent) 30%, transparent); }
   .ghost.near { opacity: .5; }
   .inside { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: inherit; gap: inherit; overflow: hidden; }
   .free { border: calc(1.5 * var(--px)) dashed var(--line); border-radius: calc(12px * var(--round)); min-height: 0; }
   .measure { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: calc(4 * var(--px)) calc(14 * var(--px)); border-radius: var(--pill); background: var(--accent); color: var(--on-accent); font-size: calc(18 * var(--px)); white-space: nowrap; }
-  .empty { grid-column: 1 / -1; align-self: center; text-align: center; color: var(--muted); }
-  .dots { flex: none; display: flex; justify-content: center; align-items: center; gap: 26px; height: 34px; }
-  .dots span { display: flex; color: var(--muted); }
-  .dots .on { color: var(--accent); }
-  .field { display: flex; flex-direction: column; gap: 5px; font-size: .88rem; min-width: 0; }
-  .field > span:first-child { color: var(--muted); }
+  .hole { min-width: 0; min-height: 0; display: grid; place-items: center; padding: 0; border: calc(1.5 * var(--px)) dashed color-mix(in srgb, var(--text) 18%, transparent); border-radius: calc(14px * var(--round)); background: none; color: color-mix(in srgb, var(--text) 36%, transparent); cursor: pointer; }
+  .hole:hover { border-color: var(--accent); color: var(--accent); }
+  .hole.held-open { outline: 0; border: calc(2 * var(--px)) solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+  .touch { display: flex; align-items: center; gap: 8px; flex: 1 1 16rem; color: var(--muted); }
+  .options .x { flex: none; margin-left: auto; padding: 8px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+  .options > :global(.go) { background: var(--accent); color: var(--on-accent); border-color: transparent; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chips button { padding: 5px 10px; font-size: .85rem; }
   .chips button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
   .props { position: sticky; bottom: 8px; z-index: 3; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .props .strip { flex-wrap: wrap; box-shadow: 0 6px 22px rgb(0 0 0 / .28); }
-  .options h2 { margin: 0 4px 0 0; white-space: nowrap; }
-  .options .field { flex-direction: row; align-items: center; gap: 7px; white-space: nowrap; }
   .props .options { gap: 8px; }
-  .options .field { font-size: .86rem; }
-  .options .field input { width: 7.5rem; padding: 6px 8px; font-size: .86rem; }
-  .options > button, .end button { padding: 6px 10px; font-size: .88rem; }
-  .options button { display: flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; }
-  .end { display: flex; gap: 8px; margin-left: auto; }
+  .options > :global(button), .options :global(.links button), .options :global(.set button:not(.dot)) { padding: 6px 10px; font-size: .88rem; }
+  .options :global(button:not(.dot)) { display: flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; }
   .parts { flex: 0 1 auto; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
   .part { display: flex; flex: none; border: 1px solid var(--line); border-radius: var(--pill); }
   .part.on { border-color: var(--accent); }
@@ -552,8 +692,7 @@
   @media (max-width: 760px) {
     .bar-top { flex-direction: column; }
     .tools { flex-wrap: wrap; }
-    .library { flex-wrap: wrap; }
-    .props .options { flex-wrap: nowrap; overflow-x: auto; }
-    .options > :global(*) { flex: none; }
+    .props { position: static; }
+    .options .x { order: 9; }
   }
 </style>

@@ -4,13 +4,15 @@
   import Video from '@tabler/icons-svelte/icons/video';
   import type { CalendarEvent, CalendarView, Lang } from '../../shared/types.ts';
   import { onDay } from './days.ts';
+  import { matches } from './matches.svelte.ts';
+  import type { Match } from './sports.ts';
   import type { T } from './i18n.ts';
   import Popup from './Popup.svelte';
   import Setup from './Setup.svelte';
 
   /** Everything on one day; the arrows go to the day before and after without closing. */
-  interface Props { day: Date; view: CalendarView | null; lang: Lang; t: T; now: number; go: (day: Date) => void; join: (e: CalendarEvent) => void; onclose: () => void }
-  let { day, view, lang, t, now, go, join, onclose }: Props = $props();
+  interface Props { day: Date; view: CalendarView | null; lang: Lang; t: T; now: number; go: (day: Date) => void; join: (e: CalendarEvent) => void; /** One of its events is a match. */ show: (m: Match) => void; onclose: () => void }
+  let { day, view, lang, t, now, go, join, show, onclose }: Props = $props();
 
   const locale = $derived(lang === 'es' ? 'es' : 'en');
   const move = (by: number) => go(new Date(day.getFullYear(), day.getMonth(), day.getDate() + by));
@@ -39,9 +41,11 @@
     {:else}
       <ul>
         {#each events as e (e.id)}
-          {@const cal = calendars.get(e.cal)}
+          {@const cal = calendars.get(e.cal)}{@const match = matches.behind(e.id)}
           <li style:--c={cal?.color ?? 'var(--accent)'} class:over={!e.allDay && e.end < now}>
-            <span class="what"><b>{e.title || t('noTitle')}</b><small>{when(e)}{#if cal?.name}{' · '}{cal.name}{/if}</small></span>
+            {#snippet what()}<span class="what"><b>{e.title || t('noTitle')}</b><small>{when(e)}{#if cal?.name}{' · '}{cal.name}{/if}</small></span>{/snippet}
+            {#if match}<button class="match" onclick={() => show(match)}>{@render what()}<span class="see">{t(match.state === 'post' ? 'calResult' : 'calMatch')}<Right size="1.1em" /></span></button>
+            {:else}{@render what()}{/if}
             {#if e.join && e.end > now}<button class="join" onclick={() => join(e)}><Video size="1.1em" />{t('join')}</button>{/if}
           </li>
         {:else}
@@ -62,6 +66,10 @@
   ul { flex: 1; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   li { flex: none; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 12px; border-radius: calc(12px * var(--round)); border-left: 4px solid var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
   li.over { opacity: .6; }
+  /* The whole line opens the match. A match that ended is not gone: it is there to be seen. */
+  li:has(.match) { padding: 0; opacity: 1; }
+  .match { flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+  .see { flex: none; display: flex; align-items: center; gap: 4px; color: color-mix(in srgb, var(--c) 55%, var(--text)); font-size: .9rem; font-weight: 600; }
   li.none { flex: 1 0 auto; justify-content: center; border: 0; background: none; color: var(--muted); }
   .what { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
   .what b { font-weight: 600; overflow-wrap: anywhere; }

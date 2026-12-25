@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sure } from './sure.ts';
   import X from '@tabler/icons-svelte/icons/x';
   import { onMount, untrack } from 'svelte';
   import { displayModes } from '../../shared/desk.ts';
@@ -46,7 +47,7 @@
   /** Something was changed and not saved. */
   const start = untrack(() => JSON.stringify($state.snapshot(p)));
   const dirty = $derived(JSON.stringify(p) !== start);
-  async function remove() { if (!confirm(t('profileRemoveSure', { name: profile.name }))) return; saving = true; await off?.(); await save(list.filter((x) => x.id !== profile.id)); }
+  async function remove() { if (!(await sure(t, t('profileRemoveSure', { name: profile.name })))) return; saving = true; await off?.(); await save(list.filter((x) => x.id !== profile.id)); }
 </script>
 
 <Popup wide title={t(isNew ? 'newProfile' : 'editProfile')} closeLabel={t('close')} {t} {dirty} {onclose}>

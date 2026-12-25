@@ -93,12 +93,12 @@
     const el = e.target as HTMLElement;
     if (!move || move.how === 'look' || !el.closest?.(move.at)) return false;
     // A short touch where a long one is asked for would open something else.
-    return !((move.how === 'swipe' || move.how === 'hold') && e.type === 'click');
+    return !((move.how === 'swipe' || move.how === 'hold' || move.how === 'middle' || move.how === 'order') && e.type === 'click');
   }
   function gate(e: Event) {
     if (inGuide(e) || cover && !document.body.contains(e.target as Node)) return;
     if (!cover && allowed(e)) {
-      if (e.type === 'click' && move && !done && !move.done && !move.watch && move.how !== 'slide') { const mine = run; setTimeout(() => { if (mine === run) next(); }, 120); }
+      if (e.type === 'click' && move && !done && move.how !== 'order' && !move.done && !move.watch && move.how !== 'slide') { const mine = run; setTimeout(() => { if (mine === run) next(); }, 120); }
       return;
     }
     e.stopImmediatePropagation();
@@ -147,12 +147,14 @@
     if (!m || showing) return;
     if (looking) { next(); return; }
     for (let i = 0; i < 30 && !target; i++) await pause(50);
+    // Meanwhile it was seen that it does not fit on this screen.
+    if (looking) { next(); return; }
     const el = target, r = ring;
     // Never a dead end: if it is not there, it counts as done.
     if (!el || !r) { next(); return; }
     showing = true;
     let x = r.x + r.w / 2, y = r.y + r.h / 2;
-    const b = box(), slide = el instanceof HTMLInputElement;
+    const b = box(), slide = el instanceof HTMLInputElement, knob = el.role === 'slider';
     if (slide) x = r.x + r.w * .3;
     if (m.how === 'swipe') x = b.width * .75;
     finger = { x: b.width / 2, y: b.height - 10, down: false, slow: 0 };
@@ -169,11 +171,18 @@
       finger = { x: r.x + r.w * end / 100, y, down: true, slow: 380 };
       for (let i = 1; i <= 8; i++) { input.value = String(Math.round(was + (end - was) * i / 8)); input.dispatchEvent(new Event('input', { bubbles: true })); await pause(45); }
       input.dispatchEvent(new Event('change', { bubbles: true }));
+    } else if (knob) {
+      // Round the edge, from the left to the top.
+      const q = el.getBoundingClientRect(), cx = q.left + q.width / 2, cy = q.top + q.height / 2, far = q.width * .42, point = (a: number) => [cx + far * Math.cos(a), cy + far * Math.sin(a)] as const;
+      const less = Number(el.ariaValueNow) > 55, from = less ? -Math.PI / 6 : -Math.PI, to = less ? -Math.PI * 5 / 6 : -Math.PI / 3;
+      [x, y] = point(from); finger = { x, y, down: true, slow: 200 }; await pause(230); send(el, 'pointerdown', x, y);
+      for (let i = 1; i <= 16; i++) { [x, y] = point(from + (to - from) * i / 16); finger = { x, y, down: true, slow: 40 }; send(el, 'pointermove', x, y); await pause(45); }
+      send(el, 'pointerup', x, y);
     } else {
       send(on, 'pointerdown', x, y);
-      if (m.how === 'bin') {
+      if (m.how === 'bin' || m.how === 'middle' || m.how === 'order') {
         await pause(420);
-        const tx = b.width / 2, ty = b.height - 30;
+        const tx = m.how === 'order' ? Math.min(b.width - 20, x + 100) : b.width / 2, ty = m.how === 'order' ? y : m.how === 'middle' ? innerHeight * .42 : b.height - 30;
         finger = { x: tx, y: ty, down: true, slow: 520 };
         for (let i = 1; i <= 14; i++) { send(on, 'pointermove', x + (tx - x) * i / 14, y + (ty - y) * i / 14); await pause(38); }
         await pause(160); send(on.isConnected ? on : document.body, 'pointerup', tx, ty);

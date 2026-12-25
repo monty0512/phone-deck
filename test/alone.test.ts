@@ -1,5 +1,6 @@
 /** The panel changed on the phone without any PC: sample readings, real design. */
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { test } from 'node:test';
 import { place, type Page } from '../shared/layout.ts';
 import { invent } from '../web/src/sample.ts';
@@ -21,8 +22,8 @@ test('without a PC the panel shows sample data, and what is saved goes to the de
     await p.size(800, 360); await p.open(phone.url);
     await title('Editar mi panel');
     assert.equal(await p.run('document.cookie'), 'pc=edit');
-    assert.ok(await click('Mac'));
-    await until("document.body.innerText.includes('Mac tiene su propio diseño')");
+    await p.run("document.querySelector('.whose button').click()"); await until("document.querySelector('.cols [data-folder=mac]')"); await p.run("document.querySelector('.cols [data-folder=mac]').click()");
+    await until("document.body.innerText.includes('Mac tiene su propio diseño')"); await p.wait(200); if (process.env.SHOTS) fs.writeFileSync(`${process.env.SHOTS}/alone-designs.png`, await p.picture()); assert.ok(await click('Editar este diseño')); await until("!document.querySelector('.cols')"); if (process.env.SHOTS) fs.writeFileSync(`${process.env.SHOTS}/alone-home.png`, await p.picture());
     // Changing it: the readings are invented, and only the design leaves the page.
     assert.ok(await click('Modo editor'));
     await until("document.querySelectorAll('.editor article.cell').length===2 && document.body.innerText.includes('datos de ejemplo')");
@@ -54,6 +55,8 @@ test('the sample speaks the language of the panel, and never answers for the des
   assert.equal(es.snapshot().media!.title === en.snapshot().media!.title, false);
   assert.equal(en.answer('PUT', '/api/edit/pages'), undefined);
   assert.equal(en.answer('GET', '/api/search/apps'), undefined);
+  // The picture of a theme is kept by the phone, also without a PC.
+  assert.equal(en.answer('POST', '/api/pictures'), undefined);
   assert.deepEqual(en.answer('POST', '/api/system'), { ok: true });
   assert.doesNotMatch(JSON.stringify([en.snapshot(), en.ai, en.calendar, en.profiles, en.notes, ...Object.values(en.answers).map((f) => f!(new URLSearchParams()))]), /[áéíóúñ¿¡]/);
 });

@@ -2,18 +2,18 @@ import { mount } from 'svelte';
 import Bin from './Bin.svelte';
 import { tap } from './signal.ts';
 
-/** The bin at the foot of the screen, the same one everywhere: it shows while something is dragged, and grows when that is over it. */
-export interface BinState { on: boolean; near: boolean; undo: { text: string; label: string; back: () => void } | null }
-export const bin = $state<BinState>({ on: false, near: false, undo: null });
+/** The bin at the foot of the screen, the same one everywhere: it shows while something is dragged, and grows when that is over it. What is dragged along the foot itself, a section, has it in the middle. */
+export interface BinState { on: boolean; near: boolean; /** In the middle: what would go. */ whole: string; undo: { text: string; label: string; back: () => void } | null }
+export const bin = $state<BinState>({ on: false, near: false, whole: '', undo: null });
 
 let there = false, out = false, timer: ReturnType<typeof setTimeout> | undefined;
 function ready() { if (!there) { there = true; mount(Bin, { target: document.body, props: { bin } }); } }
 
-export function showBin(): void { clearUndo(); ready(); bin.on = true; bin.near = out = false; }
+export function showBin(whole = ''): void { clearUndo(); ready(); bin.whole = whole; bin.on = true; bin.near = out = false; }
 export function hideBin(): void { bin.on = bin.near = false; }
 /** Whether what is dragged would go in it. What was picked up right there has to leave first. */
 export function overBin(x: number, y: number): boolean {
-  const here = bin.on && Math.abs(x - innerWidth / 2) < 78 && y > innerHeight - 68;
+  const here = bin.on && (bin.whole ? Math.hypot(x - innerWidth / 2, y - innerHeight * .42) < 72 : Math.abs(x - innerWidth / 2) < 78 && y > innerHeight - 68);
   if (!here) out = true;
   const near = here && out;
   if (near && !bin.near) tap();

@@ -8,7 +8,7 @@
   import { offerUndo } from './bin.svelte.ts';
   import { moveTo, sortable } from './sortable.ts';
 
-  interface Props { s: Settings; t: T; set: (patch: Partial<Settings>) => Promise<void> }
+  interface Props { s: Settings; t: T; set: (patch: Partial<Settings>) => Promise<unknown> }
   let { s, t, set }: Props = $props();
 
   const list = $derived(s.market ?? defaultMarket);

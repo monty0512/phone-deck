@@ -12,16 +12,40 @@ Turn your phone or tablet into a control panel for your Windows, Mac or Linux PC
 | <img src="docs/images/editor.png" alt="Editor on the phone, with the widgets of Home"><br>**Editor**: move, add and resize widgets from the phone | <img src="docs/images/charts.png" alt="The same data as a line, a ring, a bar and heat"><br>**Charts**: the PC, the network and AI, drawn the way you like |
 | <img src="docs/images/ai.png" alt="A chat with Claude, sessions and limits"><br>**AI**: talk to Claude and check your limits | <img src="docs/images/calendar.png" alt="The events of one day, with the button to join"><br>**Calendar**: tap a day to see what it has and join calls |
 | <img src="docs/images/computers.png" alt="List of your computers and the phone's options"><br>**Computers**: all at once, and what you copy goes from one to another | <img src="docs/images/folders.png" alt="Groups of buttons as folders"><br>**Groups of buttons**: they change with the app you use |
-| <img src="docs/images/themes.png" alt="Theme gallery"><br>**Themes**: twenty, plus the ones you make | <img src="docs/images/settings.png" alt="Editor, themes, pages, buttons and settings"><br>**Settings**: everything is customized from the phone |
+| <img src="docs/images/themes.png" alt="Theme gallery"><br>**Themes**: twenty, plus the ones you make | <img src="docs/images/settings.png" alt="Editor, themes, sections, buttons and settings"><br>**Settings**: everything is customized from the phone |
 | <img src="docs/images/desk.png" alt="Profiles and screens"><br>**Desk**: profiles, brightness and screens | <img src="docs/images/market.png" alt="Stocks, funds and currencies"><br>**Market**: stocks, funds and currencies |
 | <img src="docs/images/live-app.png" alt="A window of the PC, touched from the phone"><br>**Live app**: see and touch a window of your Windows PC | <img src="docs/images/games.png" alt="The game being played and the ones installed"><br>**Games**: those of all your stores, with FPS and temperature |
 | <img src="docs/images/buttons.png" alt="Gallery of apps and actions to add"><br>**Button gallery**: find an app or an action and tap it | <img src="docs/images/turn-on.png" alt="A PC that is off, with the Turn on button"><br>**Turn the PC on**: wake it from the phone |
 
 *Pictures with sample data.*
 
+## New in 0.7
+
+- **Clock:** tap the time for world clocks, alarms, a stopwatch and timers with a name. In the Android app they ring even when it is closed.
+- **Sports:** follow several teams and fighters, chosen in folders by sport and league, or with the search. A match screen, alerts for each team and, if you want, their matches in your calendar. [More details](#sports).
+- **Esports** without an account, next to the other sports.
+- **Settings on the PC, by touching the phone:** your panel is shown large and what you touch is changed right there. The arrows go from screen to screen, and you sort the sections by dragging their icons. With search, undo and automatic saving.
+- **Sections your way:** the **+** adds a widget, a section from scratch or one from the gallery of ready sections. Each one has the name and icon you choose, and you can keep it to use it with another PC.
+- **Turn a screen into a section:** if a section takes several screens, one tap splits it in two.
+- **An easier editor on the phone:** the sections are at the bottom, as always, and the arrows go from screen to screen while you edit. The section you are in shows larger.
+- **Clearer widget editing:** in **Customize** you first choose the form and colours, then the size, seen in your own section. Drop a widget on another and they become a stack.
+- **Sections in a carousel:** tap the section’s name, at the top, swipe, and use **Edit** to add, sort or delete them.
+- **Create theme:** with a solid background, a blurred one, or from a picture of yours.
+- **Designs in folders:** everyone’s, each system’s and each computer’s, with a sample.
+- **Knob** for volume and brightness, **Redo**, and sections sorted by holding their icon.
+- **FPS:** if Windows lacks a permission to measure them, the app says so and asks for it just once.
+- **No PowerShell window** when a computer with **Remember** connects by itself.
+- **Check for updates** whenever you want, from the settings of the phone or the PC.
+
+| | |
+|---|---|
+| <img src="docs/images/pc-settings.png" alt="The settings on the PC, with the phone in the middle and a widget chosen"><br>**Settings on the PC**: touch what you want to change | <img src="docs/images/sports.png" alt="A live match and the next ones of your teams"><br>**Sports**: your teams, live |
+| <img src="docs/images/clock.png" alt="The clock's timers"><br>**Clock**: alarms, stopwatch and timers | <img src="docs/images/ready-pages.png" alt="Gallery of ready sections"><br>**Ready sections**: pick one and add it |
+| <img src="docs/images/sections.png" alt="The sections as a carousel, with the Settings and Edit buttons"><br>**Sections**: swipe to choose one, and edit them right there | |
+
 ## New in 0.6
 
-- **Live app:** a window of your Windows PC, whole or just a piece of it, like a small second screen. You can also touch it, scroll it and type in it from the phone. It has a page of its own.
+- **Live app:** a window of your Windows PC, whole or just a piece of it, like a small second screen. You can also touch it, scroll it and type in it from the phone. It has a section of its own.
 - **Turn the PC on** from the phone when it is asleep or off, if you connected it once with **Remember** and its network card allows it.
 - **Change the microphone,** during a call too, on Windows, Mac and Linux.
 - **Calendar:** days with events stand out, and tapping one opens what it has.
@@ -45,7 +69,7 @@ Turn your phone or tablet into a control panel for your Windows, Mac or Linux PC
 
 ## New in 0.4
 
-- **Edit my panel without a PC:** when the app opens, change widgets, pages, themes and buttons with sample data. Choose whether it is for all your computers, one system or a single one, and it applies the next time you connect it. Buttons come from the apps each PC had the last time.
+- **Edit my panel without a PC:** when the app opens, change widgets, sections, themes and buttons with sample data. Choose whether it is for all your computers, one system or a single one, and it applies the next time you connect it. Buttons come from the apps each PC had the last time.
 - **A big X to close,** always at the top right of anything that opens. If something was not saved, it asks first.
 - **Files between computers:** with two or more connected, choose which one to send to and pass files from one to another on the phone.
 - **Android's Share:** in any app, Share › Phone Deck sends photos and files to the PC, or copies a text on it.
@@ -56,8 +80,8 @@ Turn your phone or tablet into a control panel for your Windows, Mac or Linux PC
 
 From 0.3:
 
-- **An editor like the phone's home screen:** pull a widget by its edges, hold it to move it, and take it to the side to pass it to another page.
-- **Pages in a carousel:** you see a sample of each one and drag them into order.
+- **An editor like the phone's home screen:** pull a widget by its edges, hold it to move it, and take it to the side to pass it to another section.
+- **Sections in a carousel:** tap the section’s name, at the top, and swipe through them. **Edit** lets you add, sort, delete or rename them. Holding an icon in the bar at the bottom sorts them too.
 - **The phone's options** under the name of the PC: computers, screen, rotation and alerts.
 - **Visualizer** when a song has no lyrics, and a small one on the rest screen.
 
@@ -69,7 +93,7 @@ From 0.2:
 - **Your charts:** bar, ring, line, number, area or heat for the PC, the network, the limits of Claude, Codex and Copilot, and AI usage.
 - **Music:** lyrics line by line, visualizer, shuffle, repeat, sound output and full screen.
 - **Twenty themes,** switching by day and by night if you want, and a rest screen.
-- **Several computers at once,** with pages and buttons of their own for each one or each system, and a clipboard between them.
+- **Several computers at once,** with sections and buttons of their own for each one or each system, and a clipboard between them.
 - **Stacks of widgets** and **groups of buttons** that change with the app you use, with ready-made groups to add.
 - **Mac:** music, windows, buttons, games, the visualizer and Claude work.
 
@@ -115,7 +139,7 @@ For a PC where you can't or don't want to install anything, like the one at work
 
 1. In the app, tap **Connect a PC**. Choose Windows, Mac or Linux and you get a command like `irm 192.168.1.42:8800/k7q2|iex` (Windows) or `curl 192.168.1.42:8800/k7q2|sh` (Mac and Linux), valid for 10 minutes.
 2. On the PC, open PowerShell (Windows key → `powershell` → Enter), or the Terminal on Mac and Linux, and type it.
-3. On Windows the window minimizes itself; on Mac and Linux leave it open. The phone shows that PC's panel: readings, music with its cover, volume, buttons, closing apps and processes, weather, calendar and AI.
+3. On Windows the window minimizes itself; on Mac and Linux leave it open. A Windows PC you already remembered connects without opening a window, and is disconnected from the app. The phone shows that PC's panel: readings, music with its cover, volume, buttons, closing apps and processes, weather, calendar and AI.
 
 To customize it, open on the PC the address the window shows, or tap **Open settings on the PC** in the app's menu. The design, buttons, AI, calendars, themes and general settings are kept **on the phone** and go with you to any PC.
 
@@ -169,7 +193,7 @@ To make the packages:
 
 ## What it includes
 
-- **Control:** your own buttons with each app's real icon, volume mixer by app, OBS, lock and sleep
+- **Control:** your own buttons with each app's real icon, volume mixer by app, a knob you turn with your finger (volume, one app, the microphone or brightness), OBS, lock and sleep
 - **Your PC:** processor, graphics, memory, disks, network and processes; alerts when something gets hot, fills up or disconnects
 - **Tasks:** apps and processes, with Close, Force and End
 - **Desk:** profiles, brightness and screens, windows and tabs, timer, clipboard, files and notes
@@ -177,9 +201,11 @@ To make the packages:
 - **Meetings and calendar:** your iCal calendars, the next call and buttons to join, mute and hang up
 - **Notifications:** from Teams, Slack, WhatsApp and Discord on the panel, answered by dictating
 - **Games:** those from Steam, Riot, Epic, Xbox, Battle.net, EA, Ubisoft and GOG, one store at a time if you like, with your own picture for each, and FPS on Windows
+- **Sports and esports:** your teams and fighters, their matches and alerts
+- **Clock:** world clocks, alarms, stopwatch and timers
 - **News, market and weather**
 - **Search and capture:** find apps and files on the PC, typing or dictating, and capture any of its screens
-- **Automatic pages:** the panel changes page when you open a game or an app, and goes back when you leave it
+- **Automatic sections:** the panel changes section when you open a game or an app, and goes back when you leave it
 - **Your way:** themes of your own to export and import, different designs for each device and a backup in one file
 - **Connection:** by command with nothing installed, over Wi-Fi with a QR or a code, or away from home with Tailscale
 - In English and Spanish, for phone and tablet, in landscape and portrait
@@ -190,12 +216,12 @@ To make the packages:
 - The pairing code lasts 5 minutes, works once and is cancelled after 5 failed tries.
 - Connections from outside the local network or Tailscale are cut before any answer.
 - A paired panel can see the readings, control the music, the volume and OBS, press your buttons, answer Claude Code's permissions (this can be turned off), lock the PC or put it to sleep, see the notifications of the apps you choose and answer them, capture your screens, search files by name and open them on the PC (never loose programs or scripts) and, if you allow it in Settings, close processes.
-- The panel can also change the pages, the themes and how it looks, and add buttons that open installed apps. Buttons that run commands, shortcuts or anything else are only created and removed in Settings, on the PC itself. The panel gets their name and icon, never what they run.
+- The panel can also change the sections, the themes and how it looks, and add buttons that open installed apps. Buttons that run commands, shortcuts or anything else are only created and removed in Settings, on the PC itself. The panel gets their name and icon, never what they run.
 - The addresses and tokens of webhooks and GitHub, and the OBS password, are kept unencrypted in `config.json`, in your user's data folder.
 
 ## Tasks
 
-The **Tasks** page shows the apps with an open window at the top and every process below, sorted by CPU or memory. It only asks the PC for them while the page is on screen.
+The **Tasks** section shows the apps with an open window at the top and every process below, sorted by CPU or memory. It only asks the PC for them while the section is on screen.
 
 - **Close** asks the app to close as with its X, so it may ask whether to save. If it is still open after 5 seconds, or Windows says it isn't responding, **Force** appears.
 - **Force** and **End** close at once and ask first, because anything not saved is lost.
@@ -204,12 +230,22 @@ The **Tasks** page shows the apps with an open window at the top and every proce
 
 ## Market
 
-In **Settings → Market** you search for stocks, ETFs, cryptocurrencies, currencies (like USD/COP) or indices and add them; drag to sort them (up to 30). The **Market** page shows them with their price, the day's change and a small chart, separated by kind. Tap one to see its chart for 1 day, 1 week, 1 month or 1 year.
+In **Settings → Market** you search for stocks, ETFs, cryptocurrencies, currencies (like USD/COP) or indices and add them; drag to sort them (up to 30). The **Market** section shows them with their price, the day's change and a small chart, separated by kind. Tap one to see its chart for 1 day, 1 week, 1 month or 1 year.
 
 - The data comes from Yahoo Finance: stocks and ETFs about 15 minutes late. It is for information only; nothing is bought or sold.
-- It is only asked for while the page is on screen, at most once a minute.
+- It is only asked for while the section is on screen, at most once a minute.
 - Symbols from US exchanges and `-USD` cryptocurrencies are in dollars; one from another exchange (for example `.TO`) shows in its own currency.
 - It also works by command: there, the phone asks for them.
+
+## Sports
+
+In the **Sports** widget tap the star and choose who to follow: the sport, then the league, then the team, like folders, or search by name. Under **Following** you choose the alerts for each. In UFC and tennis you choose people. You can follow several at once.
+
+- For each one you decide whether it alerts you before the start, on each goal and at the end, and whether its matches go to your calendar. Goal and final alerts only come while Phone Deck is open.
+- Tap a match to open its own screen, with the score and what has happened.
+- Past matches stay in the calendar: tap one to see its result, plays, statistics and line-ups. UFC, tennis and F1 only show the result.
+- In tennis only the matches of the current tournament are shown.
+- **Esports:** Dota 2, LoL and Call of Duty work without an account, with schedules and results but no live score. Dota 2 and official LoL tournaments also show the statistics of each game. Teams without a logo available show their initials. In Counter-Strike and Valorant you choose your teams without a key; seeing their matches takes a free one from PandaScore, which is personal and kept only on that device.
 
 ## Notifications and replies
 
@@ -223,9 +259,9 @@ When a message from **Teams, Slack, WhatsApp or Discord** reaches the PC, it sho
 
 ## Desk
 
-The **Desk** page brings together what you do on the PC without touching it:
+The **Desk** section brings together what you do on the PC without touching it:
 
-- **Profiles**: one tap turns a profile on and another turns it off. Turning it on remembers how everything was (brightness of each screen, main volume, microphone, sound output, screen mode, theme and page) and turning it off puts it back. Only one is on: turning on another turns off the first. A profile can also open apps (from the PC's list of installed apps) and close programs and, if you tick it, close what it opened when it is turned off. They are created with **New** and edited or deleted by holding one; also in **Settings → Profiles**. Three come as examples. Windows' "do not disturb" can't be turned on from outside (it has no public function).
+- **Profiles**: one tap turns a profile on and another turns it off. Turning it on remembers how everything was (brightness of each screen, main volume, microphone, sound output, screen mode, theme and section) and turning it off puts it back. Only one is on: turning on another turns off the first. A profile can also open apps (from the PC's list of installed apps) and close programs and, if you tick it, close what it opened when it is turned off. They are created with **New** and edited or deleted by holding one; also in **Settings → Profiles**. Three come as examples. Windows' "do not disturb" can't be turned on from outside (it has no public function).
 - **Screens**: brightness of each monitor (over DDC/CI; some monitors don't allow it), Extend, Duplicate, Main only or Second only, and turning the screens off.
 - **Windows**: a carousel with a large card for each window. Tapping one brings it to the front on the PC and shows large buttons to minimize, maximize, move it to the other monitor or close it (as with its X, so it may ask whether to save). Chrome, Edge, Brave, Opera, Vivaldi and Firefox also show their tabs: tap one to open it, and its X closes it. Tabs are read from the browser's own window, without an extension.
 - **Timer**: sleep, shut down or lock in 15 min, 30 min, 1 h, 2 h or when the music ends (half a minute without sound). One tap cancels it.
@@ -253,18 +289,19 @@ For OBS, turn on **Tools → WebSocket Server Settings** and copy the port and t
 
 ## Design
 
-You can create as many pages as you want. In **Settings → Layout** the widgets are in a bar at the top and the options of the chosen page or widget in another at the bottom; drag the widgets to the grid, sort them and change their size from the corner. With the keyboard: arrows to move, Delete to remove and Ctrl+Z to undo. The tabs of the pages are also dragged to sort them, and in **Buttons** you drag the groups and the buttons.
+You can create as many sections as you want with the **+** at the end of the bar. The settings on the PC have two tabs. In **My panel** you see your phone, large: touch a widget, the top bar or the section bar and its options show below; drag widgets to move them and stretch them from their corners. **My PC** has the connection, devices, notifications, alerts, profiles and general settings. The search box takes you to any setting. With the keyboard: arrows to move, Delete to remove, Ctrl+Z to undo and Ctrl+Y to redo. On the phone in the picture you drag the icons of the sections to sort them, and in **Buttons** you drag the groups and the buttons.
 
-The original design has eight sections: Home, Control, Music, Games, Calendar, News, Live app and Settings. **Live app** shows a window of your Windows PC, or a piece of it, like a small second screen. The large card on **Home** shows what matters most at the moment: a meeting coming up, the game you have open, the music, or the clock with the weather. System, AI, Tasks, Market, Desk and Meetings are added from **Settings → Pages**. On the whole screen, **Touch** lets you use it with a finger: a tap is a click, a drag scrolls, and **Type** sends text from the phone’s keyboard. A remembered PC that is off or asleep can be **turned on** from the connection screen, if its network card allows it.
+The original design has eight sections: Home, Control, Music, Games, Calendar, News, Live app and Settings. **Live app** shows a window of your Windows PC, or a piece of it, like a small second screen. The large card on **Home** shows what matters most at the moment: a meeting coming up, the game you have open, the music, or the clock with the weather. System, AI, Tasks, Market, Desk and Meetings are added from **Settings → Sections**. On the whole screen, **Touch** lets you use it with a finger: a tap is a click, a drag scrolls, and **Type** sends text from the phone’s keyboard. A remembered PC that is off or asleep can be **turned on** from the connection screen, if its network card allows it.
 
 ### From the phone
 
-On the **Settings** page, or in **All pages → Customize**:
+In the **Settings** section, or with the **Settings** button of the sections carousel:
 
-- **Editor**: tap a widget to change its size, colour or chart, make a stack or remove it; hold it to move it. It also opens by holding an empty part of the panel. Nothing changes until you tap **Save**.
+- **Editor**: tap a widget and choose **Customize** to choose first its form and colours, and then its size, seen in your own section. Hold it to move it, to drop it on another and make a stack, or to take it to the bin. It also opens by holding an empty part of the panel. At the bottom, tap another section’s icon to go to it, or hold it to sort it or take it to the bin; tap the current one to change its name and icon, split it or remove it. Nothing changes until you tap **Save**.
 - **Themes**: try them on the panel before choosing one, and use one by day and another by night.
-- **Pages → Choose a design**: choose what you use it for (work, games, music, keeping up), one or several, or start from scratch.
-- **Pages → Previous designs**: the last five are kept by themselves.
+- **Sections → Choose a design**: choose what you use it for (work, games, music, keeping up), one or several, or start from scratch.
+- **Ready sections**: finished sections to add to yours, and the ones you keep to use them with another PC.
+- **Sections → Previous designs**: the last five are kept by themselves.
 - **Buttons**: add apps installed on the computer. Commands and shortcuts are only created on the PC.
 
 To sort things quickly, hold a button or the icons at the bottom, drag and tap **Done**.
@@ -273,15 +310,15 @@ After some minutes without a touch the **rest screen** appears, a large clock on
 
 A **stack** keeps up to 8 widgets in the same place. On the panel you go through them by swiping up or down, or with the dots on the right, and they can also change by themselves every 15, 30 or 60 seconds.
 
-Each page has **Fit to screen**, on from the start: if its widgets don't fit, they shrink to fill exactly the screen of each phone or tablet, without scrolling. Below 60 % they would be hard to read, so then it scrolls again.
+Each section has **Fit to screen**, on from the start: if its widgets don't fit, they shrink to fill exactly the screen of each phone or tablet, without scrolling. Below 60 % they would be hard to read, so then it scrolls again.
 
-Connected devices show the changes while you edit, but they are only kept when you press **Save**. A page without widgets for a kind of device doesn't appear on it.
+On the PC changes are saved by themselves and show at once on the connected devices. On the phone they are kept when you tap **Save**. A section without widgets for a kind of device doesn't appear on it.
 
 Tap a widget to choose its chart and its colours. Those of the PC, the network, and the AI limits and usage can be a bar, a ring, a line, a number, an area or heat, depending on the widget; also from the phone's editor, with **Chart**. At the top you can choose a device and give it its own design and theme; the others follow everyone's design.
 
-If you connect by command, at the top you choose a **system** (Windows, Mac or Linux) or a **computer** instead of a device. The panel shows that computer's own design; if it has none, its system's; and if there is none either, everyone's. Each new design starts as a copy of another, and going from one computer to another changes the pages too.
+If you connect by command, under **Design for** you choose, as in folders, a **system** (Windows, Mac or Linux) or a **computer** instead of a device. The panel shows that computer's own design; if it has none, its system's; and if there is none either, everyone's. Each new design starts as a copy of another, and going from one computer to another changes the sections too.
 
-In **Settings → Themes** you make themes with your colours, corners and text size, and see them on the panels while you edit. **Export** saves a `.deskpilot-theme.json` file to share, and **Import theme** loads it.
+In **Settings → Themes** or on the phone, **Create theme** makes one with a solid or blurred background or from a picture of yours, with its colours, corners and text size; the pencil on each theme edits it. A smaller copy of the picture is kept on your Phone Deck and is not uploaded anywhere. You see them on the panels while you edit. **Export** saves a `.deskpilot-theme.json` file to share, and **Import theme** loads it.
 
 ## Calendar
 
@@ -312,9 +349,9 @@ Everything is turned on in **Settings → AI**.
 
 ## Internet connections
 
-**New version notice:** once a day it asks GitHub for the latest version, without sending any of your data. A window comes up only once with what changes, and then a small button stays. In the Android app it downloads right there, checks that it is the published file with the same signature, and Android asks you to confirm before installing. On the PC it opens the download page. It comes turned on, nothing installs by itself, and it is turned off in **Settings → General**.
+**New version notice:** every 6 hours it asks GitHub for the latest version, without sending any of your data. A window comes up only once with what changes, and then a small button stays. In the Android app it downloads right there, checks that it is the published file with the same signature, and Android asks you to confirm before installing. On the PC it opens the download page. It comes turned on, nothing installs by itself, and it is turned off in **Settings → General**, where the **Check for updates** button is too.
 
-The rest, only if you turn them on: LRCLIB (lyrics; it gets the title, artist, album and length of what is playing), Open-Meteo (weather for the city you choose; on a PC by command the phone asks for it), Yahoo Finance (Market page), `1.1.1.1` (ping), GitHub (PRs and Copilot), the addresses of your calendars, and Claude Code, which asks Anthropic for your limits. Buttons connect to the addresses you give them.
+The rest, only if you turn them on: LRCLIB (lyrics; it gets the title, artist, album and length of what is playing), Open-Meteo (weather for the city you choose; on a PC by command the phone asks for it), Yahoo Finance (Market section), ESPN, OpenDota, Fandom and PandaScore (sports and esports), Wikimedia and the official sites of the teams (logos), `1.1.1.1` (ping), GitHub (PRs and Copilot), the addresses of your calendars, and Claude Code, which asks Anthropic for your limits. Buttons connect to the addresses you give them.
 
 ## What works on each system
 

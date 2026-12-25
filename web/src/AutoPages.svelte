@@ -10,7 +10,7 @@
   import type { T } from './i18n.ts';
   import { pageName } from './layout.ts';
 
-  interface Props { s: Settings; pages: Page[]; t: T; set: (patch: Partial<Settings>) => Promise<void> }
+  interface Props { s: Settings; pages: Page[]; t: T; set: (patch: Partial<Settings>) => Promise<unknown> }
   let { s, pages, t, set }: Props = $props();
   const auto = $derived(s.autoPages ?? defaultAutoPages());
   const save = (patch: Partial<AutoPages>) => set({ autoPages: { ...auto, ...patch } });

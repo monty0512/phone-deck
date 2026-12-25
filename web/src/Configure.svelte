@@ -28,15 +28,17 @@
   $effect(() => { if (alone && !tool) tool = 'home'; });
   /** The page being edited from the list of pages, which comes back afterwards. */
   let from = $state('');
+  /** One it was sent straight to. */
+  let sent = $state('');
   async function edit(id: string, was: unknown) {
     // What was just saved takes a moment to come back.
     for (let i = 0; i < 30 && was && live.pages === was; i++) await new Promise((r) => setTimeout(r, 100));
     from = id; tool = 'editor';
   }
-  const close = () => { tool = from ? 'pages' : alone ? 'home' : ''; from = ''; trial.theme = ''; trial.draft = null; };
+  const close = () => { tool = from ? 'pages' : alone ? 'home' : ''; from = ''; trial.theme = ''; };
   $effect(() => { open = !!tool; });
   onMount(() => {
-    const go = (e: Event) => { from = ''; tool = (e as CustomEvent<Tool>).detail; };
+    const go = (e: Event) => { const [what, id = ''] = (e as CustomEvent<string>).detail.split(':'); from = ''; sent = id; tool = what as Tool; };
     addEventListener('config-open', go);
     return () => removeEventListener('config-open', go);
   });
@@ -48,13 +50,13 @@
 {#if tool === 'home' && live.sample}
   <Sheet title={t('aloneTitle')} {t} onclose={() => pcs.finder()}>
     {#snippet tools()}<span class="alone">{t('alone')}</span>{/snippet}
-    <DesignRow at={live.sample} {t} {say} {sure} {armed} />
+    <DesignRow at={live.sample} pages={live.pages} {shape} {t} {say} {sure} {armed} />
     <div class="tall low"><ConfigHome {settings} pages={live.pages.length} alone {t} /></div>
   </Sheet>
 {:else if tool === 'home'}<Sheet title={t('config')} {t} onclose={close}><div class="tall"><ConfigHome {settings} pages={live.pages.length} {t} /></div></Sheet>
-{:else if tool === 'editor'}<Editor {live} {shape} panelRows={rows} start={from || current} {now} {t} {say} onclose={close} />
-{:else if tool === 'themes'}<ThemeGallery {settings} {page} {shape} {t} {say} onclose={close} />
-{:else if tool === 'pages'}<PagesSheet saved={live.pages} {shape} {t} {say} {edit} cover={live.snap?.media?.cover ? coverUrl(live.snap.media.cover) : ''} onclose={close} />
+{:else if tool === 'editor'}<Editor {live} {shape} panelRows={rows} start={from || sent || current} {now} {t} {say} onclose={close} />
+{:else if tool === 'themes'}<ThemeGallery {settings} {page} {shape} {live} {now} {t} {say} onclose={close} />
+{:else if tool === 'pages'}<PagesSheet saved={live.pages} {live} {now} {shape} {t} {say} {edit} cover={live.snap?.media?.cover ? coverUrl(live.snap.media.cover) : ''} onclose={close} />
 {:else if tool === 'designs'}<DesignChooser {fresh} {t} {say} onclose={close} />
 {:else if tool === 'before'}<BeforeSheet {shape} lang={settings.lang} {t} {say} onclose={close} />
 {:else if tool === 'buttons'}<ButtonsOrder groups={live.groups} start="" sample={live.sample} lang={settings.lang} {t} {say} onclose={close} />

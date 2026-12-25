@@ -3,24 +3,34 @@
   import Left from '@tabler/icons-svelte/icons/arrow-left';
   import Right from '@tabler/icons-svelte/icons/arrow-right';
   import Undo from '@tabler/icons-svelte/icons/arrow-back-up';
-  import Down from '@tabler/icons-svelte/icons/chevron-down';
+  import Redo from '@tabler/icons-svelte/icons/arrow-forward-up';
+  import Before from '@tabler/icons-svelte/icons/chevron-left';
+  import After from '@tabler/icons-svelte/icons/chevron-right';
+  import AddSheet from './AddSheet.svelte';
+  import PageGallery from './PageGallery.svelte';
+  import PageStrip from './PageStrip.svelte';
+  import SectionSheet from './SectionSheet.svelte';
+  import { keepPage } from './kept.ts';
   import Plus from '@tabler/icons-svelte/icons/plus';
   import Cells from '@tabler/icons-svelte/icons/grid-dots';
   import X from '@tabler/icons-svelte/icons/x';
   import { onDestroy, tick, untrack } from 'svelte';
   import { maxStack, place, type Look, type Page, type Placed } from '../../shared/layout.ts';
   import Cell from './Cell.svelte';
+  import { Ahead } from './ahead.svelte.ts';
   import { clearUndo, hideBin, offerUndo, overBin, showBin } from './bin.svelte.ts';
-  import { bare, lyricsOn, savePages, tidy } from './edits.ts';
+  import { bare, lyricsOn, named, savePages, tidy } from './edits.ts';
   import type { T } from './i18n.ts';
   import EditBar, { type Panel } from './EditBar.svelte';
   import { isUpright, pageName, spanOf, tallOf, type Shape } from './layout.ts';
   import { cursorOf, edgeAt } from './edges.ts';
+  import { joined, joins } from './join.ts';
   import { restyled } from './looks.ts';
   import { doubled, widgetName } from './library.ts';
   import type { Live } from './live.svelte.ts';
   import { pageIcon } from './pageicons.ts';
-  import { drawn, freeCells, holeAt, pinned, putAt, putFree, sized } from './screens.ts';
+  import { addedPage } from '../../shared/readypages.ts';
+  import { drawn, freeCells, nextName, pinned, putFree, putAt, putIn, sized, splitPage } from './screens.ts';
   import { blankPage, fitPages } from './cells.ts';
   import ScreenSheet from './ScreenSheet.svelte';
   import WidgetGallery from './WidgetGallery.svelte';
@@ -35,16 +45,24 @@
   let saved = $state.raw(untrack(() => live.pages));
   let pages = $state.raw(untrack(() => saved));
   let past = $state.raw<Page[][]>([]);
+  const ahead = new Ahead<Page[]>();
   let pageId = $state(untrack(() => (saved.some((p) => p.id === start) ? start : saved[0].id)));
   let chosen = $state('');
-  let drawer = $state<Panel | 'pages' | 'hole'>('');
+  let drawer = $state<Panel>('');
   /** The free place that was touched. */
-  let hole = $state.raw<{ x: number; y: number; w: number; h: number } | null>(null);
+  let hole = $state.raw<{ x: number; y: number } | null>(null);
   /** What the library is open for: a new widget or one more for the stack. */
   let adding = $state<'' | 'page' | 'stack'>('');
   /** Something from the gallery is on its way to its place. */
   let bringing = $state(false);
+  /** What the + adds, the ready sections, or what is done with the section in view. */
+  let over = $state<'' | 'add' | 'ready' | 'section' | 'new'>('');
+  /** Sections made here and still empty: they wait for their first widget. */
+  let born = $state.raw<string[]>([]);
   let busy = $state(false), leaving = $state(false);
+  /** The next widget touched goes in the same place as the chosen one. */
+  let joining = $state(false);
+  $effect(() => { if (!chosen) joining = false; });
 
   const form = $derived(shape.form);
   const page = $derived(pages.find((p) => p.id === pageId) ?? pages[0]);
@@ -57,7 +75,7 @@
 
   /** A page left empty goes away by itself: from here at once, and from the design when it is saved. One opened empty waits for its first widget, and while something is being moved everyone stays. */
   let had = $state.raw(new Set(untrack(() => (page[form].length ? [] : [page.id]))));
-  const seen = $derived.by(() => { const l = pages.filter((p) => p[form].length || had.has(p.id) || p.id === made); return l.length ? l : pages.slice(0, 1); });
+  const seen = $derived.by(() => { const l = pages.filter((p) => p[form].length || had.has(p.id) || born.includes(p.id) || p.id === made); return l.length ? l : pages.slice(0, 1); });
   /** After a page has gone, the one beside it is in view. */
   function stay(was: Page[]) {
     if (seen.some((p) => p.id === here.id)) return;
@@ -113,6 +131,9 @@
   });
   const goTo = (i: number, smooth = true) => { calm = Date.now() + 450; box?.scrollTo({ left: i * boxW, behavior: smooth ? 'smooth' : 'instant' }); };
 
+  /** An arrow at the side: the next screen, of this section or of the one beside it. */
+  const step = (by: number) => { if (!slides[index + by]) return; tap(); goTo(index + by); };
+
   /** `key` joins a run of small changes, like typing a title, into one step back. */
   let typing = '';
   const put = (next: Page[], key = '') => { clearUndo(); if (!key || key !== typing) past = [...past.slice(-49), pages]; typing = key; pages = next; };
@@ -120,19 +141,53 @@
   /** The page in view with every widget held where it is seen. */
   const still = () => pinned(list, shape, rows);
   const edit = (change: (w: Placed) => Placed, key = '') => put(withList(list.map((w) => (w.id === chosen ? change(w) : w))), key);
-  function undo() { clearUndo(); typing = ''; pages = past.at(-1)!; past = past.slice(0, -1); if (!pages.some((p) => p.id === pageId)) pageId = pages[0].id; if (!pages.some((p) => p.id === here.id)) here = { id: pageId, at: 0 }; chosen = ''; drawer = ''; }
+  function undo() { const was = pages; pages = past.at(-1)!; past = past.slice(0, -1); ahead.undone(was, pages); settled(); }
+  function redo() { if (!ahead.can(pages)) return; past = [...past.slice(-49), pages]; pages = ahead.peek(); ahead.redone(pages); settled(); }
+  /** After going back or forward: what was open may no longer be there. */
+  function settled() { clearUndo(); typing = ''; if (!pages.some((p) => p.id === pageId)) pageId = pages[0].id; if (!pages.some((p) => p.id === here.id)) here = { id: pageId, at: 0 }; chosen = ''; drawer = ''; }
+
+  // ---- Sections ----
+  /** Goes to one, whole in view. */
+  function enter(id: string, at = 0) { here = { id, at }; pageId = id; chosen = ''; drawer = ''; hole = null; leaving = false; }
+  const change_ = (patch: Partial<Page>, key = '') => put(pages.map((p) => (p.id === page.id ? { ...p, ...patch } : p)), key);
+  const inOrder = (a: string, b: string) => put(moveTo(pages, (p) => p.id, a, b));
+  function newSection() {
+    const p = blankPage(t('newPage'), shape.cells && { [form]: shape.cells });
+    born = [...born, p.id];
+    put([...pages, p]); enter(p.id); over = 'new';
+  }
+  function doubleSection() {
+    const p = { ...addedPage(page, crypto.randomUUID()), name: nextName(pageName(page, t), pages.map((x) => pageName(x, t))) }, i = pages.indexOf(page);
+    over = ''; put([...pages.slice(0, i + 1), p, ...pages.slice(i + 1)]); enter(p.id);
+  }
+  function readySection(p: Page) { put([...pages, shape.cells ? fitPages([p], form, shape.cells)[0] : p]); enter(p.id); }
+  function split() {
+    const id = crypto.randomUUID(), name = nextName(pageName(page, t), pages.map((p) => pageName(p, t)));
+    put(splitPage(pages, page.id, form, shape, rows, Math.max(1, here.at), { id, name })); enter(id);
+    say(`✓ ${t('splitDone', { name })}`);
+  }
+  async function keep() {
+    const ok = await keepPage('/api/edit', page, t).catch(() => null);
+    say(ok === null ? t('actionFailed') : ok ? `✓ ${t('pgKept', { name: pageName(page, t) })}` : t('pgKeepFull'));
+  }
+  function dropSection(id = page.id) {
+    const was = seen, name = pageName(pages.find((p) => p.id === id)!, t);
+    over = '';
+    put(pages.filter((p) => p.id !== id)); stay(was);
+    offerUndo(t('binGone', { name }), t('undo'), () => { undo(); if (pages.some((p) => p.id === id)) enter(id); });
+  }
 
   // ---- Size, colour, stack ----
   /** On the widget, or on the one that shows in its stack. */
   const change = (to: (w: Placed) => Placed, key = '') => { const id = shown!.id; edit((w) => (w.id === id ? to(w) : { ...w, stack: (w.stack ?? []).map((x) => (x.id === id ? to(x) : x)) }), key && `${id}.${key}`); };
   const setLook = (look: Look) => change((w) => restyled(w, look));
-  function setSize(cols: number, tall: number) {
-    const from = still(), all = drawn(from, shape, rows, true), s = all.findIndex((x) => x.spots.some((o) => o.w.id === chosen)), o = all[s].spots.find((x) => x.w.id === chosen)!;
-    const next = sized(from, from.find((w) => w.id === chosen)!, shape, rows, s, o.col - 1, o.row - 1, cols, tall);
-    put(withList(next.apart ?? next.list));
-    if (next.apart) say(t('editorApart'));
-    void tick().then(() => show(chosen));
+  /** A page with the chosen one at another size; with no room beside the others it gets a screen of its own. */
+  function plan(from: Placed[], cols: number, tall: number, at?: [number, number]) {
+    const all = drawn(from, shape, rows, true), s = all.findIndex((x) => x.spots.some((o) => o.w.id === chosen)), o = all[s].spots.find((x) => x.w.id === chosen)!;
+    const next = sized(from, from.find((w) => w.id === chosen)!, shape, rows, s, at?.[0] ?? o.col - 1, at?.[1] ?? o.row - 1, cols, tall);
+    return { list: next.apart ?? next.list, alone: !!next.apart };
   }
+  function resize(l: Placed[]) { put(withList(l), `${chosen}.size`); void tick().then(() => show(chosen)); }
   function double() {
     const w = doubled(widget!), name = widget!.title || widgetName(widget!.type, t);
     put(withList(putFree(list, w, shape, rows, here.id === page.id ? here.at : 0)));
@@ -143,8 +198,17 @@
   /** The place and size of a widget, for the one that takes over from it. */
   const spaceOf = ({ w, h, narrow, at, up }: Placed) => ({ w, h, narrow, at, up });
   function toStack() {
+    joining = false;
     edit((w) => ({ ...place(w.id, 'stack', w.w, w.narrow), ...spaceOf(w), stack: [{ ...w, id: crypto.randomUUID() }], turn: 0 }));
     adding = 'stack';
+  }
+  function joinWith(id: string) {
+    const other = list.find((w) => w.id === id)!;
+    if (!joins(widget!, other)) { say(t('joinFull', { n: String(maxStack) })); return; }
+    const was = list, next = joined(still(), chosen, id, () => crypto.randomUUID());
+    put(withList(next)); joining = false;
+    chosen = next.find((w) => w.type === 'stack' && w !== was.find((x) => x.id === w.id) && (w.id === chosen || w.id === id))?.id ?? '';
+    drawer = 'stack'; part = '';
   }
   function dropPart(id: string) {
     // The last one left goes back to being just a widget.
@@ -165,30 +229,19 @@
   async function add(made: Placed) {
     const fresh = ready(made);
     if (adding === 'stack') { edit((w) => ({ ...w, stack: [...(w.stack ?? []), fresh] })); drawer = 'stack'; }
-    else { put(withList(putFree(list, fresh, shape, rows, here.id === page.id ? here.at : 0))); chosen = fresh.id; drawer = ''; }
-    adding = '';
+    else { const s = here.id === page.id ? here.at : 0; put(withList(hole ? putIn(list, fresh, shape, rows, s, hole.x, hole.y) : putFree(list, fresh, shape, rows, s))); chosen = fresh.id; drawer = ''; }
+    adding = ''; hole = null;
     await tick();
     show(chosen);
   }
-  /** In the free place that was touched. */
-  function fill(w: Placed) {
-    if (!hole) return;
-    put(withList(putAt(still(), ready(w), shape, rows, here.id === page.id ? here.at : 0, hole.x, hole.y, w.w, w.h)));
-    chosen = w.id; drawer = ''; hole = null; tap();
-  }
-  function touchHole(x: number, y: number) {
-    chosen = ''; leaving = false;
-    const next = holeAt(slides[index], shape.columns, x - 1, y - 1);
-    if (!next || (drawer === 'hole' && hole && hole.x === next.x && hole.y === next.y && hole.w === next.w && hole.h === next.h)) { drawer = ''; hole = null; return; }
-    hole = next; drawer = 'hole'; tap();
-  }
-  function remove() { const was = pages; put(withList(still().filter((w) => w.id !== chosen))); chosen = ''; drawer = ''; had = new Set(); stay(was); }
+  /** A free cell: what is chosen next goes there. */
+  function touchHole(x: number, y: number) { chosen = ''; drawer = ''; leaving = false; hole = { x: x - 1, y: y - 1 }; adding = 'page'; tap(); }
   const show = (id: string) => { const i = slides.findIndex((x) => x.spots.some((y) => y.w.id === id)); if (i >= 0 && i !== index) goTo(i); };
 
   async function store() {
     if (!dirty) { void close(); return; }
     busy = true;
-    const ok = await savePages(tidy(pages));
+    const ok = await savePages(named(tidy(pages), t('newPage')));
     busy = false;
     say(ok ? `✓ ${t('editorSaved')}` : t('actionFailed'));
     if (ok) onclose();
@@ -219,7 +272,7 @@
 
   /** The side of the chosen widget that is under a point: any of them pulls. */
   function edgeOf(e: PointerEvent): string {
-    const cell = chosen && page.id === here.id ? box?.children[index]?.querySelector('.cell.on') : null;
+    const cell = chosen && !joining && page.id === here.id ? box?.children[index]?.querySelector('.cell.on') : null;
     return cell ? edgeAt(cell.getBoundingClientRect(), e.clientX, e.clientY, e.pointerType !== 'mouse') : '';
   }
   const grab = (pointer: number) => { try { box?.setPointerCapture(pointer); } catch { /* already lifted */ } };
@@ -248,7 +301,7 @@
     const start = () => {
       stop();
       if (!slides[index]) return;
-      const fresh = ready(brought), r = box!.children[index].getBoundingClientRect(), cols = spanOf(fresh, shape), tall = tallOf(fresh, shape), w = (r.width - 28) * (cols / shape.columns) - 12, h = (r.height - 14) * (tall / slides[index].rows) - 12;
+      const fresh = ready(brought), r = box!.children[index].getBoundingClientRect(), cols = spanOf(fresh, shape), tall = tallOf(fresh, shape), w = (r.width - 8) * (cols / shape.columns) - 12, h = (r.height - 14) * (tall / slides[index].rows) - 12;
       before = pages; made = ''; tried = ''; twin = crypto.randomUUID(); carried = fresh;
       base = pages.map((p) => (p.id === here.id ? { ...p, [form]: pinned(p[form], shape, rows) } : p));
       had = new Set(seen.map((p) => p.id));
@@ -357,7 +410,7 @@
     if (e.pointerId !== held?.pointer && e.pointerId !== sizing?.pointer) return;
     clearTimeout(hold); clearTimeout(turning);
     // Touched and not pulled: it was a tap on the widget.
-    if (sizing && before && Math.hypot(e.clientX - sizing.x, e.clientY - sizing.y) < 6) { pages = before; before = null; sizing = null; if (e.type === 'pointerup') { tap(); chosen = ''; leaving = false; } return; }
+    if (sizing && before && Math.hypot(e.clientX - sizing.x, e.clientY - sizing.y) < 6) { pages = before; before = null; sizing = null; if (e.type === 'pointerup') { tap(); drawer = 'content'; leaving = false; } return; }
     const was = held;
     let dropped = e.type === 'pointerup';
     if (was?.moving && dropped) { calm = side = 0; settle(); }
@@ -390,16 +443,25 @@
       if (chosen) void tick().then(() => show(chosen));
       return;
     }
-    if (was && dropped) { tap(); if (chosen === was.id) chosen = ''; else { pageId = here.id; chosen = was.id; } drawer = ''; leaving = false; }
+    if (was && dropped) {
+      tap(); leaving = false;
+      if (joining && chosen !== was.id) return joinWith(was.id);
+      if (chosen === was.id) drawer = 'content'; else { pageId = here.id; chosen = was.id; drawer = ''; }
+    }
   }
   const none = async () => null;
 </script>
 
-<svelte:window onpointermove={move} onpointerup={up} onpointercancel={up} onkeydown={(e) => { if (e.key === 'Escape' && !adding && !dividing && drawer !== 'content') leave(); }} />
+<svelte:window onpointermove={move} onpointerup={up} onpointercancel={up} onkeydown={(e) => { if (e.key !== 'Escape' || adding || over || dividing || drawer === 'content') return; if (joining) joining = false; else if (chosen) { chosen = ''; drawer = ''; } else leave(); }} />
 <div class="editor" role="dialog" aria-modal="true" aria-label={t('editorTitle')}>
   <header>
     <button class="soft" onclick={leave}>{t(leaving ? 'editorDrop' : 'cancel')}</button>
-    <button class="which" aria-expanded={drawer === 'pages'} onclick={() => { chosen = ''; hole = null; drawer = drawer === 'pages' ? '' : 'pages'; }}><span>{t('editorOf', { name: pageName(page, t) })}</span><Down size="1.1em" /></button>
+    {#if leaving}<span class="hint">{t('editorUnsaved')}</span>
+    {:else}<span class="tools">
+      <button class="act grid-size" aria-label="{t('cellsButton')} {shape.columns} × {rows}" onclick={() => { hole = null; drawer = ''; dividing = true; }}><Cells size="1.2em" /><span>{t('cellsButton')}</span> {shape.columns} × {rows}</button>
+      <button class="act back-one" aria-label={t('undo')} disabled={!past.length} onclick={undo}><Undo size="1.2em" /><span>{t('undo')}</span></button>
+      <button class="act redo" aria-label={t('redo')} title={t('redo')} disabled={!ahead.can(pages)} onclick={redo}><Redo size="1.2em" /></button>
+    </span>{/if}
     {#if live.sample}<span class="made">{t('aloneData')}</span>{/if}
     <button class="go" disabled={busy} onclick={store}>{t('save')}</button>
   </header>
@@ -413,6 +475,8 @@
           <article class="cell" class:plain={w.plain} class:on class:hole={flying === w} data-id={w.id} data-type={w.type}
             style="{flying === w ? '' : cardStyle(w)};grid-column:{col} / span {c};grid-row:{row} / span {h}">
             {#if Math.abs(i - index) < 2}<div class="inside" inert><Cell {w} {shape} {live} {t} {now} armed="" showing={(on ? shown?.id : w.stack?.at(-1)?.id) ?? ''} sure={() => false} act={none} say={() => {}} onkill={() => {}} /></div>{/if}
+            {#if on && !held && !joining}{#each ['nw', 'ne', 'sw', 'se'] as c (c)}<i class="grip {c}"></i>{/each}{/if}
+            {#if joining && !on && page.id === s.page.id}<b class="take"><Plus size="1.4em" /></b>{/if}
             {#if on && sizing}
               <b class="measure">{spanOf(w, shape)} × {tallOf(w, shape)}{#if sizing.apart}<small>{t('editorOwn')}</small>{/if}</b>
             {/if}
@@ -420,12 +484,15 @@
         {/each}
         {#if (held?.moving || sizing) && i === index}{#each freeCells(s, shape.columns) as [x, y] (`${x},${y}`)}<i class="free" style:grid-column={x} style:grid-row={y}></i>{/each}
         {:else if !held?.moving && !sizing && Math.abs(i - index) < 2}
-          {#if hole && drawer === 'hole' && i === index}<button class="hole here" aria-label={t('widHole')} aria-pressed="true" style="grid-column:{hole.x + 1} / span {hole.w};grid-row:{hole.y + 1} / span {hole.h}" onclick={() => { drawer = ''; hole = null; }}><Plus size="1.6em" /></button>{/if}
-          {#each freeCells(s, shape.columns) as [x, y] (`${x},${y}`)}{#if !(hole && drawer === 'hole' && i === index && x > hole.x && x <= hole.x + hole.w && y > hole.y && y <= hole.y + hole.h)}<button class="hole" aria-label="{t('widHole')} {x}, {y}" style:grid-column={x} style:grid-row={y} onclick={() => touchHole(x, y)}><Plus size="1.1em" /></button>{/if}{/each}
+          {#each freeCells(s, shape.columns) as [x, y] (`${x},${y}`)}<button class="hole" class:here={i === index && hole?.x === x - 1 && hole.y === y - 1} aria-label="{t('widHole')} {x}, {y}" style:grid-column={x} style:grid-row={y} onclick={() => touchHole(x, y)}><Plus size="1.1em" /></button>{/each}
         {/if}
       </section>
     {/each}
   </div>
+  {#if !held?.moving && !sizing}
+    {#if slides[index - 1]}<button class="turn left" aria-label={t('goBefore')} onclick={() => step(-1)}><Before size="1.5em" /></button>{/if}
+    {#if slides[index + 1]}<button class="turn right" aria-label={t('goAfter')} onclick={() => step(1)}><After size="1.5em" /></button>{/if}
+  {/if}
   {#if held?.moving}
     {@const left = slides[index - 1]?.page}
     {@const right = slides[index + 1]?.page}
@@ -434,17 +501,11 @@
   {/if}
   </div>
 
-  {#if drawer === 'pages'}
-    <div class="drawer">{#each seen as p (p.id)}<button class="soft" aria-pressed={p.id === page.id} onclick={() => { drawer = ''; const i = slides.findIndex((x) => x.page.id === p.id); if (i >= 0) goTo(i, false); }}>{pageName(p, t)}</button>{/each}</div>
-  {:else if drawer === 'hole' && hole}
-    <div class="fits"><WidgetGallery {live} {form} {t} {now} fits={[hole.w, hole.h]} add={fill} onall={() => { drawer = ''; hole = null; adding = 'page'; }} onclose={() => { drawer = ''; hole = null; }} /></div>
-  {/if}
-
-  {#if !(drawer === 'hole' && hole)}<footer class:editing={widget && !held?.moving}>
+  <footer class:editing={widget && !held?.moving} class:sections={!widget && !held?.moving}>
     {#if held?.moving}{@render dots()}
     {:else if widget && shown}
       <EditBar {live} {now} w={widget} focus={shown} {shape} most={rows} {t} lang={live.settings!.lang} groups={live.groups} disks={(live.snap?.disks ?? []).map((d) => d.name)} onphone
-        open={drawer === 'pages' || drawer === 'hole' ? '' : drawer} onopen={(p) => (drawer = p)} edit={(patch, key) => change((w) => ({ ...w, ...patch }), key)} look={setLook} size={setSize} stack={toStack} {double} {remove} done={() => { chosen = ''; drawer = ''; }}>
+        open={drawer} onopen={(p) => (drawer = p)} edit={(patch, key) => change((w) => ({ ...w, ...patch }), key)} look={setLook} list={still()} {plan} place={resize} {double} {joining} onjoin={(on) => { drawer = ''; if (on && list.length < 2) toStack(); else joining = on; }} fresh={toStack} done={() => { chosen = ''; drawer = ''; }}>
         {#snippet parts()}
           <div class="parts" use:sortable={{ move: sortPart, done: sortedParts, drop: binPart, drops: () => (widget?.stack?.length ?? 0) > 1, touch: true }}>
             {#each widget.stack ?? [] as x (x.id)}<span class="part" data-sort={x.id} class:seen={shown?.id === x.id}><button class="name" aria-pressed={shown?.id === x.id} onclick={() => (part = x.id)}>{x.title || widgetName(x.type, t)}</button><button aria-label="{t('remove')}: {x.title || widgetName(x.type, t)}" onclick={() => dropPart(x.id)}><X size="1.1em" /></button></span>{/each}
@@ -453,14 +514,10 @@
         {/snippet}
       </EditBar>
     {:else}
-      <button class="go" onclick={() => { hole = null; drawer = ''; adding = 'page'; }}><Plus size="1.2em" />{t('editorAdd')}</button>
-      <button class="act grid-size" onclick={() => { hole = null; drawer = ''; dividing = true; }}><Cells size="1.2em" /><span>{t('cellsButton')}</span> {shape.columns} × {rows}</button>
-      <button class="act" disabled={!past.length} onclick={undo}><Undo size="1.2em" />{t('undo')}</button>
-      <span class="hint">{leaving ? t('editorUnsaved') : t('editorHint')}</span>
-      {@render dots()}
-      {#if parted > 1}<span class="nth">{t('screenOf', { n: String(here.at + 1), m: String(parted) })}</span>{/if}
+      <PageStrip pages={seen} {form} current={seen.findIndex((p) => p.id === here.id)} at={here.at} of={parted} {t} move={inOrder} drop={pages.length > 1 ? (id) => dropSection(id) : undefined} more={() => { hole = null; drawer = ''; over = 'section'; }} add={() => { hole = null; drawer = ''; over = 'add'; }}
+        go={(k, at, now) => { const i = slides.findIndex((x) => x.page.id === seen[k].id); if (i >= 0) goTo(i + at, !now); }} />
     {/if}
-  </footer>{/if}
+  </footer>
 </div>
 
 {#snippet dots()}
@@ -473,10 +530,13 @@
   </div>
 {/if}
 
+{#if over === 'add'}<AddSheet {t} name={pageName(page, t)} widget={() => { over = ''; adding = 'page'; }} blank={newSection} ready={() => (over = 'ready')} onclose={() => (over = '')} />
+{:else if over === 'ready'}<PageGallery {pages} {live} {now} {shape} size={[innerWidth, Math.max(280, innerHeight - 60)]} door="/api/edit" {t} add={readySection} drop={(id) => { const was = seen; put(pages.filter((p) => p.id !== id)); stay(was); }} onclose={() => (over = '')} />
+{:else if over === 'section' || over === 'new'}<SectionSheet {t} {page} {form} fresh={over === 'new'} double={page[form].length ? doubleSection : undefined} at={here.at + 1} of={parted} rename={(name) => change_({ name }, `${page.id}.name`)} icon={(icon) => change_({ icon })} {split} keep={page[form].length ? () => void keep() : undefined} drop={pages.length > 1 ? () => dropSection() : undefined} onclose={() => (over = '')} />{/if}
 {#if dividing}<ScreenSheet {t} onclose={() => (dividing = false)} />{/if}
 {#if adding}
   <WidgetGallery {live} {form} {t} {now} grid={[shape.columns, rows]} title={t(adding === 'stack' ? 'stackAdd' : 'editorAdd')} without={adding === 'stack' ? ['stack'] : []} {add} grab={adding === 'page' ? bring : undefined} away={bringing}
-    onclose={() => { adding = ''; if (widget?.type === 'stack' && (widget.stack?.length ?? 0) < 2) undo(); }} />
+    onclose={() => { adding = ''; hole = null; if (widget?.type === 'stack' && (widget.stack?.length ?? 0) < 2) { undo(); ahead.forget(); } }} />
 {/if}
 
 <style>
@@ -486,30 +546,37 @@
   header { justify-content: space-between; }
   .made { min-width: 0; padding: 5px 13px; border-radius: var(--pill); background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); font-size: .85rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   @media (max-width: 34rem) { .made { display: none; } }
-  footer { overflow-x: auto; scrollbar-width: none; padding: 6px 14px 8px; }
+  footer { box-sizing: border-box; min-height: 56px; overflow-x: auto; scrollbar-width: none; padding: 6px 14px 8px; }
   button { font: inherit; }
-  .which { min-width: 0; flex: 0 1 auto; overflow: hidden; display: flex; align-items: center; gap: 6px; min-height: 42px; border: 0; background: none; color: var(--text); font-weight: 650; white-space: nowrap; }
-  .which span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .which :global(svg) { flex: none; }
   .go, .soft, .act { flex: none; min-height: 42px; border: 0; border-radius: var(--pill); padding: 6px 18px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; }
   .go { background: var(--accent); color: var(--on-accent); }
   .soft, .act { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
   [aria-pressed='true']:not(.hole) { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--accent); }
   button:disabled { opacity: .45; }
   .hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .nth { flex: none; color: var(--muted); font-size: .88rem; white-space: nowrap; }
-  @media (max-width: 34rem) { .grid-size span { display: none; } }
-  footer .go:last-child { margin-left: auto; }
-  .hint { color: var(--muted); font-size: .9rem; margin-left: 6px; line-height: 1.2; }
-  @media (max-width: 34rem) { header .go, header .soft { padding: 6px 13px; } header { padding: 6px 10px; gap: 4px; } .which { font-size: .95rem; padding: 0 2px; } }
+  .redo { padding: 6px 13px; }
+  @media (max-width: 34rem) { .grid-size span, .back-one span { display: none; } .tools { gap: 4px; } .tools .act { padding: 6px 9px; gap: 4px; font-size: .9rem; } header .hint { white-space: normal; font-size: .82rem; } }
+  .hint { color: var(--muted); font-size: .9rem; line-height: 1.2; }
+  @media (max-width: 34rem) { header .go, header .soft { padding: 6px 13px; } header { padding: 6px 10px; gap: 4px; } }
   .screens { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
   section { scroll-snap-align: start; scroll-snap-stop: always; }
   .cell.cell { animation: none; outline: 1px dashed color-mix(in srgb, var(--text) 32%, transparent); outline-offset: 2px; touch-action: pan-x; }
   .cell.on { outline: 2.5px solid var(--accent); touch-action: none; }
+  /* The corners say it can be pulled. */
+  .grip { position: absolute; z-index: 2; width: 13px; height: 13px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); pointer-events: none; }
+  .grip.nw, .grip.ne { top: -8px; } .grip.sw, .grip.se { bottom: -8px; } .grip.nw, .grip.sw { left: -8px; } .grip.ne, .grip.se { right: -8px; }
+  .cell.on.on { overflow: visible; }
+  .take { position: absolute; z-index: 2; inset: 0; display: grid; place-items: center; border-radius: inherit; background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); }
   .cell.hole { background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: transparent; }
   .cell.hole > .inside { visibility: hidden; }
   .free { border: 1.5px dashed color-mix(in srgb, var(--text) 24%, transparent); border-radius: calc(12px * var(--round)); min-height: 0; }
-  .middle { flex: 1; min-height: 0; display: flex; position: relative; }
+  /* The arrows take the room the panel leaves at its sides. */
+  .middle { flex: 1; min-height: 0; display: flex; position: relative; padding: 0 24px; }
+  .screens .grid.grid { padding-left: 4px; padding-right: 4px; }
+  .turn { position: absolute; z-index: 3; top: 0; bottom: 0; width: 26px; padding: 0; border: 0; background: none; color: var(--text); display: grid; place-items: center; }
+  .turn.left { left: 0; } .turn.right { right: 0; }
+  .turn:active { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+  .tools { min-width: 0; display: flex; align-items: center; gap: 8px; }
   .busy.screens { scroll-snap-type: none; overflow-x: hidden; }
   .flying { position: fixed; left: 0; top: 0; z-index: 34; pointer-events: none; display: flex; opacity: .95; transition: opacity .15s; }
   .flying.out { opacity: .5; }
@@ -522,19 +589,19 @@
   .beside.near { width: 46px; opacity: 1; background: var(--accent); color: var(--on-accent); }
   .dots { margin-left: auto; flex: none; display: flex; align-items: center; gap: 7px; min-height: 42px; padding-left: 10px; }
   .dots.wide { margin: 0; padding: 0; }
-  @media (orientation: portrait) { .hint { display: none; } .dots { gap: 5px; padding: 0; } }
+  @media (orientation: portrait) { .dots { gap: 5px; padding: 0; } }
   .dots i { width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, var(--text) 30%, transparent); }
   .dots .now { width: auto; height: auto; background: none; color: var(--accent); display: grid; }
   .inside { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: inherit; gap: inherit; }
   .measure small { display: block; font-size: .85rem; font-weight: 600; text-align: center; }
   .measure { position: absolute; z-index: 3; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 6px 18px; border-radius: var(--pill); background: var(--accent); color: var(--on-accent); font-size: 1.3rem; white-space: nowrap; }
-  .drawer { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 14px; overflow-x: auto; scrollbar-width: none; }
   .part { flex: none; display: flex; align-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: var(--pill); }
   .part .name.name { width: auto; padding: 0 4px 0 14px; color: var(--text); background: none; }
   .part.seen { border-color: var(--accent); }
   .part button { width: 42px; height: 40px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); }
   .parts { display: flex; gap: 8px; }
   .fits { flex: none; padding: 5px 14px 8px; border-top: 1px solid var(--line); }
+  footer.sections { overflow: visible; justify-content: center; } footer.sections > :global(nav) { flex: 1; min-width: 0; padding: 0; }
   footer.editing { padding: 6px 0 8px; }
   button.hole { min-width: 0; min-height: 0; display: grid; place-items: center; padding: 0; border: 1.5px dashed color-mix(in srgb, var(--text) 16%, transparent); border-radius: calc(14px * var(--round)); background: none; color: color-mix(in srgb, var(--text) 34%, transparent); touch-action: pan-x; }
   button.hole.here { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }

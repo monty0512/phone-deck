@@ -139,7 +139,7 @@ test('notices and banners fade even with less motion, leave by themselves one by
   } finally { await stop(); }
 });
 
-test('a widget is pulled by any side or corner, moves by its middle, and has no handles', { skip, timeout: 60_000 }, async () => {
+test('a widget is pulled by any side or corner, moves by its middle, and shows its four corners', { skip, timeout: 60_000 }, async () => {
   const { p, until, box, slide, shot, stop } = await panel([{ id: 'one', name: 'Uno', fine: true, tablet: [], phone: [w('b', 'vitals', 3, 2, { at: { x: 2, y: 1, s: 0, r: 4 } })] }]);
   const cell = '.editor [data-id=b]', where = () => p.run<string>(`(()=>{const s=document.querySelector('${cell}').style;return s.gridColumn+' '+s.gridRow})()`);
   try {
@@ -148,7 +148,7 @@ test('a widget is pulled by any side or corner, moves by its middle, and has no 
     const tap = async () => { const [l, t, rr, b] = await box(cell); await p.touch('touchStart', (l + rr) / 2, (t + b) / 2); await p.touch('touchEnd'); await p.wait(300); };
     await tap();
     const sx = (await box(cell)).reduce((a, v, i) => a + [-v, 0, v, 0][i], 0) / cs, sy = (await box(cell)).reduce((a, v, i) => a + [0, -v, 0, v][i], 0) / rs;
-    const undo = async () => { await tap(); await p.run("[...document.querySelectorAll('.editor footer .act')].find(b=>b.textContent.includes('Deshacer')).click()"); await p.wait(400); };
+    const undo = async () => { await p.run("document.querySelector('.edits .x')?.click()"); await p.wait(200); await p.run("[...document.querySelectorAll('.editor header .act')].find(b=>b.textContent.includes('Deshacer')).click()"); await p.wait(400); };
     for (const way of ['w', 'e', 'n', 's', 'nw', 'se', 'ne', 'sw']) {
       const [l, t, rr, b] = await box(cell), h = way.includes('w') ? -1 : way.includes('e') ? 1 : 0, v = way.includes('n') ? -1 : way.includes('s') ? 1 : 0;
       const a: [number, number] = [h < 0 ? l + 5 : h ? rr - 5 : (l + rr) / 2, v < 0 ? t + 5 : v ? b - 5 : (t + b) / 2];
@@ -163,7 +163,7 @@ test('a widget is pulled by any side or corner, moves by its middle, and has no 
     const [l, t, rr, b] = await box(cell), m: [number, number] = [(l + rr) / 2, (t + b) / 2];
     await p.touch('touchStart', ...m); await p.wait(330); await slide(m, [m[0] - sx, m[1]]); await p.wait(150); await p.touch('touchEnd'); await p.wait(400);
     assert.equal(await where(), `${c - 1} / span ${cs} ${r} / span ${rs}`);
-    assert.equal(await p.run("document.querySelectorAll('.grip,.handle').length"), 0);
+    assert.equal(await p.run("document.querySelectorAll('.editor .cell.on .grip').length"), 4);
     assert.deepEqual(p.errors, []);
   } finally { await stop(); }
 });

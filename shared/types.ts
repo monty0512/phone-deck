@@ -1,3 +1,4 @@
+import type { Fan } from './fans.ts';
 import type { Alerts } from './alerts.ts';
 import type { AutoPages } from './autopages.ts';
 import type { Cells, Page } from './layout.ts';
@@ -8,7 +9,9 @@ export const builtInThemes = ['midnight', 'oled', 'graphite', 'ocean', 'neon', '
 /** One of the built-in themes, or the id of a custom one ('c-…'). */
 export type Theme = string;
 /** A theme someone made. Colours are #rrggbb; `radius` is in pixels and `scale` in percent of the usual text size. */
-export interface CustomTheme { id: string; name: string; bg: string; card: string; accent: string; text: string; radius: number; scale: number; /** With a blurred background; the plain colours then follow from it. */ blur?: Blur }
+export interface CustomTheme { id: string; name: string; bg: string; card: string; accent: string; text: string; radius: number; scale: number; /** With a blurred background; the plain colours then follow from it. */ blur?: Blur; /** A picture over it: `blur` then holds its tones, for the text and the cards. */ photo?: ThemePhoto }
+/** `id` is the name of the picture (shared/pictures.ts); how blurred and how darkened it is, in percent. */
+export interface ThemePhoto { id: string; blur: number; dark: number }
 /** `glass`: how much the cards lighten (below zero) or darken what is behind them, in percent. */
 export interface Blur { colors: [string, string, string]; way: 'diagonal' | 'across' | 'down' | 'centre'; glass: number }
 
@@ -42,8 +45,10 @@ export interface Settings {
   autoPages: AutoPages;
   /** A short vibration under the finger when a button is pressed. */
   vibrate: boolean;
-  /** Asks GitHub once a day whether there is a newer Phone Deck. */
+  /** Asks GitHub every few hours whether there is a newer Phone Deck. */
   updates: boolean;
+  /** The teams and people the sports widget follows. */
+  fans: Fan[];
 }
 
 /** One thing a button does. Only the PC's own settings page can write these. */
@@ -318,6 +323,8 @@ export interface AdminState {
   control: Control;
   pages: Page[];
   ai: AiForm;
+  /** Pages someone kept to add them again. */
+  kept?: Page[];
   devices: Device[];
   addresses: { url: string; via: 'wifi' | 'tailscale' }[];
   fingerprint: string;
@@ -355,8 +362,8 @@ export interface Game { id: string; store: Store; app: string; name: string; pla
 /** Sound levels since the last snapshot, ten a second. `bands`: the same moments by pitch, `bandCount` values each, low to high. */
 export interface Levels { out: number[]; mic: number[]; micMuted: boolean | null; bands?: number[]; bandCount?: number;
   /** On a Mac: the sound cannot be heard, for want of permission or because its macOS is too old. */ problem?: 'access' | 'old' | null }
-/** Frames a second of the window in front; `denied` when Windows hasn't given the permission to count them. */
-export interface FrameRate { value: number | null; denied: boolean }
+/** Frames a second of the window in front; `denied` when Windows hasn't given the permission to count them, `waiting` when it is given but needs a new sign-in. */
+export interface FrameRate { value: number | null; denied: boolean; waiting?: boolean }
 /** One internet speed test of the PC: Mbps down and up, ping in ms, `at` when (ms since 1970). */
 export interface SpeedTest { at: number; down: number; up: number; ping: number }
 export interface SpeedState { running: boolean; problem: string | null; history: SpeedTest[] }

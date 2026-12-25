@@ -1475,6 +1475,7 @@ namespace DeskPilot {
     static System.Threading.Thread reader;
     static DateTime asked = DateTime.MinValue, window = DateTime.UtcNow, tried = DateTime.MinValue;
     static int denied;                             // 0 unknown, 1 refused, 2 running
+    static bool waiting;                           // the permission is given, but this sign-in is older than it
     static Dictionary<int, int[]> counting = new Dictionary<int, int[]>(), counted = new Dictionary<int, int[]>();
 
     /** {value: frames last second of the window in front, or null; denied: true when Windows refused}. */
@@ -1493,7 +1494,7 @@ namespace DeskPilot {
         int[] c; object value = null;
         // DXGI (DirectX 10-12) first, then Direct3D 9, then the kernel's own presents (Vulkan, OpenGL).
         if (counted.TryGetValue(pid, out c)) value = c[0] > 0 ? c[0] : c[1] > 0 ? c[1] : c[2] > 0 ? (object)c[2] : null;
-        return new Hashtable { { "value", value }, { "denied", denied == 1 } };
+        return new Hashtable { { "value", value }, { "denied", denied == 1 }, { "waiting", denied == 1 && waiting } };
       }
     }
     /**
@@ -1513,6 +1514,20 @@ namespace DeskPilot {
         if (p != null) p.WaitForExit(60000);
         lock (gate) tried = DateTime.MinValue;
       } catch { }
+    }
+
+    [DllImport("netapi32.dll", CharSet = CharSet.Unicode)] static extern int NetUserGetLocalGroups(string server, string user, int level, int flags, out IntPtr buffer, int most, out int read, out int total);
+    [DllImport("netapi32.dll")] static extern int NetApiBufferFree(IntPtr buffer);
+    /** Whether this user is already in the group that may count frames: Windows only applies it at the next sign-in. */
+    static bool Given(string sid) {
+      IntPtr list = IntPtr.Zero;
+      try {
+        var name = new System.Security.Principal.SecurityIdentifier(sid).Translate(typeof(System.Security.Principal.NTAccount)).Value;
+        name = name.Substring(name.IndexOf('\\') + 1);
+        int read, total; if (NetUserGetLocalGroups(null, System.Security.Principal.WindowsIdentity.GetCurrent().Name, 0, 1, out list, -1, out read, out total) != 0) return false;
+        for (int i = 0; i < read; i++) if (string.Equals(Marshal.PtrToStringUni(Marshal.ReadIntPtr(list, i * IntPtr.Size)), name, StringComparison.OrdinalIgnoreCase)) return true;
+      } catch { } finally { if (list != IntPtr.Zero) NetApiBufferFree(list); }
+      return false;
     }
 
     static void Roll() {
@@ -1555,7 +1570,7 @@ namespace DeskPilot {
         ControlTraceW(0, Name, props, 1);           // a session left over from a crash: stop it first
         Marshal.FreeHGlobal(props); props = Properties();
         int started = StartTraceW(out session, Name, props);
-        if (started != 0) { lock (gate) denied = started == 5 ? 1 : 0; return; }
+        if (started != 0) { bool given = started == 5 && Given("S-1-5-32-559"); lock (gate) { denied = started == 5 ? 1 : 0; waiting = given; } return; }
         var dxgi = Dxgi; var d3d9 = D3d9; var kernel = Kernel;
         EnableTraceEx2(session, ref dxgi, 1, 4, 0, 0, 0, IntPtr.Zero);
         EnableTraceEx2(session, ref d3d9, 1, 4, 0, 0, 0, IntPtr.Zero);

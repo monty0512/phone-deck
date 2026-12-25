@@ -8,7 +8,7 @@ export const widgetTypes = [
   'speed', 'status', 'news', 'parcels', 'sports', 'home', 'translator', 'frame', 'capture', 'meeting',
   'computers', 'lyrics', 'stack',
   'now', 'glance', 'vitals', 'player', 'config',
-  'volume', 'mic', 'output', 'lock', 'temp', 'app',
+  'volume', 'mic', 'output', 'lock', 'temp', 'app', 'knob',
 ] as const;
 export type WidgetType = (typeof widgetTypes)[number];
 export type Form = 'phone' | 'tablet';
@@ -44,7 +44,7 @@ export interface Placed {
   /** Clocks only. '' follows the language. */
   seconds: boolean;
   hours: '' | '12' | '24';
-  /** What it shows, where there is a choice: a button, a group of buttons or a disk. */
+  /** What it shows, where there is a choice: a button, a group of buttons, a disk or what a knob turns. */
   source: string;
   /** Only for notes. */
   text: string;
@@ -65,7 +65,10 @@ export const maxColumns = 24;
  * `name` is '' while one of the original pages keeps its translated name.
  * `fit` is only in old designs: every page fills its screen now.
  */
-export interface Page { id: string; name: string; phone: Placed[]; tablet: Placed[]; fit?: boolean; /** The grid it is in for each kind of device; without it, the first one (`columns`). */ grid?: Partial<Record<Form, Cells>>; /** Its sizes are in cells of the fine grid, half as wide and half as tall as the first ones. */ fine?: boolean }
+/** The icons a section can be given; without one it takes that of what it has. */
+export const pageIcons = ['home', 'sliders', 'music', 'gamepad', 'calendar', 'news', 'robot', 'desktop', 'windows', 'video', 'mic', 'chart', 'book', 'terminal', 'ball', 'cloud', 'photo', 'tasks', 'clock', 'bolt', 'heartbeat', 'plane', 'moon', 'star', 'grid', 'gear'] as const;
+export type PageIcon = (typeof pageIcons)[number];
+export interface Page { id: string; name: string; icon?: PageIcon; phone: Placed[]; tablet: Placed[]; fit?: boolean; /** The grid it is in for each kind of device; without it, the first one (`columns`). */ grid?: Partial<Record<Form, Cells>>; /** Its sizes are in cells of the fine grid, half as wide and half as tall as the first ones. */ fine?: boolean }
 
 /** A page saved with the first grid, in the fine one: every widget keeps the size it has on the screen. */
 export function finePage<P extends Page>(p: P): P {
@@ -75,7 +78,8 @@ export function finePage<P extends Page>(p: P): P {
 }
 export const finePages = (list: Page[]): Page[] => (list.every((p) => p.fine) ? list : list.map(finePage));
 
-export const builtIn = ['home', 'control', 'music', 'games', 'calendar', 'news', 'config', 'system', 'ai', 'tasks', 'market', 'desk', 'meetings', 'liveApp'];
+export const builtIn = ['home', 'control', 'music', 'games', 'calendar', 'news', 'config', 'system', 'ai', 'tasks', 'market', 'desk', 'meetings', 'liveApp',
+  'pg_study', 'pg_code', 'pg_share', 'pg_playing', 'pg_stream', 'pg_sound', 'pg_concert', 'pg_morning', 'pg_team', 'pg_pending', 'pg_travel', 'pg_night'];
 /** The grid of the first designs, and of the pages below. */
 export const columns = { phone: { upright: 4, wide: 8 }, tablet: { upright: 8, wide: 12 } };
 

@@ -27,25 +27,31 @@
   import { screen as mine } from './screen.svelte.ts';
   import { Live } from './live.svelte.ts';
   import Overview from './Overview.svelte';
+  import { coverUrl } from './net.ts';
   import PcList from './PcList.svelte';
   import { pcs } from './pcs.svelte.ts';
   import PageStrip from './PageStrip.svelte';
   import Pair from './Pair.svelte';
   import { longPress, moveTo } from './sortable.ts';
   import { applyTheme, cardStyle, dressAs, themeNow } from './theme.ts';
-  import { feel } from './signal.ts';
+  import { buzz, feel } from './signal.ts';
   import { drawn, type Spot } from './screens.ts';
   import Setup from './Setup.svelte';
   import UpdateStrip from './UpdateStrip.svelte';
   import Configure from './Configure.svelte';
   import { clearUndo, offerUndo } from './bin.svelte.ts';
-  import { configure, lyricsOn, savePages, setLyrics } from './edits.ts';
+  import { configure, editSection, lyricsOn, named, savePages, setLyrics } from './edits.ts';
   import { heroOf, showsMusic } from './hero.ts';
   import MiniPlayer from './MiniPlayer.svelte';
   import MusicFull from './MusicFull.svelte';
+  import ClockApp from './ClockApp.svelte';
+  import ClockRing from './ClockRing.svelte';
+  import { clocks, type ClockTab } from './clocks.svelte.ts';
+  import { line, matches } from './matches.svelte.ts';
   import Rest from './Rest.svelte';
   import { coverColors } from './cover.ts';
   import { trial } from './trial.svelte.ts';
+  import './pictures.svelte.ts';
   import { defaultPages, inside, type Page } from '../../shared/layout.ts';
 
   /** `learning`: the tutorial is over it. */
@@ -114,14 +120,25 @@
   $effect(() => { void live.pages; untrack(() => { if (!arranging) order = null; }); });
   /** A page can be empty on one kind of device; there it is left out. */
   const pages = $derived((order ?? live.pages).filter((p) => p[form].length));
-  async function finishPages() {
+  async function finishPages(): Promise<boolean> {
     arranging = false;
-    if (!order) return;
+    if (!order) return true;
     clearUndo();
-    // One taken out is a change to the design; only another order is not.
-    const r = order.length < live.pages.length ? await savePages(order) : await act('/api/order', { pages: order.map((p) => p.id) });
+    // One added, changed or taken out is a change to the design; only another order is not.
+    const r = order.length !== live.pages.length || order.some((p) => !live.pages.includes(p)) ? await savePages(named(order, t('newPage'))) : await act('/api/order', { pages: order.map((p) => p.id) });
     if (r) say(`✓ ${t('orderSaved')}`);
     else { order = null; if (r === false) say(t('actionFailed')); }
+    return !!r;
+  }
+  const changePage = (id: string, patch: Partial<Page>) => { clearUndo(); order = (order ?? live.pages).map((p) => (p.id === id ? { ...p, ...patch } : p)); };
+  /** What was changed is kept first, and then its widgets are opened. */
+  async function editWidgets(id: string) {
+    const was = live.pages, changed = !!order;
+    overview = false;
+    if (!(await finishPages())) return;
+    // What was just saved takes a moment to come back.
+    for (let i = 0; i < 30 && changed && live.pages === was; i++) await new Promise((r) => setTimeout(r, 100));
+    editSection(id);
   }
   function dropPage(id: string) {
     const was = order, all = order ?? live.pages, gone = all.find((p) => p.id === id)!;
@@ -137,6 +154,16 @@
     page = firstOf(Math.max(0, shown.findIndex((p) => p.id === was)));
     pager?.scrollTo({ left: page * pager.clientWidth, behavior: 'instant' });
   }
+  /** Its icon dragged to the bin: gone at once, with a way back for a moment. */
+  async function binPage(id: string) {
+    const was = live.pages, gone = was.find((p) => p.id === id);
+    if (!gone || was.length < 2) return;
+    order = was.filter((p) => p !== gone);
+    if (await savePages(order)) offerUndo(t('binGone', { name: pageName(gone, t) }), t('undo'), async () => { order = was; if (!(await savePages(was))) { order = null; say(t('actionFailed')); } });
+    else { order = null; say(t('actionFailed')); }
+  }
+  /** From the bar below: moved and kept at once. */
+  function putPage(from: string, to: string) { movePage(from, to); void finishPages(); }
   // A page never scrolls: it is split into as many screens as its widgets need at this size,
   // and those are swiped like pages. `page` counts screens; the dots show pages, and small ones the screens in it.
   let boxW = $state(0);
@@ -195,7 +222,7 @@
     if (i >= 0) goTo(i); else music = true;
   }
   // The theme that takes its colours from the cover.
-  const songCover = $derived(live.settings && (trial.draft?.id || trial.theme || themeNow(live.settings, new Date(now).getHours())) === 'cover' ? live.snap?.media?.cover ?? '' : '');
+  const songCover = $derived(live.settings && (trial.theme || themeNow(live.settings, new Date(now).getHours())) === 'cover' ? live.snap?.media?.cover ?? '' : '');
   $effect(() => {
     if (!songCover) { dressAs(null); return; }
     let last = true;
@@ -211,6 +238,19 @@
   const wake = () => { touched = Date.now(); };
   const resting = $derived(!!live.settings?.rest && !following.full && !!live.snap && now - touched > live.settings.rest * 60_000 && !configuring && !dividing && !claude && !live.ai?.permissions.length && !live.notices.length);
   $effect(() => { if (live.ai?.permissions.length || live.notices.length) wake(); });
+  // An alarm or a timer that is due is seen over anything.
+  let clockTab = $state<ClockTab | ''>('');
+  $effect(() => {
+    clocks.tick(now);
+    const soon = clocks.all.ringing.find((r) => r.kind === 'match');
+    if (soon) untrack(() => { warn(soon.name, t('spSoon'), soon.id); clocks.answer(soon.id, false); });
+    else if (clocks.all.ringing.length) untrack(wake);
+  });
+  // The matches of whoever is followed: read here once for the widgets, the calendar and the warnings.
+  const warn = (who: string, text: string, id: string) => { live.notices = [{ id, app: t('w_sports'), who, text, time: Date.now(), reply: false }, ...live.notices.filter((n) => n.id !== id)].slice(0, 5); buzz(); };
+  matches.tell = (kind, m) => warn(line(m), t(kind === 'goal' ? 'spGoal' : 'spEnded'), `match-${m.id}`);
+  const beat = $derived(Math.floor(now / 5000));
+  $effect(() => { void beat; const fans = live.settings?.fans; if (fans && !live.sample) untrack(() => matches.tick(fans, Date.now())); });
   $effect(() => { following.resting = resting; });
   $effect(() => { if (!following.full) untrack(wake); });
 
@@ -224,6 +264,8 @@
     addEventListener('pointerdown', touch, true);
     const full = () => { music = true; };
     addEventListener('music-open', full);
+    const openHours = (e: Event) => { clockTab = (e as CustomEvent<ClockTab | undefined>).detail ?? (clocks.all.watch.from !== null ? 'watch' : clocks.all.timers.some((x) => x.end) ? 'timers' : 'world'); };
+    addEventListener('clock-open', openHours);
     const list = setInterval(() => { if (!document.hidden) follow(); }, 3000);
     const clock = setInterval(() => { now = Date.now(); if (!document.hidden) screenLock.sync(); }, 1000);
     const pings = setInterval(measure, 10_000);
@@ -244,14 +286,14 @@
     const again = () => learn('all');
     addEventListener('phonedeck-guide', again);
     const opened = onOpening(() => live.ai, openAi);
-    return () => { removeEventListener('pointerdown', touch, true); removeEventListener('phonedeck-menu', menu); removeEventListener('music-open', full); clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); clearTimeout(cards); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); removeEventListener('phonedeck-say', told); removeEventListener('phonedeck-pcs', moreOfThem); removeEventListener('phonedeck-guide', again); opened(); };
+    return () => { removeEventListener('pointerdown', touch, true); removeEventListener('phonedeck-menu', menu); removeEventListener('music-open', full); removeEventListener('clock-open', openHours); clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); clearTimeout(cards); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); removeEventListener('phonedeck-say', told); removeEventListener('phonedeck-pcs', moreOfThem); removeEventListener('phonedeck-guide', again); opened(); };
   });
 
   // What is explained when it first happens: the panel itself, the lock and the first notice.
   $effect(() => { feel.on = live.settings?.vibrate !== false; });
   $effect(() => { if (!live.sample) leaveEvents(live.calendar); });
   const minute = $derived(Math.floor(now / 60_000));
-  $effect(() => { void minute; if (live.settings) applyTheme(trial.draft ? { ...live.settings, themes: [...live.settings.themes.filter((x) => x.id !== trial.draft!.id), trial.draft], theme: trial.draft.id, autoTheme: false } : trial.theme ? { ...live.settings, theme: trial.theme, autoTheme: false, accent: '' } : live.settings); });
+  $effect(() => { void minute; if (live.settings) applyTheme(trial.theme ? { ...live.settings, theme: trial.theme, autoTheme: false, accent: '' } : live.settings); });
   // Readings arrive between two ticks of the clock.
   $effect(() => { now = Math.max(untrack(() => now), live.received); });
   // Turning the device changes the page width, and how many screens each page takes; stay on the same page.
@@ -382,13 +424,13 @@
           </section>
       {:else}<div class="center none"><Setup text={t('emptyPanel')} section="layout" here="designs" {t} /></div>{/each}
     </div>
-    <PageStrip {pages} {form} current={pages.indexOf(current!)} at={slide?.at ?? 0} of={slide?.of ?? 1} {t} go={(i, k, now) => goTo(i, k, now)} />
+    <PageStrip {pages} {form} current={pages.indexOf(current!)} at={slide?.at ?? 0} of={slide?.of ?? 1} {t} go={(i, k, now) => goTo(i, k, now)} move={screenLock.on ? undefined : putPage} drop={screenLock.on || pages.length < 2 ? undefined : (id) => void binPage(id)} />
   </div>
 {/if}
 
 {#if overview && live.settings}
-  <Overview {pages} shape={layout} {rows} current={current?.id ?? ''} {arranging} {t} pick={(i) => { overview = false; goTo(i, 0, true); }} move={movePage} drop={dropPage}
-    arrange={() => (arranging = true)} done={finishPages} onclose={() => { overview = false; if (arranging) void finishPages(); }} setup={() => { overview = false; configure('home'); }} />
+  <Overview {pages} {live} {now} shape={layout} cover={live.snap?.media?.cover ? coverUrl(live.snap.media.cover) : ''} current={current?.id ?? ''} {arranging} {t} pick={(i) => { overview = false; goTo(i, 0, true); }} move={movePage} drop={dropPage} change={changePage} add={(p) => { clearUndo(); order = [...(order ?? live.pages), p]; }} edit={editWidgets}
+    arrange={() => (arranging = true)} done={finishPages} onclose={() => { overview = false; if (arranging) void finishPages(); }} setup={() => { overview = false; if (arranging) void finishPages(); configure('home'); }} />
 {/if}
 {#if choosing && live.settings}<PcList {t} {now} {say} adding={addingPc} onclose={() => { choosing = addingPc = false; }} />{/if}
 {#if live.settings && live.snap}
@@ -396,6 +438,8 @@
   {#if music}<MusicFull s={live.snap} lyrics={lyricsOn(live.pages)} {now} {t} {act} enable={() => void setLyrics(live.kept, true)} onclose={() => (music = false)} />{/if}
   {#if resting}<Rest s={live.snap} view={live.calendar} lang={live.settings.lang} {t} {now} onclose={wake} />{/if}
 {/if}
+{#if clockTab && live.settings}<ClockApp start={clockTab} lang={live.settings.lang} {t} onclose={() => (clockTab = '')} />{/if}
+{#if clocks.all.ringing.some((r) => r.kind !== 'match') && live.settings}<ClockRing lang={live.settings.lang} {t} />{/if}
 {#if dividing}<ScreenSheet {t} onclose={() => mine.choose(mine.size)} />{/if}
 {#if searching && live.settings}<Search lang={live.settings.lang} {t} {say} onclose={() => (searching = false)} />{/if}
 {#if claude && live.settings}<AiDesk view={claude} ai={live.ai} settings={live.settings} {now} {t} {act} {say} go={(v) => (claude = v)} />{/if}

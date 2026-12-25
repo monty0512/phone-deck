@@ -9,7 +9,10 @@
   import type { T } from './i18n.ts';
   import DaySheet from './DaySheet.svelte';
   import { onDay } from './days.ts';
+  import MatchFull from './MatchFull.svelte';
+  import { matches } from './matches.svelte.ts';
   import { joinCall } from './meeting.ts';
+  import type { Match } from './sports.ts';
 
   interface Props { w: Placed; view: CalendarView | null; lang: Lang; t: T; now: number; act: (path: string, body: object) => Promise<unknown>; say: (text: string) => void }
   let { w, view, lang, t, now, act, say }: Props = $props();
@@ -20,7 +23,7 @@
 
   // Which month is shown, and the day whose window is open. The widget's own list is always today's.
   let offset = $state(0);
-  let open = $state.raw<Date | null>(null);
+  let open = $state.raw<Date | null>(null), match = $state.raw<Match | null>(null);
   const month = $derived(new Date(today.getFullYear(), today.getMonth() + offset, 1));
 
   const colors = $derived(new Map((view?.calendars ?? []).map((c) => [c.id, c])));
@@ -44,6 +47,8 @@
     }
     return [...seen];
   }
+  /** A day with a match that can be looked back at. */
+  const played = (d: Date) => events.some((e) => e.id.startsWith('match:') && e.start < now - 2 * 3600_000 && onDay(d, e));
   const sameDay = (a: Date, b: Date) => a.getTime() === b.getTime();
 
   const time = (ms: number) => new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(ms);
@@ -73,7 +78,8 @@
   <ul class="events">
     {#each items as e (e.id)}
       <li style:--c={colorOf(e)}>
-        <span class="what"><b>{e.title || t('noTitle')}</b><small>{when(e)}</small></span>
+        {#if e.id.startsWith('match:')}<button class="what" onclick={() => (match = matches.behind(e.id))}><b>{e.title}</b><small>{when(e)}</small></button>
+        {:else}<span class="what"><b>{e.title || t('noTitle')}</b><small>{when(e)}</small></span>{/if}
         {#if e.join && e.end > now}<button class="join" onclick={() => join(e)}><Video size="1em" />{t('join')}</button>{/if}
       </li>
     {:else}
@@ -121,7 +127,7 @@
         {#each weekdays as d}<span class="h">{d}</span>{/each}
         {#each cells as d (d.getTime())}
           {@const marks = dots(d)}
-          <button class="d" class:other={d.getMonth() !== month.getMonth()} class:now={sameDay(d, today)} class:has={marks.length > 0}
+          <button class="d" class:other={d.getMonth() !== month.getMonth()} class:now={sameDay(d, today)} class:has={marks.length > 0} class:played={played(d)}
             aria-label={new Intl.DateTimeFormat(locale, { dateStyle: 'full' }).format(d)} onclick={() => (open = d)}>
             <span class="num">{d.getDate()}</span>
             {#if marks.length}<span class="dots">{#each marks as c}<i style:background={c}></i>{/each}</span>{/if}
@@ -131,7 +137,8 @@
     </section>
   {/if}
 </div></div>
-{#if open}<DaySheet day={open} {view} {lang} {t} {now} go={(d) => (open = d)} {join} onclose={() => (open = null)} />{/if}
+{#if open}<DaySheet day={open} {view} {lang} {t} {now} go={(d) => (open = d)} {join} show={(m) => (match = m)} onclose={() => (open = null)} />{/if}
+{#if match}<MatchFull {match} {lang} {now} {t} onclose={() => (match = null)} />{/if}
 
 <style>
   /* The box is what is measured; the calendar inside changes with its size. */
@@ -157,6 +164,7 @@
     background: color-mix(in srgb, var(--c) 20%, transparent); color: color-mix(in srgb, var(--c) 55%, var(--text)); }
   .events li.none { border: 0; background: none; color: var(--muted); padding: 0; font-size: clamp(.85rem, 5cqmin, 1.3rem); font-weight: 300; }
   .what { flex: 1 1 6.5rem; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+  button.what { border: 0; padding: 0; background: none; color: inherit; font: inherit; line-height: 1.2; text-align: left; min-height: 0; }
   .what b { font-weight: 600; font-size: clamp(.8rem, 4cqmin, 1.05rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .what small { font-size: clamp(.72rem, 3.4cqmin, .9rem); opacity: .85; white-space: nowrap; }
   .join { flex: none; display: flex; align-items: center; gap: 4px; background: var(--accent); color: var(--on-accent, #fff); border: 0; border-radius: calc(8px * var(--round)); padding: 4px 10px; font: inherit; font-size: .8rem; }

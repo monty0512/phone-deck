@@ -1,15 +1,20 @@
-import type { Page, Placed } from '../../shared/layout.ts';
+import { builtIn, type Page, type Placed } from '../../shared/layout.ts';
 import type { Settings } from '../../shared/types.ts';
 import { api } from './api.ts';
 
 /** The parts of the setup that can be done on the phone itself. */
 export type Tool = 'home' | 'editor' | 'themes' | 'pages' | 'buttons' | 'settings' | 'designs' | 'before' | 'report';
 export const configure = (tool: Tool) => dispatchEvent(new CustomEvent<Tool>('config-open', { detail: tool }));
+/** The widgets of one section. */
+export const editSection = (id: string) => dispatchEvent(new CustomEvent('config-open', { detail: `editor:${id}` }));
 
 /** With nothing on it on any device: it goes away by itself. */
 export const bare = (p: Page) => !p.phone.length && !p.tablet.length;
 /** The pages without the bare ones, but never none at all. */
 export const tidy = (pages: Page[]) => { const rest = pages.filter((p) => !bare(p)); return rest.length ? rest : pages.slice(0, 1); };
+
+/** A section someone left without a name keeps a usable one. */
+export const named = (pages: Page[], fresh: string) => pages.map((p) => (p.name.trim() || builtIn.includes(p.id) ? p : { ...p, name: fresh }));
 
 const did = (r: Promise<{ ok: boolean }>) => r.then((x) => x.ok, () => false);
 export const savePages = (pages: Page[]) => did(api('PUT', '/api/edit/pages', pages));
