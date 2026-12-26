@@ -84,7 +84,7 @@ for (const [width, height] of screens) test(`nothing to touch is cut or covered,
         wrong.set(line.replace(/\d+px/, ''), where);
       }
       if (keep) for (let i = 0; ; i++) {
-        const more = await page.run<boolean>(`(() => { const p = document.querySelector('.pager'); p.scrollTo({ left: ${i} * p.clientWidth, behavior: 'instant' }); return p.scrollLeft < p.scrollWidth - p.clientWidth - 5; })()`);
+        const more = await page.run<boolean>(`(() => { const p = document.querySelector('.pager'), all = Math.round((p.querySelector('.track')?.offsetWidth ?? 0) / p.clientWidth / 20); if (${i}) p.scrollBy({ left: p.clientWidth, behavior: 'instant' }); return ${i} < all - 1; })()`);
         await page.wait(150);
         fs.writeFileSync(path.join(keep, `${width}x${height}_${w}x${h}_${String(i).padStart(2, '0')}.png`), await page.picture());
         if (!more) break;

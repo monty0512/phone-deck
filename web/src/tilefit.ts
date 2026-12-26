@@ -26,6 +26,8 @@ export function fitTiles(node: HTMLElement) {
     let best = search(true);
     const bare = best.tile < 44;
     if (bare) best = search(false);
+    // Smaller than a finger needs: as many as fit across, and the rest by sliding up.
+    if (best.tile < least) best = { cols: Math.max(1, Math.floor((w + gapX) / (least + 2 + gapX))), tile: least };
     node.classList.toggle('bare', bare);
     const tile = Math.max(least, Math.floor(best.tile));
     node.style.setProperty('--cols', String(best.cols));

@@ -66,7 +66,7 @@ for (const size of [[850, 390], [390, 800]] as [number, number][]) test(`games b
     await until("document.querySelector('.games .box img.full')&&document.querySelector('.pop .look img.full')?.naturalWidth"); assert.deepEqual(await p.run("(i=>[i.naturalWidth,i.naturalHeight])(document.querySelector('.pop .look img.full'))"), [300, 450]);
     await click('.pop .do button', 'Quitar'); await until("document.querySelector('.games .box .icon')"); await click('.pop .close');
     assert.equal(await p.run("localStorage['game:riot:t.live']??''"), '');
-    if (shots) { await p.run("document.querySelector('.pager').scrollTo({left:9999,behavior:'instant'})"); await p.wait(500); await shot('games-small'); }
+    if (shots) { await p.run("document.querySelector('.pager').scrollBy({left:1*document.querySelector('.pager').clientWidth,behavior:'instant'})"); await p.wait(500); await shot('games-small'); }
     assert.deepEqual(p.errors, []);
   } finally { await p.stop(); pc.stop(); }
 });
@@ -75,7 +75,7 @@ for (const size of [[850, 390], [390, 800]] as [number, number][]) test(`games b
 test('without the permission to count frames, every size says how to turn FPS on', { skip, timeout: 60_000 }, async () => {
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
   const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
-  const fits = `[...document.querySelectorAll('.game')].map((g)=>{const a=g.querySelector('.allow')?.getBoundingClientRect(),b=g.closest('.box').getBoundingClientRect(),n=g.querySelector('.name').getBoundingClientRect();return !!a&&a.width>30&&a.left>=b.left-1&&a.right<=b.right+1&&a.bottom<=b.bottom+1&&a.top>=n.bottom-1&&!g.querySelector('.fps')?.offsetParent})`;
+  const fits = `[...document.querySelectorAll('.game')].map((g)=>{const a=g.querySelector('.allow')?.getBoundingClientRect(),b=g.closest('.box').getBoundingClientRect(),n=g.querySelector('.info .name').getBoundingClientRect();return !!a&&a.width>30&&a.left>=b.left-1&&a.right<=b.right+1&&a.bottom<=b.bottom+1&&a.top>=n.bottom-1&&!g.querySelector('.fps')?.offsetParent})`;
   try {
     pc.online(() => undefined);
     pc.show([{ id: 'g', name: 'Juegos', fine: true, tablet: [], phone: [{ ...place('a', 'game', 4, 4), h: 4 }, { ...place('b', 'game', 2, 2), h: 2 }, { ...place('c', 'game', 2, 4), h: 4 }] }]);

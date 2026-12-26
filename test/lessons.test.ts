@@ -38,8 +38,8 @@ test('no feature without a lesson', () => {
 
 test('who gets which lessons', () => {
   assert.equal(lessonsSince('', true).length, lessons.length);
-  assert.deepEqual(lessonsSince('0.5.0', true).map((l) => l.id), ['wake', 'carousel', 'clock', 'knob', 'microphone', 'calendar', 'live', 'sports', 'result', 'add', 'around', 'join', 'size', 'sections', 'order', 'drop', 'maker', 'onpc', 'updates', 'look']);
-  assert.deepEqual(lessonsSince('0.6.1', false).map((l) => l.id), ['carousel', 'clock', 'knob', 'sports', 'result', 'add', 'around', 'join', 'size', 'sections', 'order', 'drop', 'maker', 'onpc', 'look']);
+  assert.deepEqual(lessonsSince('0.5.0', true).map((l) => l.id), ['computers', 'wake', 'pages', 'carousel', 'clock', 'buttons', 'knob', 'microphone', 'calendar', 'live', 'sports', 'result', 'add', 'around', 'join', 'size', 'sections', 'order', 'drop', 'maker', 'settings', 'onpc', 'updates', 'look']);
+  assert.deepEqual(lessonsSince('0.6.1', false).map((l) => l.id), ['pages', 'carousel', 'clock', 'buttons', 'knob', 'sports', 'result', 'add', 'around', 'join', 'size', 'sections', 'order', 'drop', 'maker', 'settings', 'onpc', 'look']);
   assert.ok(lessonsSince('', false).length > 20 && lessonsSince('', false).every((l) => !l.app));
   assert.deepEqual(lessonsSince(version, true), []);
 });
@@ -122,6 +122,7 @@ test('the tutorial with a finger', { skip, timeout: process.env.CI ? 400_000 : 1
     await tap(716, 17); await p.wait(300); assert.equal(await p.run("!!document.querySelector('[aria-modal=true]')"), false); assert.equal(await p.run("!!document.querySelector('.ring.nudge')"), true);
     await slide(600, 140, 150, 140); await saying('pages', 1); await p.wait(400);
     let [x, y, w, h] = await ring(); await tap(x, y); await done();
+    await jump('buttons'); [x, y, w, h] = await ring(); await slide(x + w * .3, y, x - w * .3, y); await saying('buttons', 1); await p.wait(500); [x, y] = await ring(); await tap(x, y); await done();
     await jump('volume'); [x, y, w, h] = await ring(); await slide(x, y, x + w * .3, y); await done();
     await jump('edit'); [x, y] = await ring(); await tap(x, y); await p.wait(300); assert.equal(await p.run("!!document.querySelector('.guide.done')||!!document.querySelector('.editor')"), false, 'a tap is not a hold');
     await tap(x, y, 900); await saying('edit', 1); await p.wait(400);

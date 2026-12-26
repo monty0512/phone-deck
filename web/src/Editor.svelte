@@ -23,7 +23,9 @@
   import type { T } from './i18n.ts';
   import EditBar, { type Panel } from './EditBar.svelte';
   import { isUpright, pageName, spanOf, tallOf, type Shape } from './layout.ts';
-  import { cursorOf, edgeAt } from './edges.ts';
+  import { boxOf, cursorOf, edgeAt, leastOf, marginsTo, pulled, rulerOf, type Box, type Ruler } from './edges.ts';
+  import { glide, placesOf } from './glide.ts';
+  import Edges from './Edges.svelte';
   import { joined, joins } from './join.ts';
   import { restyled } from './looks.ts';
   import { doubled, widgetName } from './library.ts';
@@ -258,7 +260,11 @@
   interface Held { id: string; /** Its page: two pages may have widgets with the same id. */ page: string; pointer: number; sx: number; sy: number; x: number; y: number; gx: number; gy: number; w: number; h: number; moving: boolean }
   let held = $state.raw<Held | null>(null);
   const flying = $derived(held?.moving ? pages.find((p) => p.id === held!.page)?.[form].find((w) => w.id === held!.id) : undefined);
-  let sizing = $state.raw<{ pointer: number; way: string; x: number; y: number; dx: number; dy: number; cols: number; rows: number; stepX: number; stepY: number; from: Placed[]; s: number; col: number; row: number; /** Pulled by its left or upper edge. */ left: boolean; up: boolean; /** What it becomes when it no longer fits there. */ apart: Placed[] | null } | null>(null);
+  let sizing = $state.raw<{ r: Ruler; start: Box; pointer: number; way: string; x: number; y: number; dx: number; dy: number; cols: number; rows: number; stepX: number; stepY: number; from: Placed[]; s: number; col: number; row: number; /** Pulled by its left or upper edge. */ left: boolean; up: boolean; /** What it becomes when it no longer fits there. */ apart: Placed[] | null } | null>(null);
+  /** The sides that the mouse is on. */
+  let over_ = $state('');
+  /** The one being stretched is drawn where the finger has it, between one cell and the next. */
+  const following = (s: (typeof slides)[number], o: (typeof slides)[number]['spots'][number]) => (sizing && o.w.id === chosen && s.page.id === page.id ? `;${marginsTo(boxOf({ ...sizing.r, sy: (sizing.r.h + sizing.r.gap) / s.rows }, o), pulled(sizing.start, sizing.way, sizing.dx, sizing.dy, sizing.r, leastOf(sizing.r)))}` : '');
   /** Over the place that removes it; the side whose page is next. */
   let binned = $state(false), side = $state(0);
   /** The page made by taking something past the last one. */
@@ -331,7 +337,8 @@
       before = pages;
       const from = still(), seen = drawn(from, shape, rows, true), s = seen.findIndex((x) => x.spots.some((y) => y.w.id === id)), own = seen[s].spots.find((y) => y.w.id === id)!;
       pages = withList(from);
-      sizing = { pointer: e.pointerId, way, x: e.clientX, y: e.clientY, dx: 0, dy: 0, cols: own.cols, rows: own.rows, stepX: r.width / spot.cols, stepY: r.height / own.rows, from, s, col: own.col - 1, row: own.row - 1, left: way.includes('w'), up: way.includes('n'), apart: null };
+      const ru = rulerOf(box!.children[index] as HTMLElement, shape.columns, slide.rows);
+      sizing = { r: ru, start: boxOf(ru, spot), pointer: e.pointerId, way, x: e.clientX, y: e.clientY, dx: 0, dy: 0, cols: own.cols, rows: own.rows, stepX: r.width / spot.cols, stepY: r.height / own.rows, from, s, col: own.col - 1, row: own.row - 1, left: way.includes('w'), up: way.includes('n'), apart: null };
       drawer = '';
       grab(e.pointerId);
       tap();
@@ -356,7 +363,7 @@
       }
       return;
     }
-    if (!held && !sizing && e.pointerType === 'mouse' && box) box.style.cursor = cursorOf(edgeOf(e));
+    if (!held && !sizing && e.pointerType === 'mouse' && box) { over_ = edgeOf(e); box.style.cursor = cursorOf(over_); }
     if (held?.pointer !== e.pointerId) return;
     if (!held.moving) {
       const dx = Math.abs(e.clientX - held.sx), dy = Math.abs(e.clientY - held.sy);
@@ -406,11 +413,18 @@
     held = { ...held, id: one.id, page: slide.page.id };
     chosen = one.id; pageId = slide.page.id;
   }
+  /** The click that follows this touch would fall on what has just opened under the finger. */
+  function swallow() {
+    const eat = (c: Event) => { c.stopPropagation(); c.preventDefault(); };
+    addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => removeEventListener('click', eat, { capture: true }), 350);
+  }
+  /** Everything that can be changed of the chosen one. */
+  const openAll = () => { swallow(); drawer = 'content'; };
   function up(e: PointerEvent) {
     if (e.pointerId !== held?.pointer && e.pointerId !== sizing?.pointer) return;
     clearTimeout(hold); clearTimeout(turning);
     // Touched and not pulled: it was a tap on the widget.
-    if (sizing && before && Math.hypot(e.clientX - sizing.x, e.clientY - sizing.y) < 6) { pages = before; before = null; sizing = null; if (e.type === 'pointerup') { tap(); drawer = 'content'; leaving = false; } return; }
+    if (sizing && before && Math.hypot(e.clientX - sizing.x, e.clientY - sizing.y) < 6) { pages = before; before = null; sizing = null; if (e.type === 'pointerup') { tap(); openAll(); leaving = false; } return; }
     const was = held;
     let dropped = e.type === 'pointerup';
     if (was?.moving && dropped) { calm = side = 0; settle(); }
@@ -419,9 +433,7 @@
     held = null; sizing = null; had = new Set(); binned = false; side = 0;
     hideBin();
     if (bringing) {
-      // The click that ends it is not a tap on the gallery.
-      const swallow = (c: Event) => { c.stopPropagation(); c.preventDefault(); };
-      addEventListener('click', swallow, { capture: true, once: true }); setTimeout(() => removeEventListener('click', swallow, { capture: true }), 350);
+      swallow(); // the click that ends it is not a tap on the gallery
       bringing = false;
       // Let go before it had a place, the gallery is there again.
       if (dropped && pages.some((p) => p[form].some((w) => w.id === was?.id))) adding = ''; else dropped = false;
@@ -446,7 +458,7 @@
     if (was && dropped) {
       tap(); leaving = false;
       if (joining && chosen !== was.id) return joinWith(was.id);
-      if (chosen === was.id) drawer = 'content'; else { pageId = here.id; chosen = was.id; drawer = ''; }
+      if (chosen === was.id) openAll(); else { pageId = here.id; chosen = was.id; drawer = ''; }
     }
   }
   const none = async () => null;
@@ -469,13 +481,14 @@
   <div class="middle">
   <div class="screens screen" class:busy={held?.moving || sizing} bind:this={box} bind:clientWidth={boxW} use:dragArea={() => !!held?.moving || !!sizing} onpointerdown={down} onscroll={scrolled} role="presentation">
     {#each slides as s, i (`${s.page.id}:${s.at}`)}
-      <section class="grid split" aria-label={pageName(s.page, t)} style:grid-template-columns="repeat({shape.columns}, minmax(0, 1fr))" style:grid-template-rows="repeat({s.rows}, minmax(0, 1fr))">
-        {#each s.spots as { w, col, row, cols: c, rows: h } (w.id)}
+      <section class="grid split" use:glide={{ at: placesOf(s.spots), but: held?.id ?? (sizing ? chosen : '') }} aria-label={pageName(s.page, t)} style:grid-template-columns="repeat({shape.columns}, minmax(0, 1fr))" style:grid-template-rows="repeat({s.rows}, minmax(0, 1fr))">
+        {#each s.spots as o (o.w.id)}
+          {@const { w, col, row, cols: c, rows: h } = o}
           {@const on = w.id === chosen && s.page.id === page.id}
-          <article class="cell" class:plain={w.plain} class:on class:hole={flying === w} data-id={w.id} data-type={w.type}
-            style="{flying === w ? '' : cardStyle(w)};grid-column:{col} / span {c};grid-row:{row} / span {h}">
+          <article class="cell" class:plain={w.plain} class:on class:hole={flying === w} class:in-hand={on && sizing} data-id={w.id} data-type={w.type}
+            style="{flying === w ? '' : cardStyle(w)};grid-column:{col} / span {c};grid-row:{row} / span {h}{following(s, o)}">
             {#if Math.abs(i - index) < 2}<div class="inside" inert><Cell {w} {shape} {live} {t} {now} armed="" showing={(on ? shown?.id : w.stack?.at(-1)?.id) ?? ''} sure={() => false} act={none} say={() => {}} onkill={() => {}} /></div>{/if}
-            {#if on && !held && !joining}{#each ['nw', 'ne', 'sw', 'se'] as c (c)}<i class="grip {c}"></i>{/each}{/if}
+            {#if on && !held && !joining}<Edges way={sizing?.way ?? over_} />{/if}
             {#if joining && !on && page.id === s.page.id}<b class="take"><Plus size="1.4em" /></b>{/if}
             {#if on && sizing}
               <b class="measure">{spanOf(w, shape)} × {tallOf(w, shape)}{#if sizing.apart}<small>{t('editorOwn')}</small>{/if}</b>
@@ -514,7 +527,7 @@
         {/snippet}
       </EditBar>
     {:else}
-      <PageStrip pages={seen} {form} current={seen.findIndex((p) => p.id === here.id)} at={here.at} of={parted} {t} move={inOrder} drop={pages.length > 1 ? (id) => dropSection(id) : undefined} more={() => { hole = null; drawer = ''; over = 'section'; }} add={() => { hole = null; drawer = ''; over = 'add'; }}
+      <PageStrip pages={seen} {form} current={seen.findIndex((p) => p.id === here.id)} at={here.at} of={parted} {t} named move={inOrder} drop={pages.length > 1 ? (id) => dropSection(id) : undefined} more={() => { hole = null; drawer = ''; over = 'section'; }} add={() => { hole = null; drawer = ''; over = 'add'; }}
         go={(k, at, now) => { const i = slides.findIndex((x) => x.page.id === seen[k].id); if (i >= 0) goTo(i + at, !now); }} />
     {/if}
   </footer>
@@ -562,10 +575,8 @@
   .screens { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
   section { scroll-snap-align: start; scroll-snap-stop: always; }
   .cell.cell { animation: none; outline: 1px dashed color-mix(in srgb, var(--text) 32%, transparent); outline-offset: 2px; touch-action: pan-x; }
-  .cell.on { outline: 2.5px solid var(--accent); touch-action: none; }
-  /* The corners say it can be pulled. */
-  .grip { position: absolute; z-index: 2; width: 13px; height: 13px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); pointer-events: none; }
-  .grip.nw, .grip.ne { top: -8px; } .grip.sw, .grip.se { bottom: -8px; } .grip.nw, .grip.sw { left: -8px; } .grip.ne, .grip.se { right: -8px; }
+  .cell.on { outline: 2px solid var(--accent); touch-action: none; transition: margin .16s ease-out; }
+  .cell.on.in-hand { transition: none; z-index: 3; }
   .cell.on.on { overflow: visible; }
   .take { position: absolute; z-index: 2; inset: 0; display: grid; place-items: center; border-radius: inherit; background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); }
   .cell.hole { background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: transparent; }

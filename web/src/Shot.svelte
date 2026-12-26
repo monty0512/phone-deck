@@ -89,7 +89,7 @@
   .last { flex: 1; min-height: 0; border: 0; padding: 0; background: none; border-radius: calc(10px * var(--round)); overflow: hidden; display: none; }
   .last img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
   @container cell (min-height: 15rem) { .last { display: block; } }
-  @container cell (max-height: 8rem) { .shot { gap: 6px; } .shot .primary { padding-block: 6px; } .pick { flex-wrap: nowrap; overflow: hidden; } }
+  @container cell (max-height: 8rem) { .shot { gap: 6px; } .shot .primary { padding-block: 6px; } .pick { flex-wrap: nowrap; overflow: hidden; } :global(html) .shot .pick .chip.chip { min-height: 36px; padding-block: 6px; } }
   .see { flex: 0 1 auto; min-height: 0; border: 0; padding: 0; background: none; border-radius: calc(10px * var(--round)); overflow: hidden; display: flex; justify-content: center; }
   .see img { max-width: 100%; max-height: calc(100dvh - 150px); width: auto; height: auto; object-fit: contain; border-radius: calc(10px * var(--round)); }
   .see.large { display: block; overflow: auto; max-height: calc(100dvh - 150px); touch-action: pan-x pan-y; }

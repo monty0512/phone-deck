@@ -4,10 +4,10 @@
   import type { T } from './i18n.ts';
   import type { Shape } from './layout.ts';
   import type { Live } from './live.svelte.ts';
-  import { isChart, lookOf, looksOf, restyled } from './looks.ts';
+  import { isChart, lookOf, looksOf, restyled, tips } from './looks.ts';
 
   /** The forms a widget can have, large: the charts drawn, and those that are more than a chart as the widget itself. */
-  let { w, t, onpick, live, now: clock, shape }: { w: Placed; t: T; onpick: (look: Look) => void; live: Live; now: number; shape: Shape } = $props();
+  let { w, t, onpick, live, now: clock, shape, rowed = false }: { w: Placed; t: T; onpick: (look: Look) => void; live: Live; now: number; shape: Shape; /** One under another, each with what it is like. */ rowed?: boolean } = $props();
   let boxW = $state<number[]>([]), boxH = $state<number[]>([]);
   /** Of a size where they are told apart. */
   const cols = 4, rows = $derived(w.type === 'calendar' ? 4 : 2), width = cols * 104 - 12, height = $derived(rows * 78 - 12), scale = $derived(Math.min((boxW[0] ?? 0) / width, (boxH[0] ?? 0) / height));
@@ -17,7 +17,7 @@
 </script>
 
 {#each looksOf(w.type) as [look, name], i (look)}
-  <button type="button" class="look" data-look={look || 'usual'} aria-pressed={now === look} onclick={() => onpick(look)}>
+  <button type="button" class="look" class:rowed data-look={look || 'usual'} aria-pressed={now === look} onclick={() => onpick(look)}>
     {#if isChart(w.type)}
       <svg viewBox="0 0 92 36" aria-hidden="true">
         {#if name === 'look_bar'}<rect class="off" x="8" y="14" width="76" height="8" rx="4" /><rect class="fill" x="8" y="14" width="40" height="8" rx="4" />
@@ -40,7 +40,7 @@
     {:else}<span class="shot" bind:clientWidth={boxW[i]} bind:clientHeight={boxH[i]}>{#if scale > 0}<span class="fit" style="width:{width * scale}px;height:{height * scale}px"><span class="screen" style="width:{width}px;height:{height}px;transform:scale({scale})" inert>
       <span class="grid split"><span class="cell" data-type={w.type}><Cell w={{ ...restyled(w, look), id: `f-${look}`, w: cols, h: rows, narrow: 0, at: undefined, up: undefined }} {shape} {live} {t} now={clock} armed="" sure={() => false} act={async () => null} say={() => {}} onkill={() => {}} /></span></span>
     </span></span>{/if}</span>{/if}
-    <span class="word">{t(name)}</span>
+    <span class="word">{t(name)}{#if rowed && tips[name]}<small>{t(tips[name]!)}</small>{/if}</span>
   </button>
 {/each}
 
@@ -48,6 +48,10 @@
   .look { min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 7px 8px 6px; border: 2px solid transparent; border-radius: calc(14px * var(--round)); font: inherit; color: var(--text); background: color-mix(in srgb, var(--text) 9%, var(--card)); }
   .look:not(:focus-visible) { outline: 0; }
   .look[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, var(--card)); }
+  .rowed { flex-direction: row; justify-content: flex-start; gap: 12px; padding: 6px 12px 6px 7px; text-align: left; }
+  .rowed > .shot, .rowed > svg { flex: 0 0 54%; height: 100%; }
+  .word small { display: block; margin-top: 2px; color: var(--muted); font-size: .8rem; font-weight: 400; }
+  .rowed .word { flex: 1; min-width: 0; font-size: .96rem; }
   .word { flex: none; font-size: .88rem; line-height: 1.2; }
   [aria-pressed='true'] .word { font-weight: 600; }
   svg { flex: 1 1 0; min-height: 0; width: 100%; max-height: 92px; display: block; }

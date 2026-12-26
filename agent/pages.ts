@@ -1,4 +1,4 @@
-import { builtIn, finePage, inside, looks, maxColumns, maxStack, pageIcons, placedDefaults, turns, widgetTypes, type Cells, type Page, type Placed } from '../shared/layout.ts';
+import { builtIn, finePage, inside, looks, maxColumns, maxStack, pageIcons, placedDefaults, turns, widgetTypes, withoutSettings, type Cells, type Page, type Placed } from '../shared/layout.ts';
 import { maxKept } from '../shared/readypages.ts';
 import { buttonLook, id, isBool, items, shape, text } from './control.ts';
 import type { From } from '../shared/actions.ts';
@@ -40,7 +40,7 @@ export function readPages(v: unknown): Page[] {
     fine: true,
   }); });
   if (!pages.length || new Set(pages.map((p) => p.id)).size !== pages.length) throw new Error('pages');
-  return pages;
+  return withoutSettings(pages);
 }
 
 /** The pages someone kept apart: none at all is fine too. */

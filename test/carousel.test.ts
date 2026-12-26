@@ -35,7 +35,7 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
     // Editing: put in order by holding one.
     await click('.where'); await click('[data-edit]'); await p.wait(400); assert.equal(await mid(), 'c'); await inside('edit'); await shot('edit');
     const lift = async (css: string, to: [number, number][], name = '') => { const [hx, hy] = await spot(css); await finger('touchStart', hx, hy); await p.wait(400); for (const [tx, ty] of to) { for (let i = 1; i <= 8; i++) { await finger('touchMove', hx + (tx - hx) * i / 8, hy + (ty - hy) * i / 8); await p.wait(25); } await p.wait(250); } if (name) await shot(name); await finger('touchEnd', 0, 0); await p.wait(500); };
-    const [cx, cy] = await spot('.wheel .mid'); await lift('.wheel .mid .who', [[cx - wide * .75, cy + 20]]);
+    const [cx, cy] = await spot('.wheel .mid'); await lift('.wheel .mid .who', [[Math.max(75, cx - wide * .75), cy + 20]]);
     assert.deepEqual(await names(), ['Uno', 'Tres', 'Dos', 'Cuatro']);
     // To the round bin, and back.
     await lift('.wheel .mid .who', [[size[0] / 2, size[1] - 30]], 'bin'); assert.equal((await names()).length, 3); await click('.undo button'); assert.equal((await names()).length, 4);
@@ -49,7 +49,7 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
     await click('.where'); await click('[data-edit]'); await click('.wheel .new'); await until("document.querySelector('.pop .ways')"); await shot('new'); await click('.pop [data-way=blank]'); await click('.pop [data-done]'); await p.wait(300);
     assert.equal(saved().length, 5); pc.show(saved()); await until("document.querySelector('.editor')"); await p.wait(200); await shot('blank');
     // Settings are one tap away.
-    await p.run("dispatchEvent(new CustomEvent('config-open',{detail:''}))"); await click('.where'); await click('.pop .tool'); await until("document.querySelector('.sheet')");
+    await p.run("dispatchEvent(new CustomEvent('config-open',{detail:''}))"); await click('.where'); await click('.pop .tool:not([data-edit])'); await until("document.querySelector('.pop .doors')"); await click('.pop .step'); await until("document.querySelector('.wheel .mid')"); await click('.pop .tool:not([data-edit])'); await click('[data-door=themes]'); await until("document.querySelector('.sheet')");
     assert.deepEqual(p.errors, []);
   } finally { await p.stop(); pc.stop(); }
 });

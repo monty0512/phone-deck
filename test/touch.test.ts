@@ -163,7 +163,7 @@ test('a widget is pulled by any side or corner, moves by its middle, and shows i
     const [l, t, rr, b] = await box(cell), m: [number, number] = [(l + rr) / 2, (t + b) / 2];
     await p.touch('touchStart', ...m); await p.wait(330); await slide(m, [m[0] - sx, m[1]]); await p.wait(150); await p.touch('touchEnd'); await p.wait(400);
     assert.equal(await where(), `${c - 1} / span ${cs} ${r} / span ${rs}`);
-    assert.equal(await p.run("document.querySelectorAll('.editor .cell.on .grip').length"), 4);
+    assert.equal(await p.run("document.querySelectorAll('.editor .cell.on .edge').length"), 4);
     assert.deepEqual(p.errors, []);
   } finally { await stop(); }
 });

@@ -10,8 +10,8 @@
   import Sheet from './Sheet.svelte';
 
   /** The designs there were before the last changes. Going back to one keeps today's among them. */
-  interface Props { shape: Shape; lang: Lang; t: T; say: (text: string) => void; onclose: () => void }
-  let { shape, lang, t, say, onclose }: Props = $props();
+  interface Props { shape: Shape; lang: Lang; t: T; say: (text: string) => void; onclose: () => void; onback?: () => void }
+  let { shape, lang, t, say, onclose, onback }: Props = $props();
   let list = $state.raw<{ at: number; pages: Page[] }[] | null>(null);
   let failed = $state(false), busy = $state(false);
   onMount(() => void api<{ list: { at: number; pages: Page[] }[] }>('GET', '/api/edit/before').then((r) => (list = r.list.map((b) => ({ ...b, pages: finePages(b.pages) }))), () => (failed = true)));
@@ -24,7 +24,7 @@
   }
 </script>
 
-<Sheet title={t('designBefore')} {t} {onclose}>
+<Sheet title={t('designBefore')} {t} {onclose} {onback}>
   {#if failed}<p>{t('actionFailed')}</p>
   {:else if !list}<p>{t('loading')}</p>
   {:else if !list.length}<p>{t('beforeNone')}</p>

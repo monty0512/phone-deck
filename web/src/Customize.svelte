@@ -9,6 +9,7 @@
   import type { Live } from './live.svelte.ts';
   import LookPick from './LookPick.svelte';
   import { looksOf } from './looks.ts';
+  import { outletsOf, readNews } from './newsfeed.ts';
   import Popup from './Popup.svelte';
   import { sideways } from './sideways.ts';
   import SizeStage from './SizeStage.svelte';
@@ -33,6 +34,14 @@
   const formed = $derived(looksOf(focus.type).length > 0), asks = $derived(asked.includes(focus.type)), two = $derived(formed || asks);
   let step = $state<'form' | 'size'>('form');
   const now_ = $derived(two ? step : 'one');
+  /** What can be told, one thing in each tab. Its colours have their own. */
+  const tabs = $derived.by((): [string, string][] => {
+    if (focus.type === 'news') { const c = readNews(focus); return [['topics', `${t('tabTopics')} · ${c.sections.filter((x) => x !== 'mine').length}`], ['outlets', `${t('tabOutlets')} · ${outletsOf(lang).filter((o) => !c.off.includes(o.id)).length}`], ['color', t('tabColor')], ['more', t('tabMore')]]; }
+    return asks ? [['told', t('widgetOptions')], ['color', t('tabColor')]] : [['color', t('tabColor')]];
+  });
+  let picked = $state('');
+  const tab = $derived(tabs.some(([id]) => id === picked) ? picked : tabs[0][0]);
+  const rowed = $derived(looksOf(focus.type).length < 5);
   const name = $derived(focus.title || widgetName(focus.type, t));
   let naming = $state(false), field = $state<HTMLInputElement>();
   async function rename() { naming = true; await tick(); field?.focus(); field?.select(); }
@@ -47,7 +56,7 @@
   const cols = $derived(spanOf(me, shape)), rows = $derived(tallOf(me, shape));
   /** Where it was dragged to. */
   let spot: [number, number] | undefined;
-  const attempt = (c: number, r: number) => { trying = plan(base, c, r, spot); };
+  const attempt = (c: number, r: number, at?: [number, number]) => { spot = at ?? spot; trying = plan(base, c, r, spot); };
   /** Whoever is there makes room; with no room for everyone it stays where it was. */
   function go(x: number, y: number) {
     const next = plan(base, cols, rows, [x, y]);
@@ -96,16 +105,19 @@
   {/snippet}
   <div class="custom" data-step={now_}>
     {#if now_ === 'form'}
-      <div class="top" class:halves={asks}>
-        {#if formed}<div class="forms" class:few={looksOf(focus.type).length < 5} style={cardStyle(focus)}><LookPick w={focus} {t} onpick={look} {live} {now} shape={{ form: shape.form, columns: 8 }} /></div>
+      <div class="top halves">
+        {#if formed}<div class="forms" class:few={rowed} style={cardStyle(focus)}><LookPick w={focus} {t} onpick={look} {live} {now} {rowed} shape={{ form: shape.form, columns: 8 }} /></div>
         {:else}<div class="view" bind:clientWidth={boxW} bind:clientHeight={boxH}>
           {#if scale > 0}<div class="fit" style="width:{width * scale}px;height:{height * scale}px"><div class="screen" style="width:{width}px;height:{height}px;transform:scale({scale})" inert>
             <section class="grid split"><article class="cell" class:plain={focus.plain} data-type={focus.type} style={cardStyle(focus)}><Cell w={seen} shape={{ form: shape.form, columns: 8 }} {live} {t} {now} armed="" sure={() => false} act={async () => null} say={() => {}} onkill={() => {}} /></article></section>
           </div></div>{/if}
         </div>{/if}
-        {#if asks}<div class="told"><WidgetContent w={focus} {t} {lang} {groups} {disks} sounds={live.snap?.audio?.apps ?? []} {onphone} {edit} /></div>{/if}
+        <div class="side">
+          {#if tabs.length > 1}<div class="kinds" role="tablist" aria-label={t('widgetOptions')}>{#each tabs as [id, word] (id)}<button type="button" role="tab" data-kind={id} aria-selected={tab === id} onclick={() => (picked = id)}>{word}</button>{/each}</div>{/if}
+          {#key tab}<div class="told" role={tabs.length > 1 ? 'tabpanel' : undefined}>{#if tab === 'color'}{@render colours()}{:else}<WidgetContent w={focus} {t} {lang} {groups} {disks} sounds={live.snap?.audio?.apps ?? []} {onphone} part={tab} {edit} />{/if}</div>{/key}
+          <div class="low"><button type="button" class="act go" data-next onclick={() => (step = 'size')}>{t('stepNext')}</button></div>
+        </div>
       </div>
-      <div class="low"><div class="colours">{@render colours()}</div><button type="button" class="act go" data-next onclick={() => (step = 'size')}>{t('stepNext')}</button></div>
     {:else if now_ === 'size'}
       {@render stage()}{@render said()}
       {#if places}<div class="places">{@render places()}</div>{/if}
@@ -125,12 +137,18 @@
   .halves { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 16px; }
   .top > :global(*) { min-width: 0; min-height: 0; }
   .told { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; display: flex; flex-direction: column; gap: 10px; padding: 2px; }
-  .forms { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(74px, 1fr); gap: 8px; border-radius: calc(14px * var(--round)); }
-  .forms.few { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(0, 1fr); }
-  .halves > .forms { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-columns: auto; }
+  .side { display: flex; flex-direction: column; gap: 10px; }
+  .side > .told { flex: 1; min-height: 0; }
+  .side > .low { justify-content: flex-end; }
+  .kinds { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 3px; padding: 3px; border-radius: calc(14px * var(--round)); background: color-mix(in srgb, var(--text) 8%, transparent); overflow-x: auto; scrollbar-width: none; }
+  .kinds button { min-height: 40px; border: 0; border-radius: calc(11px * var(--round)); padding: 4px 8px; background: none; color: var(--text); font: inherit; font-size: .9rem; white-space: nowrap; }
+  .kinds button:not(:focus-visible) { outline: 0; }
+  .kinds [aria-selected='true'] { background: color-mix(in srgb, var(--accent) 30%, transparent); font-weight: 600; }
+  @media (min-height: 31rem) { .told .tones { flex-wrap: wrap; } .told .what { flex: 1 0 100%; } }
+  .forms { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(74px, 1fr); gap: 8px; border-radius: calc(14px * var(--round)); }
+  .forms.few { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(60px, 1fr); }
   .low { flex: none; display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .low > .colours, .low > .sizes { flex: 1; min-width: 0; }
-  .colours { display: flex; flex-direction: column; gap: 6px; }
+  .low > .sizes { flex: 1; min-width: 0; }
   .tones, .sizes { flex: none; display: flex; align-items: center; gap: 7px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 3px; }
   .low .sizes { justify-content: safe center; }
   .told .sizes { flex-wrap: wrap; }
@@ -168,11 +186,10 @@
   .name { flex: 1; min-width: 0; min-height: 42px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--pill); background: none; color: var(--text); font: inherit; }
   @media (orientation: portrait) and (max-width: 640px) {
     .halves { grid-template: minmax(0, 5fr) minmax(0, 6fr) / minmax(0, 1fr); }
-    .forms, .forms.few { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-columns: auto; }
     .titled { flex-direction: column; align-items: flex-start; gap: 0; } .named { min-height: 34px; max-width: 100%; }
     .low > .go { margin-left: auto; }
     .low { flex-wrap: wrap; justify-content: space-between; }
-    .low > .colours, .low > .sizes { flex: 1 1 100%; order: -1; }
+    .low > .sizes { flex: 1 1 100%; order: -1; }
     .low .sizes { flex-wrap: wrap; }
   }
 </style>

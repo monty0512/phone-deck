@@ -66,7 +66,7 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
     await click('.pop [data-way=blank]'); await until("document.querySelector('.pop .icons')"); await p.run("(()=>{const i=document.querySelector('.pop input');i.value='Mía';i.dispatchEvent(new Event('input',{bubbles:true}))})()"); await shot('new'); await whole('new'); await click('.pop [data-done]');
     // Its name and icon, and then every place there is, to be touched.
     assert.ok(await p.run<number>("document.querySelectorAll('.editor .screens>section:last-child button.hole').length") >= 24); await shot('squares');
-    assert.equal(await now(), 'Mía'); await click('.editor nav .row button:first-child'); assert.deepEqual(await names(), ['Uno', 'Dos', 'Tres', 'Mía']); await click('.editor nav .row button:last-child');
+    assert.equal(await now(), 'Mía'); await click('.editor nav .row button:first-child'); assert.deepEqual(await names(), ['Uno', 'Dos', 'Tres', 'Mía']); await click('.editor nav .row button:last-of-type');
     await click('.editor .plus'); await click('.pop [data-way=widget]'); await until("document.querySelector('.pop .offer .show')"); await click('.pop .offer .show'); if (await p.run("!!document.querySelector('.pop .close')")) await click('.pop .close');
     assert.equal(await p.run("document.querySelectorAll('.editor .screens>section:last-child article').length"), 1); await click('.edits .x');
     // A ready one.
@@ -74,8 +74,10 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
     assert.equal(await now(), 'Sonido'); await shot('ready');
     // Held, an icon goes to another place; and the menu takes a section away.
     const at = (n: number) => p.run<[number, number]>(`(()=>{const r=document.querySelector('.editor nav .row button:nth-child(${n})').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`);
-    const [x, y] = await at(1), [tx] = await at(2);
-    await p.touch('touchStart', x, y); await p.wait(450); for (let i = 1; i <= 8; i++) { await p.touch('touchMove', x + (tx + 12 - x) * i / 8, y); await p.wait(20); } await shot('order'); await p.touch('touchEnd'); await p.wait(500);
+    const [x, y] = await at(1);
+    // Until the place waiting for it is the second.
+    const before = () => p.run<number>("(()=>{const g=document.querySelector('.editor nav .gap').getBoundingClientRect(),c=g.left+g.width/2;return [...document.querySelectorAll('.editor nav .row button:not(.held)')].filter(b=>{const r=b.getBoundingClientRect();return r.left+r.width/2<c}).length})()");
+    await p.touch('touchStart', x, y); await p.wait(650); for (let i = 1; i <= 20 && await before() < 1; i++) { await p.touch('touchMove', x + i * 6, y); await p.wait(150); } await shot('order'); await p.touch('touchEnd'); await p.wait(500);
     assert.deepEqual((await names()).slice(0, 2), ['Dos', 'Uno']);
     const [cx, cy] = await p.run<[number, number]>("(()=>{const r=document.querySelector('.editor nav [aria-current]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()");
     // Up to the middle of the screen, the bin takes it whole.
@@ -136,19 +138,19 @@ for (const size of [[1366, 720], [1920, 950]] as [number, number][]) test(`secti
     await click('header .round'); assert.doesNotMatch(await p.run("document.querySelector('.frame [data-cell]').getAttribute('style')"), /span 4.*span 4/); 
     await click('.frame nav .row button:nth-child(2)'); const a = await middle('.frame [data-cell=a]'); await mouse('mousePressed', ...a); await mouse('mouseReleased', ...a); await p.wait(200); await click('.edits .go'); await until("document.querySelector('.pop .forms')"); await shot('form'); await click('.pop [data-next]'); await shot('size');
     assert.deepEqual(await p.run("(()=>{const b=document.querySelector('.pop').getBoundingClientRect();return [...document.querySelectorAll('.pop button,.pop .pull')].filter(e=>{const r=e.getBoundingClientRect();return r.left<b.left||r.right>b.right+1||r.bottom>b.bottom+1}).map(e=>e.textContent.trim())})()"), []);
-    await click('.pop [data-done]'); await click('.frame nav .row button:last-child'); const placed = await middle('.frame [data-cell]'); await mouse('mousePressed', ...placed); await mouse('mouseReleased', ...placed); await p.wait(200);
+    await click('.pop [data-done]'); await click('.frame nav .row button:last-of-type'); const placed = await middle('.frame [data-cell]'); await mouse('mousePressed', ...placed); await mouse('mouseReleased', ...placed); await p.wait(200);
     // Its bar is the one of a widget: name, main button, copy and way out.
     const bar = () => p.run<string>("JSON.stringify([...document.querySelectorAll('.strip .edits .who,.strip .edits .act.go,.strip .edits .act.x')].map(e=>{const c=getComputedStyle(e),r=e.getBoundingClientRect();return [Math.round(r.height),c.backgroundColor,c.borderRadius,c.fontSize,c.fontWeight,e.classList.contains('who')?0:Math.round(r.width)]}))");
     const ofWidget = await bar(); await click('.edits .x'); await click('.frame nav [aria-current]'); assert.equal(await bar(), ofWidget); await shot('bar');
     await click('[data-section] [data-double]'); assert.equal((await names()).at(-1), 'Sección nueva 2'); assert.equal(await p.run("document.querySelectorAll('.frame [data-cell]').length"), 1);
-    await click('[data-section] .go'); await until("document.querySelector('.pop .acts')"); await shot('custom'); await click('.pop [data-drop]'); await click('.back [data-yes]'); assert.deepEqual((await names()).slice(-1), ['Sección nueva']); await click('.frame nav .row button:last-child');
+    await click('[data-section] .go'); await until("document.querySelector('.pop .acts')"); await shot('custom'); await click('.pop [data-drop]'); await click('.back [data-yes]'); assert.deepEqual((await names()).slice(-1), ['Sección nueva']); await click('.frame nav .row button:last-of-type');
     await click('.frame .plus'); await click('.pop [data-way=widget]'); await until("document.querySelector('.pop .offer .show')"); await shot('widgets'); assert.equal(await where(), still);
     // Pulled out of the window it goes where it is left.
     const card = await middle('.pop .offer:nth-child(4) .show'), far = await middle('.frame button.hole:last-of-type'); await drag(card, [[far[0], far[1], 200]], 'bring');
     assert.equal(await p.run("document.querySelectorAll('.frame [data-cell]').length"), 2); assert.equal(await p.run("!!document.querySelector('.gallery')"), false);
     // A section, its icon left in the bin, goes whole; and comes back.
     const all = await names(), icon = await middle('.frame nav .row button:nth-child(1)'); await drag(icon, [[size[0] / 2, size[1] * .42, 100]], 'bin'); assert.deepEqual(await names(), all.slice(1));
-    await click('.undo button'); assert.deepEqual(await names(), all); await click('.frame nav .row button:last-child');
+    await click('.undo button'); assert.deepEqual(await names(), all); await click('.frame nav .row button:last-of-type');
     await click('.frame .plus'); await click('.pop [data-way=ready]'); await click('.pop [data-ready=pg_sound]'); await click('.pop .head .pill'); await click('.pop .step'); await click('.pop .close'); assert.equal((await names()).at(-1), 'Sonido');
     await p.wait(1500); const saved = kept.pages as Page[]; assert.deepEqual(saved.map((q) => q.name || q.id), ['Tres', 'Uno', 'Uno 2', 'Dos', 'Sección nueva', 'pg_sound']); assert.equal(saved[2].icon, 'plane'); readPages(saved);
     // Whether there is a newer version, from here too.

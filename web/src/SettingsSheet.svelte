@@ -10,8 +10,8 @@
   import UpdateRow from './UpdateRow.svelte';
 
   /** How the panel speaks, looks and rests. What it may do on the PC is chosen on the PC. */
-  interface Props { settings: Settings; lyrics: boolean; t: T; say: (text: string) => void; setLyrics: (on: boolean) => Promise<boolean>; onclose: () => void }
-  let { settings: s, lyrics, t, say, setLyrics, onclose }: Props = $props();
+  interface Props { settings: Settings; lyrics: boolean; t: T; say: (text: string) => void; setLyrics: (on: boolean) => Promise<boolean>; onclose: () => void; onback?: () => void }
+  let { settings: s, lyrics, t, say, setLyrics, onclose, onback }: Props = $props();
   type City = NonNullable<Settings['city']>;
   const set = async (patch: Partial<Settings>) => { if (!(await saveSettings(patch))) say(t('actionFailed')); };
   let query = $state(''), looking = $state(false);
@@ -29,7 +29,7 @@
   <div class="row"><b>{t(label)}</b><span class="seg">{#each options as [v, text] (v)}<button aria-pressed={v === value} onclick={() => pick(v)}>{text}</button>{/each}</span></div>
 {/snippet}
 
-<Sheet title={t('general')} {t} {onclose}>
+<Sheet title={t('general')} {t} {onclose} {onback}>
   {#snippet tools()}<button class="soft" data-onpc onclick={() => openSettings('general', t)}>{t('settingsOnPc')}</button>{/snippet}
   <div class="rows">
     {@render choice('language', s.lang, [['es', 'Español'], ['en', 'English']], (v) => set({ lang: v as Settings['lang'] }))}

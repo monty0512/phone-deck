@@ -271,9 +271,10 @@ public class MainActivity extends Activity {
         List<String> here = new java.util.ArrayList<>();
         for (Link.Seen s : link.seen()) if (s.on) {
             here.add(s.id);
-            rows.add(row(s.name, getString(R.string.pc_connected), GREEN, R.string.open, true, () -> { if (link.view(s.id)) showLinkedPanel(); else showFinder(); }, () -> askForget(s.name, link.hasDesign(s.id), d -> link.forgetLinked(s.id, d))));
+            rows.add(row(Pc.called(prefs, s.id, s.name), getString(R.string.pc_connected), GREEN, R.string.open, true, () -> { if (link.view(s.id)) showLinkedPanel(); else showFinder(); }, () -> askForget(Pc.called(prefs, s.id, s.name), link.hasDesign(s.id), d -> link.forgetLinked(s.id, d))));
         }
         for (String[] l : link.linked()) if (!here.contains(l[2])) {
+            l[0] = Pc.called(prefs, l[2], l[0]);
             Runnable bin = () -> askForget(l[0], link.hasDesign(l[2]), d -> link.forgetLinked(l[2], d));
             if (!link.remembers(l[2])) { rows.add(row(l[0], getString(R.string.pc_by_command), 0, R.string.pc_pair, false, this::showCommand, bin)); continue; }
             boolean ready = link.ready(l[2]), calling = link.calling(l[2]);
@@ -282,12 +283,14 @@ public class MainActivity extends Activity {
             if (!ready || calling) ((LinearLayout) r).getChildAt(1).setAlpha(.45f);
             rows.add(r);
         }
-        for (Pc pc : known) if (asleep.contains(pc.address())) rows.add(row(pc.name, getString(R.string.pc_off), MUTED, R.string.pc_wake, true, () -> wake(pc), () -> askForget(pc.name, false, d -> forget(pc))));
-        else rows.add(row(pc.name, pc.address(), 0, R.string.open, true, () -> showPanel(pc, null), () -> askForget(pc.name, false, d -> forget(pc))));
+        for (Pc pc : known) if (asleep.contains(pc.address())) rows.add(row(named(pc), getString(R.string.pc_off), MUTED, R.string.pc_wake, true, () -> wake(pc), () -> askForget(named(pc), false, d -> forget(pc))));
+        else rows.add(row(named(pc), pc.address(), 0, R.string.open, true, () -> showPanel(pc, null), () -> askForget(named(pc), false, d -> forget(pc))));
         mine.removeAllViews();
         if (!rows.isEmpty()) mine.addView(text(getString(R.string.known), 13, MUTED, false), gap(22));
         for (View r : rows) mine.addView(r, gap(8));
     }
+
+    private String named(Pc pc) { return Pc.called(prefs, LinkService.idOf(pc), pc.name); }
 
     /** The PC asked for: its panel opens when it arrives. */
     private String called = "";
@@ -310,7 +313,64 @@ public class MainActivity extends Activity {
         try { link.start(); } catch (Exception ignored) { }
         waking(name, system, Wake.of(prefs, id), () -> link.ready(id), () -> callPc(id, name), () -> { if (called.equals(id)) called = ""; }, () -> wake(id, name));
     }
-    private void wake(Pc pc) { waking(pc.name, "windows", Wake.of(prefs, LinkService.idOf(pc)), () -> Finder.open(pc.host, pc.port, 1200), () -> showPanel(pc, null), () -> { }, () -> wake(pc)); }
+    private void wake(Pc pc) { waking(named(pc), "windows", Wake.of(prefs, LinkService.idOf(pc)), () -> Finder.open(pc.host, pc.port, 1200), () -> showPanel(pc, null), () -> { }, () -> wake(pc)); }
+
+    // ---- Turned on from the list over the panel: without leaving it ----
+
+    /** Those being turned on, and those that did not answer the last time. */
+    private final java.util.Set<String> rousing = java.util.concurrent.ConcurrentHashMap.newKeySet(), silent = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** The last PC was disconnected from the list over the panel: that list stays, to choose another. */
+    private boolean stranded;
+    /** Whether that list is open. */
+    private volatile boolean picking;
+
+    private Pc installed(String id) { for (Pc pc : Pc.all(prefs)) if (LinkService.idOf(pc).equals(id)) return pc; return null; }
+
+    private void rouse(String id) {
+        List<String> cards = Wake.of(prefs, id);
+        Pc pc = id.startsWith("pc:") ? installed(id) : null;
+        if (cards.isEmpty() || (pc == null && !link.remembers(id)) || !rousing.add(id)) return;
+        silent.remove(id);
+        // Its starter needs the ports open to call.
+        if (pc == null) try { link.start(); } catch (Exception ignored) { }
+        work.execute(() -> {
+            long began = android.os.SystemClock.elapsedRealtime();
+            for (int i = 0; rousing.contains(id) && android.os.SystemClock.elapsedRealtime() - began < WAKES; i++) {
+                if (i % 4 == 0) Wake.send(this, cards);
+                if (pc == null ? link.ready(id) : Finder.open(pc.host, pc.port, 1200)) {
+                    main.post(() -> { if (rousing.remove(id) && panelUrl != null && !isDestroyed()) { if (pc != null) goTo(id); else if (link.call(id)) await(id); } });
+                    return;
+                }
+                try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+            }
+            if (rousing.remove(id)) silent.add(id);
+        });
+    }
+
+    /** One asked to connect from the list: its panel opens when it arrives. */
+    private void await(String id) {
+        called = id;
+        silent.remove(id);
+        LinkService.start(this);
+        main.postDelayed(() -> { if (called.equals(id)) { called = ""; link.uncall(id); silent.add(id); } }, 46_000);
+    }
+
+    /** Neither turned on nor called any more. */
+    private void leaveBe(String id) {
+        rousing.remove(id);
+        silent.remove(id);
+        if (called.equals(id)) called = "";
+        link.uncall(id);
+    }
+
+    /** Disconnects one, from that list. */
+    private void drop(String id) {
+        if (!id.startsWith("pc:")) { link.disconnect(id); return; }
+        Pc pc = installed(id);
+        if (pc == null) return;
+        LinkService.leavePc(this, pc);
+        if (showing != null && showing.same(pc)) showFinder();
+    }
 
     /** How long a PC may take to be ready, with its owner signing in; and to connect once it is. */
     private static final long WAKES = 120_000, JOINS = 44_000;
@@ -741,7 +801,7 @@ public class MainActivity extends Activity {
     }
 
     /** A PC with Phone Deck installed, off this phone. */
-    private void forget(Pc pc) { LinkService.leavePc(this, pc); Pc.forget(prefs, pc); Wake.forget(prefs, LinkService.idOf(pc)); }
+    private void forget(Pc pc) { Pc.call(prefs, LinkService.idOf(pc), ""); LinkService.leavePc(this, pc); Pc.forget(prefs, pc); Wake.forget(prefs, LinkService.idOf(pc)); }
 
     /** Before taking a PC off: what goes, what stays, and whether its own design goes too. */
     private void askForget(String name, boolean own, java.util.function.Consumer<Boolean> go) {
@@ -1000,6 +1060,8 @@ public class MainActivity extends Activity {
         boolean fresh = link.arrivals() != arrivals;
         arrivals = link.arrivals();
         if (linked && link.state() != Link.State.CONNECTED) {
+            // Disconnected from the list of PCs: it stays there, to choose another.
+            if (picking && panelUrl != null && (shownId == null || link.knows(shownId))) { stranded = true; tellPcs(); return; }
             // Nothing to connect again when it was just deleted from here.
             if (shownId == null || link.knows(shownId)) showLinkEnded(); else showFinder();
             return;
@@ -1008,7 +1070,7 @@ public class MainActivity extends Activity {
             String now = link.latest();
             boolean asked = now.equals(called);
             if (asked) called = "";
-            if (panelUrl == null) { link.view(now); showLinkedPanel(); offerKeep(now); return; }
+            if (panelUrl == null || stranded) { link.view(now); showLinkedPanel(); offerKeep(now); return; }
             if (asked) { goTo(now); return; }
         }
         // The PC on screen was disconnected and another took its place.
@@ -1048,16 +1110,16 @@ public class MainActivity extends Activity {
             for (Link.Seen s : link.seen()) {
                 ids.add(s.id);
                 if (s.on) names.add(s.name.toLowerCase(java.util.Locale.ROOT));
-                list.put(new org.json.JSONObject().put("id", s.id).put("name", s.name).put("state", s.on ? "on" : "off").put("asks", s.asks).put("own", link.hasDesign(s.id)).put("kept", link.remembers(s.id)).put("ready", !s.on && link.ready(s.id)).put("calling", link.calling(s.id)));
+                list.put(new org.json.JSONObject().put("id", s.id).put("name", Pc.called(prefs, s.id, s.name)).put("system", s.system).put("wakes", !Wake.of(prefs, s.id).isEmpty()).put("waking", rousing.contains(s.id)).put("silent", silent.contains(s.id)).put("state", s.on ? "on" : "off").put("asks", s.asks).put("own", link.hasDesign(s.id)).put("kept", link.remembers(s.id)).put("ready", !s.on && link.ready(s.id)).put("calling", link.calling(s.id)));
             }
             for (Pc pc : Pc.all(prefs)) {
                 String id = LinkService.idOf(pc);
                 // The same PC may be connected both ways: the one in use is enough.
                 if (!id.equals(shownId) && names.contains(pc.name.toLowerCase(java.util.Locale.ROOT))) continue;
                 Watcher w = LinkService.watcher(id);
-                list.put(new org.json.JSONObject().put("id", id).put("name", pc.name).put("state", w == null ? "saved" : w.hears() ? "on" : "away").put("asks", w != null && w.asks()));
+                list.put(new org.json.JSONObject().put("id", id).put("name", named(pc)).put("wakes", asleep.contains(pc.address())).put("waking", rousing.contains(id)).put("silent", silent.contains(id)).put("state", w == null ? "saved" : w.hears() ? "on" : "away").put("asks", w != null && w.asks()));
             }
-            for (String[] l : link.linked()) if (ids.add(l[2])) list.put(new org.json.JSONObject().put("id", l[2]).put("name", l[0]).put("state", "off").put("asks", false).put("own", link.hasDesign(l[2])).put("kept", link.remembers(l[2])).put("ready", link.ready(l[2])).put("calling", link.calling(l[2])));
+            for (String[] l : link.linked()) if (ids.add(l[2])) list.put(new org.json.JSONObject().put("id", l[2]).put("name", Pc.called(prefs, l[2], l[0])).put("system", l[3]).put("wakes", !Wake.of(prefs, l[2]).isEmpty()).put("waking", rousing.contains(l[2])).put("silent", silent.contains(l[2])).put("state", "off").put("asks", false).put("own", link.hasDesign(l[2])).put("kept", link.remembers(l[2])).put("ready", link.ready(l[2])).put("calling", link.calling(l[2])));
             String code = link.code(), me = code.isEmpty() ? null : Finder.ownAddress(this);
             return new org.json.JSONObject().put("viewing", shownId == null ? "" : shownId).put("list", list)
                 .put("command", me == null ? "" : command(me, code, false)).put("shell", me == null ? "" : command(me, code, true)).put("until", code.isEmpty() ? 0 : link.codeUntil()).toString();
@@ -1076,6 +1138,7 @@ public class MainActivity extends Activity {
     }
 
     private void showLinkedPanel() {
+        stranded = picking = false;
         searchRun++;
         main.removeCallbacks(tick);
         back = this::backOnPanel;
@@ -1265,6 +1328,19 @@ public class MainActivity extends Activity {
             public void callPc(String id, String name) { main.post(() -> MainActivity.this.callPc(id, name)); }
             @android.webkit.JavascriptInterface
             public void keepPc(String id) { main.post(() -> askKeep(id)); }
+            // What each card of that list can do.
+            @android.webkit.JavascriptInterface
+            public void wakePc(String id) { main.post(() -> rouse(id)); }
+            @android.webkit.JavascriptInterface
+            public void joinPc(String id) { main.post(() -> { if (link.call(id)) await(id); else silent.add(id); }); }
+            @android.webkit.JavascriptInterface
+            public void stopPc(String id) { main.post(() -> leaveBe(id)); }
+            @android.webkit.JavascriptInterface
+            public void dropPc(String id) { main.post(() -> drop(id)); }
+            @android.webkit.JavascriptInterface
+            public void namePc(String id, String name) { if (id.length() < 80 && name.length() < 200) Pc.call(prefs, id, name); }
+            @android.webkit.JavascriptInterface
+            public void picking(boolean on) { main.post(() -> { if (on && !picking) findAsleep(Pc.all(prefs)); picking = on; if (!on && stranded && linked && link.state() != Link.State.CONNECTED) showFinder(); }); }
             @android.webkit.JavascriptInterface
             public void addEnd() { link.dropCode(); }
             @android.webkit.JavascriptInterface
@@ -1420,7 +1496,7 @@ public class MainActivity extends Activity {
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.ic_gauge);
         c.addView(logo, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        TextView title = text(getString(R.string.connecting_to, pc.name), 18, TEXT, true);
+        TextView title = text(getString(R.string.connecting_to, named(pc)), 18, TEXT, true);
         title.setGravity(Gravity.CENTER);
         c.addView(title, gap(14));
         TextView sub = text(getString(R.string.last_pc), 14, MUTED, false);
@@ -1451,6 +1527,8 @@ public class MainActivity extends Activity {
         loadRun++;
         if (panelUrl == null && menu == null) return;
         look(null);
+        stranded = picking = false;
+        rousing.clear();
         showing = null;
         panelUrl = null;
         if (pinned()) pin(false);           // only the panel has the lock that undoes it

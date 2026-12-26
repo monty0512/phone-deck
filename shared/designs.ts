@@ -1,4 +1,4 @@
-import { calendarPage, configPage, controlPage, defaultPages, gamesPage, homePage, livePage, morePages, musicPage, newsPage, place, type Page, type Placed } from './layout.ts';
+import { calendarPage, controlPage, defaultPages, gamesPage, homePage, livePage, morePages, musicPage, newsPage, place, type Page, type Placed } from './layout.ts';
 
 /** What someone wants the panel for. One or several, and the first counts most. */
 export const focuses = ['work', 'games', 'music', 'daily'] as const;
@@ -20,11 +20,11 @@ const main: Record<Focus, () => Placed> = {
   daily: () => ({ ...place('agenda', 'calendar', 4, 4), look: 'line' }),
 };
 
-/** The design for those uses. Nothing chosen starts from almost nothing: the time, and where everything is changed. */
+/** The design for those uses. Nothing chosen starts from almost nothing: the time. */
 export function compose(chosen: readonly Focus[]): Page[] {
-  const picks = [...new Set(chosen)], home = homePage(), config = configPage();
+  const picks = [...new Set(chosen)], home = homePage();
   if (picks.length === focuses.length) return defaultPages();
-  if (!picks.length) return [{ ...home, phone: [{ ...place('now', 'now', 8, 4), h: 4 }], tablet: [{ ...place('now', 'now', 12, 8), h: 4 }] }, config];
+  if (!picks.length) return [{ ...home, phone: [{ ...place('now', 'now', 8, 4), h: 4 }], tablet: [{ ...place('now', 'now', 12, 8), h: 4 }] }];
   // The main page of each use first, then what goes with them; two uses may bring the same page.
   const all = picks.flatMap((p) => pagesOf[p].map((make, i) => ({ i, page: make() }))).sort((x, y) => x.i - y.i).map((x) => x.page);
   const pages = all.filter((p, i) => all.findIndex((x) => x.id === p.id) === i);
@@ -33,7 +33,7 @@ export function compose(chosen: readonly Focus[]): Page[] {
     // Beside the large card there is room for four: with two uses, theirs take it all.
     ...home, phone: row.length === 1 ? [now, glance, vitals, ...row] : [now, ...row],
     tablet: [...home.tablet.slice(0, 3), ...row.map((x) => ({ ...x, w: 12 / row.length, h: 4, narrow: row.length === 1 ? 8 : 4 }))],
-  }, ...pages, config];
+  }, ...pages];
 }
 
 /** A design as it was before a change. `whose`: the device, system or PC it belongs to; '' is everyone's. */

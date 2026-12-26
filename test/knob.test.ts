@@ -49,9 +49,10 @@ for (const size of [[800, 360], [360, 740]] as [number, number][]) test(`turned 
     await until(`${dial(3)}.getAttribute('aria-valuenow')==='70'`); await shot('knob');
     assert.deepEqual([await now(0), await now(1), await now(2)], [64, 55, 80]);
     // Touched far from where it is, it stays; then it turns as much as the finger.
+    const still = await p.run<number>("document.querySelector('.pager').scrollLeft");
     assert.equal(await turn(0, 80, -54), 64); let v = await now(0); assert.ok(Math.abs(v - 44) <= 2, `64 - 20 = ${v}`);
     let all = await sent(); assert.ok(all.every(([u, b]) => u === '/api/audio' && b.target === 'master')); assert.equal(all.at(-1)![1].volume, v);
-    assert.equal(await p.run("document.querySelector('.pager').scrollLeft"), 0); assert.equal(await p.run("!!document.querySelector('.editor')"), false);
+    assert.equal(await p.run("document.querySelector('.pager').scrollLeft"), still, 'the panel stays'); assert.equal(await p.run("!!document.querySelector('.editor')"), false);
     await clear(); await turn(1, 0, 60); v = await now(1); assert.ok(Math.abs(v - 77) <= 2, `55 + 22 = ${v}`); assert.deepEqual((await sent()).at(-1), ['/api/audio', { target: 'app:spotify', volume: v }]);
     // The middle silences and brings it back; the edge alone does nothing.
     await clear(); const [x, y, r] = await at(0), tap = async (tx: number, ty: number) => { await p.touch('touchStart', tx, ty); await p.wait(40); await p.touch('touchEnd'); await p.wait(150); };
@@ -78,11 +79,11 @@ test('what it controls is chosen while editing', { skip, timeout: 60_000 }, asyn
     const [x, y] = await p.run<number[]>("(()=>{const r=document.querySelector('.editor .screens .cell').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()");
     await p.touch('touchStart', x, y); await p.wait(50); await p.touch('touchEnd'); await p.wait(500);
     // The part of the widget's window about what it shows.
-    if (!await p.run("!!document.querySelector('.content .chips')")) { await p.run("[...document.querySelectorAll('.editor button')].find(b=>/Personalizar/.test(b.textContent+b.ariaLabel))?.click()"); }
-    await until("document.querySelector('.content .chips')"); await p.wait(300); await shot('knob-edit');
-    assert.deepEqual(await p.run("[...document.querySelectorAll('.content .chips button')].map(b=>b.textContent)"), ['Volumen general', 'Micrófono', 'Brillo', 'Spotify', 'Google Chrome', 'Discord', 'Juego']);
-    await p.run("[...document.querySelectorAll('.content .chips button')][3].click()"); await p.wait(200);
-    assert.equal(await p.run("document.querySelector('.content .chips [aria-pressed=true]').textContent"), 'Spotify');
+    if (!await p.run("!!document.querySelector('.content .ticks')")) { await p.run("[...document.querySelectorAll('.editor button')].find(b=>/Personalizar/.test(b.textContent+b.ariaLabel))?.click()"); }
+    await until("document.querySelector('.content .ticks')"); await p.wait(300); await shot('knob-edit');
+    assert.deepEqual(await p.run("[...document.querySelectorAll('.content .ticks button')].map(b=>b.textContent)"), ['Volumen general', 'Micrófono', 'Brillo', 'Spotify', 'Google Chrome', 'Discord', 'Juego']);
+    await p.run("[...document.querySelectorAll('.content .ticks button')][3].click()"); await p.wait(200);
+    assert.equal(await p.run("document.querySelector('.content .ticks [aria-pressed=true]').textContent"), 'Spotify');
     assert.deepEqual(p.errors, []);
   } finally { await stop(); }
 });
@@ -101,12 +102,13 @@ for (const size of [[800, 360], [360, 740]] as [number, number][]) test(`holding
     // Held: it comes loose with its name, and there is a place waiting for it.
     [x, y] = await p.run<number[]>(middle(5)); await p.touch('touchStart', x, y); await until("document.querySelector('nav .gap')"); await p.wait(150); assert.equal(await p.run("document.querySelector('nav .bubble').textContent"), was[5]);
     const slot = await p.run<number>("document.querySelector('nav .gap').offsetWidth"); await go(x, x - slot * 3, y); await p.wait(200); await shot('order');
+    // Near a border it goes faster than the finger: where the gap is, is where it goes.
+    const gap = await p.run<number>("(()=>{const g=document.querySelector('nav .gap').getBoundingClientRect(),c=g.left+g.width/2;return [...document.querySelectorAll('nav button:not(.held)')].filter(b=>{const r=b.getBoundingClientRect();return r.left+r.width/2<c}).length})()"); assert.ok(gap <= 2, `${gap}`);
     await p.touch('touchEnd'); await until("window.sent.some(x=>x[0]==='/api/order')"); await p.wait(400);
-    const want = [...was]; want.splice(2, 0, ...want.splice(5, 1));
-    // Released near a border it may be one more or less: where the gap was is where it goes.
+    const want = [...was]; want.splice(gap, 0, ...want.splice(5, 1));
     assert.deepEqual(await p.run(names), want); await shot('ordered');
     assert.equal((await sent()).length, 1); assert.equal(((await sent())[0][1].pages as string[]).length, was.length);
-    assert.equal(await p.run("[...document.querySelectorAll('nav button')].some(b=>b.style.transform)"), false);
+    assert.equal(await p.run("!!document.querySelector('nav .gap')"), false);
     // Held and left where it was: nothing to keep, and no page is opened.
     const now = await p.run("document.querySelector('nav [aria-current]').getAttribute('aria-label')");
     [x, y] = await p.run<number[]>(middle(6)); await p.touch('touchStart', x, y); await until("document.querySelector('nav .gap')"); await p.wait(150); await p.touch('touchEnd'); await p.wait(400);
@@ -125,14 +127,24 @@ test('with the panel locked nothing moves; with many pages they all show while o
   } finally { await locked.stop(); }
   const { p, until, shot, stop } = await panel(many, [360, 740]);
   try {
-    assert.ok(await p.run<number>("document.querySelectorAll('nav .far').length") > 3);
+    const hidden = "[...document.querySelectorAll('nav button')].filter(b=>getComputedStyle(b).opacity<.05||getComputedStyle(b).visibility==='hidden').length";
+    assert.ok(await p.run<number>(hidden) > 3);
     const [x, y] = await p.run<number[]>(middle(1)); await p.touch('touchStart', x, y); await until("document.querySelector('nav .gap')"); await p.wait(150);
-    assert.equal(await p.run("document.querySelectorAll('nav .far').length"), 0);
+    await p.wait(300); assert.equal(await p.run(hidden), 0);
     assert.equal(await p.run("[...document.querySelectorAll('nav button')].every(b=>{const r=b.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1})"), true);
     for (let i = 1; i <= 10; i++) { await p.touch('touchMove', x + (355 - x) * i / 10, y); await p.wait(16); } await p.wait(200); await shot('order-many');
     assert.equal(await p.run("(()=>{const r=document.querySelector('nav .bubble').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth})()"), true, 'its name is whole');
     assert.ok(await p.run<number>("Math.abs(document.querySelector('nav .gap').getBoundingClientRect().right-document.querySelector('nav .row').getBoundingClientRect().right)") < 2, 'the place waiting is the last one');
     await p.touch('touchEnd'); await until("window.sent.some(x=>x[0]==='/api/order')"); await p.wait(300);
     assert.equal((await p.run<string[]>(names)).at(-1), 'Hoja 2'); assert.deepEqual(p.errors, []);
+  } finally { await stop(); }
+});
+
+test('a section always stops whole in its place, however it is reached', { skip, timeout: 60_000 }, async () => {
+  const { p, stop } = await panel(defaultPages(), [853, 390]);
+  const off = () => p.run<number>("(()=>{const g=document.querySelector('.pager'),x=g.scrollLeft/g.clientWidth;return Math.abs(x-Math.round(x))*g.clientWidth})()");
+  try {
+    for (const i of [1, 0, 2, 6, 0, 3]) { await p.run(`document.querySelectorAll('nav .row button')[${i}].click()`); await p.wait(1300); assert.ok(await off() < 1, `${i}: ${await off()} px away`); }
+    assert.deepEqual(p.errors, []);
   } finally { await stop(); }
 });

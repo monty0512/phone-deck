@@ -131,6 +131,8 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
   // As the PC does: what is saved comes back to every panel.
   let seen = 0;
   const saved = () => pc.asked.filter((x) => x.startsWith('PATCH /api/edit/settings ')).map((x) => JSON.parse(x.slice(25)));
+  /** The last teams saved, as soon as they are the ones expected: a slow computer takes its time. */
+  const fans = async (as: (f: Fan) => unknown, wanted: unknown) => { let last: unknown; for (let i = 0; i < 100; i++) { last = saved().at(-1)?.fans?.map(as); if (JSON.stringify(last) === JSON.stringify(wanted)) return; await p.wait(80); } assert.deepEqual(last, wanted); };
   const echo = setInterval(() => { const all = saved(); for (; seen < all.length; seen++) pc.sets(all[seen]); }, 40);
   const until = async (what: string) => { for (let i = 0; i < 200; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
   const shot = async (name: string) => { if (shots) { await p.wait(250); fs.writeFileSync(`${shots}/${name}-${size[0]}.png`, await p.picture()); } };
@@ -144,9 +146,9 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
     await p.run("document.querySelector('.sports .add').click()"); await click('LaLiga', '.pop .leagues .item'); await shot('sports-folders'); await click('Faro FC', '.pop .grid button');
     await until("document.querySelector('.pop .ask')"); await shot('sports-ask'); assert.match(await p.run("document.querySelector('.pop .ask').textContent"), /¿Agregar los partidos de Faro FC a tu calendario\?/);
     await click('Sí', '.pop .two button'); await click('Club Marea', '.pop .grid button'); await click('Ahora no', '.pop .two button');
-    assert.deepEqual(saved().at(-1).fans.map((f: Fan) => [f.id, f.cal]), [['laliga:1', true], ['laliga:11', false]]);
+    await fans((f) => [f.id, f.cal], [['laliga:1', true], ['laliga:11', false]]);
     await p.run("document.querySelector('.pop [data-mine]').click()"); await p.wait(200); await shot('sports-mine'); await p.run("[...document.querySelectorAll('.pop .bells input')].slice(0,3).forEach(i=>i.click())"); await p.wait(300); await shot('sports-choose');
-    assert.deepEqual(saved().at(-1).fans.map((f: Fan) => [f.start, f.goals, f.end]), [[true, true, true], [false, false, false]]);
+    await fans((f) => [f.start, f.goals, f.end], [[true, true, true], [false, false, false]]);
     // Written, it is looked for in every league; Counter-Strike has its teams before any key, with the key one tap away.
     await p.run("(()=>{const i=document.querySelector('.pop .find input');i.value='sierra';i.dispatchEvent(new Event('input',{bubbles:true}))})()"); await until("[...document.querySelectorAll('.pop .all .item')].some(b=>/Sierra/.test(b.textContent))"); await shot('sports-find');
     await p.run("(()=>{const i=document.querySelector('.pop .find input');i.value='';i.dispatchEvent(new Event('input',{bubbles:true}))})()");

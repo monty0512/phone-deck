@@ -1,0 +1,12 @@
+/* Cards on a row, the one in the middle bigger: the sections and the computers (carousel.svelte.ts). `--wide` is the width of a card. */
+.wheel { flex: none; position: relative; display: flex; align-items: center; margin: 0 -6px 0 -16px; padding: 4px calc(50% - var(--wide) / 2);
+  overflow-x: auto; overscroll-behavior: contain; scroll-snap-type: x mandatory; scrollbar-width: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.wheel::-webkit-scrollbar { display: none; }
+.wheel.free, .wheel.sorting { scroll-snap-type: none; }
+.wheel > .card { flex: none; width: var(--wide); scroll-snap-align: center; }
+.wheel .face { position: relative; transform: scale(calc(1 - var(--far, 0) * .2)); opacity: calc(1 - var(--far, 0) * .45); }
+.wheel-dots { display: flex; gap: 7px; }
+.wheel-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); opacity: .45; transition: width .15s; }
+.wheel-dots i.on { width: 20px; border-radius: 4px; background: var(--accent); opacity: 1; }
+.pop .tool { flex: none; display: flex; align-items: center; gap: 7px; min-height: 42px; padding: 6px 16px; border: 0; border-radius: var(--pill); background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; font-size: .92rem; font-weight: 600; }
+.pop .tool.on { background: var(--accent); color: var(--on-accent); }

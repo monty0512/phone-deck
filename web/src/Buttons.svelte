@@ -1,12 +1,12 @@
 <script lang="ts">
   import Bolt from '@tabler/icons-svelte/icons/bolt';
   import Grid from '@tabler/icons-svelte/icons/layout-grid';
-  import Pin from '@tabler/icons-svelte/icons/pin';
   import Pinned from '@tabler/icons-svelte/icons/pinned-filled';
-  import { onMount, untrack } from 'svelte';
+  import { untrack } from 'svelte';
   import { AutoGroup } from '../../shared/autogroups.ts';
   import type { Lang, PanelButton, PanelGroup, RunResult, Snapshot } from '../../shared/types.ts';
   import type { T } from './i18n.ts';
+  import GroupWheel from './GroupWheel.svelte';
   import { iconOf } from './icons.ts';
   import Popup from './Popup.svelte';
   import Plus from '@tabler/icons-svelte/icons/plus';
@@ -20,7 +20,7 @@
   import { fitTiles } from './tilefit.ts';
   import { colorFor, gradient } from './tiles.ts';
 
-  /** One button, or the groups of buttons with a tab for each. */
+  /** One button, or the groups of buttons as a carousel. */
   interface Props {
     id: string; single: boolean; /** Of one or two cells. */ small: boolean; title: string; source: string; s: Snapshot; groups: PanelGroup[]; sample: SampleState | null; lang: Lang; t: T; armed: string;
     /** True on the second tap. The first one asks for it. */
@@ -60,6 +60,8 @@
     });
   });
   function pin() {
+    if (!automatic) return;
+    tap();
     pinned = !pinned;
     auto = new AutoGroup();
     keep(`groupPin:${id}`, pinned ? '1' : '');
@@ -67,18 +69,6 @@
     say(t(pinned ? 'groupPinned' : 'groupFree'));
   }
 
-  // With more groups than fit, the row slides and a button shows all of them.
-  let row = $state<HTMLElement>();
-  let over = $state(false);
-  function measure() { if (row) over = row.scrollWidth > row.clientWidth + 2; }
-  $effect(() => { void groups; if (!row) return; const o = new ResizeObserver(measure); o.observe(row); measure(); return () => o.disconnect(); });
-  $effect(() => {
-    const on = group?.id;
-    if (!row || !on) return;
-    const tab = row.querySelector<HTMLElement>(`[data-tab="${CSS.escape(on)}"]`);
-    if (tab) row.scrollTo({ left: tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' });
-  });
-  onMount(() => { const timer = setTimeout(measure, 300); return () => clearTimeout(timer); });
 
   // Holding a button opens them all with room to be put in order.
   let arranging = $state(false), adding = $state(false);
@@ -97,6 +87,12 @@
   <Tile {name} id={b.id} color={b.color} image={picture(b)} site={siteFor(b.icon, b.site)} icon={iconOf(b.icon)} busy={busy === b.id} armed={armed === b.id} onclick={() => press(b)} />
 {/snippet}
 
+{#snippet keys(g: PanelGroup | undefined)}
+  {#if g?.buttons.length}
+    <div class="keys home" use:fitTiles use:longPress={() => (arranging = true)}>{#each g.buttons as b (b.id)}{@render pad(b, b.name)}{/each}</div>
+  {:else}<button class="empty" onclick={() => { tap(); adding = arranging = true; }}><span><Plus size="1.6em" /></span>{t('galAdd')}</button>{/if}
+{/snippet}
+
 {#if single}
   {#if one}<div class="keys one">{@render pad(one, title || one.name)}</div>
   {:else if small}<div class="keys one"><Tile id="" name={title || t('w_button')} icon={Grid} onclick={() => say(t(source && groups.length ? 'otherSystem' : 'pickButton'))} /></div>
@@ -104,31 +100,21 @@
 {:else}
   {#if tabs}
     {#if title}<span class="label"><Grid size="1.1em" />{title}</span>{/if}
-    <div class="switch">
-      <div class="tabs" class:over role="tablist" aria-label={t('group')} bind:this={row}>
-        {#each groups as g (g.id)}
-          <button class="tab" role="tab" data-tab={g.id} aria-selected={g.id === group.id} onclick={() => { tap(); choose(g.id); }}>{#if g.apps?.length}<Bolt size="1em" />{/if}{g.name}</button>
-        {/each}
-      </div>
-      {#if automatic}<button class="tool" class:on={pinned} aria-pressed={pinned} aria-label={t('groupPin')} title={t('groupPin')} onclick={pin}>{#if pinned}<Pinned size="1.2em" />{:else}<Pin size="1.2em" />{/if}</button>{/if}
-      {#if over}<button class="tool" aria-label={t('allGroups')} title={t('allGroups')} aria-haspopup="dialog" onclick={() => (folders = true)}><Grid size="1.2em" /></button>{/if}
-    </div>
+    <GroupWheel {groups} current={group.id} {t} pick={choose} open={() => (folders = true)} hold={pin}>
+      {#snippet mark(g)}{#if pinned && g.id === group.id}<Pinned size=".95em" />{:else if g.apps?.length}<Bolt size=".95em" />{/if}{/snippet}
+      {#snippet children(g)}{@render keys(g)}{/snippet}
+    </GroupWheel>
   {:else}
     <span class="label split"><span class="label"><Grid size="1.1em" />{title || t('quick')}</span>{#if group}<span>{group.name}</span>{/if}</span>
+    {@render keys(group)}
   {/if}
-  {#if group?.buttons.length}
-    <div class="keys home" use:fitTiles use:longPress={() => (arranging = true)}>
-      {#each group.buttons as b (b.id)}
-        {@render pad(b, b.name)}
-      {/each}
-    </div>
-  {:else}<button class="empty" onclick={() => { tap(); adding = arranging = true; }}><span><Plus size="1.6em" /></span>{t('galAdd')}</button>{/if}
 {/if}
 
 {#if arranging}<ButtonsOrder {groups} {sample} start={group?.id ?? ''} {adding} {lang} {t} {say} onclose={() => (arranging = adding = false)} />{/if}
 
 {#if folders}
   <Popup wide title={t('allGroups')} closeLabel={t('close')} onclose={() => (folders = false)}>
+    {#if automatic}<label class="stay"><span>{t('groupPin')}<small>{t('groupPinHelp')}</small></span><input type="checkbox" role="switch" checked={pinned} onchange={pin} /></label>{/if}
     <div class="folders">
       {#each groups as g (g.id)}
         <button class="folder" aria-current={g.id === group?.id ? 'true' : undefined} onclick={() => { tap(); choose(g.id); }}>
@@ -148,15 +134,7 @@
 {/if}
 
 <style>
-  .switch { display: flex; align-items: center; gap: 4px; flex: none; min-width: 0; }
-  .tabs { flex: 1; min-width: 0; position: relative; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
-  .tabs::-webkit-scrollbar { display: none; }
-  /* Only a row that slides keeps the finger from turning the page. */
-  .tabs.over { overscroll-behavior-x: contain; mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }
-  .tab { flex: none; display: flex; align-items: center; gap: 5px; border: 0; border-radius: var(--pill); padding: 6px 13px; background: none; color: var(--muted); font: inherit; font-size: .88rem; font-weight: 550; white-space: nowrap; touch-action: manipulation; }
-  .tab[aria-selected='true'] { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
-  .tool { flex: none; width: 42px; display: grid; place-items: center; border: 0; border-radius: calc(12px * var(--round)); padding: 6px 0; background: none; color: var(--muted); }
-  .tool.on { color: var(--accent); }
+  .stay { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 2px; } .stay small { display: block; color: var(--muted); font-size: .82rem; }
   .empty { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; }
   .empty span { width: 3.4rem; aspect-ratio: 1; display: grid; place-items: center; border: 2px dashed color-mix(in srgb, var(--accent) 65%, transparent); border-radius: var(--icon); }
   .folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: 14px 10px; padding: 4px 2px; }
@@ -178,5 +156,4 @@
   .keys.one { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; place-items: center; container-type: size; overflow: hidden; }
   .one > :global(.tile) { --tile: min(5.5rem, 58cqh, 78cqw); --name: clamp(.66rem, 15cqmin, .95rem); gap: 3px; }
   :global(.cell.cell.cell:has(> .keys.one)), :global(.cell.cell.cell:has(> .inside > .keys.one)) { padding: 4px; min-height: 0; }
-  @container cell (max-width: 13rem) { .tool:first-of-type:not(:last-of-type) { display: none; } }
 </style>

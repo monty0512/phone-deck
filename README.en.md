@@ -27,9 +27,14 @@ Turn your phone or tablet into a control panel for your Windows, Mac or Linux PC
 - **Settings on the PC, by touching the phone:** your panel is shown large and what you touch is changed right there. The arrows go from screen to screen, and you sort the sections by dragging their icons. With search, undo and automatic saving.
 - **Sections your way:** the **+** adds a widget, a section from scratch or one from the gallery of ready sections. Each one has the name and icon you choose, and you can keep it to use it with another PC.
 - **Turn a screen into a section:** if a section takes several screens, one tap splits it in two.
-- **An easier editor on the phone:** the sections are at the bottom, as always, and the arrows go from screen to screen while you edit. The section you are in shows larger.
-- **Clearer widget editing:** in **Customize** you first choose the form and colours, then the size, seen in your own section. Drop a widget on another and they become a stack.
-- **Sections in a carousel:** tap the section’s name, at the top, swipe, and use **Edit** to add, sort or delete them.
+- **An easier editor on the phone:** the sections are at the bottom, as always, and the arrows go from screen to screen while you edit.
+- **Clearer widget editing:** in **Customize** you first choose the form, with a real sample of each and the options in tabs, then the size, in your own section. The widget follows your finger as you move or stretch it, the side you hold lights up and the others make room. Drop a widget on another and they become a stack.
+- **Groups of buttons as a carousel:** swipe the card of buttons to go from one group to another. Tap the name to see them all.
+- **News in little room:** even at the medium size you see several at once, and you change topic by tapping its name over the picture.
+- **Every game with its picture:** it fills the widget while you play. If its store gives none, it is looked for by name on Steam or on its official page.
+- **A carousel menu:** the sections turn without an end, with a finger on the panel or on the menu at the bottom, and the one you are in stays in the middle, larger. Its name is at the top: tap it to see them all, and use **Edit** to add, sort or delete them.
+- **Your PCs as cards:** tap the PC’s name, at the top, and swipe: each card lets you view it, connect it, disconnect it or turn it on. Tap the card to rename or delete it.
+- **Settings** no longer take up a section: they open from **Your PCs** and from the sections carousel. Inside, the arrow goes back one step and the X closes it all.
 - **Create theme:** with a solid background, a blurred one, or from a picture of yours.
 - **Designs in folders:** everyone’s, each system’s and each computer’s, with a sample.
 - **Knob** for volume and brightness, **Redo**, and sections sorted by holding their icon.
@@ -87,7 +92,7 @@ From 0.3:
 
 From 0.2:
 
-- **Seven sections ready to use:** Home, Control, Music, Games, Calendar, News and Settings. Six more can be added whenever you like.
+- **Six sections ready to use:** Home, Control, Music, Games, Calendar and News. More can be added whenever you like.
 - **Editor on the phone:** move, add, stack and resize widgets with your finger. [How to use it](#from-the-phone).
 - **Designs for what you do:** work, games, music or keeping up, one or several, or from scratch. The previous five are kept.
 - **Your charts:** bar, ring, line, number, area or heat for the PC, the network, the limits of Claude, Codex and Copilot, and AI usage.
@@ -147,7 +152,7 @@ Closing the window, or tapping **Disconnect** in the app or in its notification,
 
 ### Several PCs at once
 
-Tap the name of the PC, at the top of the panel, to see the list. **Add a PC** shows a command for the next one; those already there stay connected. When you tap another PC the panel changes at once: the music, the programs, Claude and the buttons are always those of the PC you see.
+Tap the name of the PC, at the top of the panel, to see your PCs as cards you can swipe. **Add a PC**, the last one, shows a command for the next; those already there stay connected. **View** changes the panel to that PC at once, **Disconnect** lets it go without turning it off, and **Turn on** wakes a remembered one and goes to it when it answers. Tap the card to rename it (only in Phone Deck) or delete it. Everything changes with the PC: the music, the programs, Claude and the buttons are always those of the PC you see.
 
 - Alerts from all of them arrive with the name of their PC, and your answer goes to the PC that asked.
 - If one is turned off it stays as **Not connected** and the rest go on. If it only lost the network it comes back by itself; if its window was closed, tap it in the list to see the command.
@@ -277,9 +282,9 @@ Each button runs one or several steps in order and stops if one fails: open an a
 
 Each system has its own buttons: the panel shows those for Windows, Mac or Linux depending on the computer you are seeing. The first time you connect a Mac or a Linux PC, a group appears with the apps it has installed. In **Buttons**, the Windows, Mac and Linux tabs show each list, and below you tap that computer's apps to add or remove them.
 
-On the panel, groups are tabs; the grid button shows them all as folders.
+On the panel, groups turn like a carousel: swipe the card, or tap the name beside. Tap the name in the middle to see them all as folders. To change section, swipe outside the card or use the menu at the bottom.
 
-- **Show this group when using…** ties a group to one or several apps: when they come to the front on the computer their group appears, and when you leave them the previous one comes back. Those groups have a lightning bolt. The pin on the panel keeps the one you see from changing.
+- **Show this group when using…** ties a group to one or several apps: when they come to the front on the computer their group appears, and when you leave them the previous one comes back. Those groups have a lightning bolt. Hold the group’s name to keep it from changing by itself.
 - **Ready-made groups** adds groups with the most used shortcuts, for example for the browser, VS Code, Photoshop, video calls or documents.
 - The phone vibrates for an instant when you tap a button; turn it off in **Settings → General**.
 
@@ -289,15 +294,15 @@ For OBS, turn on **Tools → WebSocket Server Settings** and copy the port and t
 
 ## Design
 
-You can create as many sections as you want with the **+** at the end of the bar. The settings on the PC have two tabs. In **My panel** you see your phone, large: touch a widget, the top bar or the section bar and its options show below; drag widgets to move them and stretch them from their corners. **My PC** has the connection, devices, notifications, alerts, profiles and general settings. The search box takes you to any setting. With the keyboard: arrows to move, Delete to remove, Ctrl+Z to undo and Ctrl+Y to redo. On the phone in the picture you drag the icons of the sections to sort them, and in **Buttons** you drag the groups and the buttons.
+You can create as many sections as you want with the **+** at the end of the bar. The settings on the PC have two tabs. In **My panel** you see your phone, large: touch a widget, the top bar or the section bar and its options show below; drag widgets to move them and stretch them from any side or corner. **My PC** has the connection, devices, notifications, alerts, profiles and general settings. The search box takes you to any setting. With the keyboard: arrows to move, Delete to remove, Ctrl+Z to undo and Ctrl+Y to redo. On the phone in the picture you drag the icons of the sections to sort them, and in **Buttons** you drag the groups and the buttons.
 
-The original design has eight sections: Home, Control, Music, Games, Calendar, News, Live app and Settings. **Live app** shows a window of your Windows PC, or a piece of it, like a small second screen. The large card on **Home** shows what matters most at the moment: a meeting coming up, the game you have open, the music, or the clock with the weather. System, AI, Tasks, Market, Desk and Meetings are added from **Settings → Sections**. On the whole screen, **Touch** lets you use it with a finger: a tap is a click, a drag scrolls, and **Type** sends text from the phone’s keyboard. A remembered PC that is off or asleep can be **turned on** from the connection screen, if its network card allows it.
+The original design has seven sections: Home, Control, Music, Games, Calendar, News and Live app. **Live app** shows a window of your Windows PC, or a piece of it, like a small second screen. The large card on **Home** shows what matters most at the moment: a meeting coming up, the game you have open, the music, or the clock with the weather. System, AI, Tasks, Market, Desk and Meetings are added from **Settings → Sections**. On the whole screen, **Touch** lets you use it with a finger: a tap is a click, a drag scrolls, and **Type** sends text from the phone’s keyboard. A remembered PC that is off or asleep can be **turned on** from its card in **Your PCs** or from the connection screen, if its network card allows it.
 
 ### From the phone
 
-In the **Settings** section, or with the **Settings** button of the sections carousel:
+With the **Settings** button of **Your PCs** (tap the PC’s name, at the top) or of the sections carousel (tap the section’s name):
 
-- **Editor**: tap a widget and choose **Customize** to choose first its form and colours, and then its size, seen in your own section. Hold it to move it, to drop it on another and make a stack, or to take it to the bin. It also opens by holding an empty part of the panel. At the bottom, tap another section’s icon to go to it, or hold it to sort it or take it to the bin; tap the current one to change its name and icon, split it or remove it. Nothing changes until you tap **Save**.
+- **Editor**: tap a widget and choose **Customize** to choose first its form, what it shows and its colours, and then its size, in your own section. You can also stretch it right there, from any side. Hold it to move it, to drop it on another and make a stack, or to take it to the bin. It also opens by holding an empty part of the panel. At the bottom, tap another section’s icon to go to it, or hold it to sort it or take it to the bin; tap the current one to change its name and icon, split it or remove it. Nothing changes until you tap **Save**.
 - **Themes**: try them on the panel before choosing one, and use one by day and another by night.
 - **Sections → Choose a design**: choose what you use it for (work, games, music, keeping up), one or several, or start from scratch.
 - **Ready sections**: finished sections to add to yours, and the ones you keep to use them with another PC.
@@ -350,6 +355,8 @@ Everything is turned on in **Settings → AI**.
 ## Internet connections
 
 **New version notice:** every 6 hours it asks GitHub for the latest version, without sending any of your data. A window comes up only once with what changes, and then a small button stays. In the Android app it downloads right there, checks that it is the published file with the same signature, and Android asks you to confirm before installing. On the PC it opens the download page. It comes turned on, nothing installs by itself, and it is turned off in **Settings → General**, where the **Check for updates** button is too.
+
+**Pictures of games:** when a game’s store gives no picture, Steam is asked with the name of the game, or its official page is read. Nothing else is sent.
 
 The rest, only if you turn them on: LRCLIB (lyrics; it gets the title, artist, album and length of what is playing), Open-Meteo (weather for the city you choose; on a PC by command the phone asks for it), Yahoo Finance (Market section), ESPN, OpenDota, Fandom and PandaScore (sports and esports), Wikimedia and the official sites of the teams (logos), `1.1.1.1` (ping), GitHub (PRs and Copilot), the addresses of your calendars, and Claude Code, which asks Anthropic for your limits. Buttons connect to the addresses you give them.
 

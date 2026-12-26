@@ -108,12 +108,18 @@ const plain = (s: string) => s.normalize('NFD').replace(/[^\p{L}\p{N}]+/gu, '').
 
 /** Several outlets in one list, newest first: no story twice, and none of them alone in it because it publishes more. */
 export function mix(lists: Item[][], now: number, each = 12): Item[] {
-  const days = 4 * 86_400_000, seen = new Set<string>();
+  const days = 4 * 86_400_000;
   const kept = lists.flatMap((l) => {
     const sorted = [...l].sort((a, b) => b.when - a.when), fresh = sorted.filter((i) => !i.when || now - i.when < days);
     return (fresh.length >= 3 ? fresh : sorted).slice(0, each);
   });
-  return kept.sort((a, b) => b.when - a.when).filter((i) => { const k = plain(i.title); return !seen.has(k) && !!seen.add(k); }).slice(0, 40);
+  return once(kept.sort((a, b) => b.when - a.when)).slice(0, 40);
+}
+
+/** No story twice, by what it says or by where it is: two outlets may share one. */
+function once(list: Item[]): Item[] {
+  const seen = new Set<string>();
+  return list.filter((i) => { const k = plain(i.title); if (seen.has(k) || seen.has(i.link)) return false; seen.add(k); seen.add(i.link); return true; });
 }
 
 /** A tab's stories: the outlets that have that section, or the person's own feeds. Google News comes in when they have too little. */
@@ -126,13 +132,11 @@ export async function loadSection(section: Section, lang: string, feeds: string[
     if (mine.length >= 6) return mine;
     // Its stories go after: they have no pictures.
     const more = await google().catch((e) => { if (!mine.length) throw e; return []; });
-    return [...mine, ...more].slice(0, 40);
+    return once([...mine, ...more]).slice(0, 40);
   }
   const got = await Promise.allSettled(feeds.map(async (u) => readFeed((await fetchText(u)).text)));
   if (got.length && got.every((g) => g.status === 'rejected')) throw new Error('feeds');
-  const seen = new Set<string>();
-  return got.flatMap((g) => (g.status === 'fulfilled' ? g.value : []))
-    .sort((a, b) => b.when - a.when).filter((i) => !seen.has(i.link) && !!seen.add(i.link)).slice(0, 40);
+  return once(got.flatMap((g) => (g.status === 'fulfilled' ? g.value : [])).sort((a, b) => b.when - a.when)).slice(0, 40);
 }
 
 /** The outlet's icon, through the PC like every picture. */

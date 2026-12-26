@@ -23,7 +23,7 @@ export interface RealApp { taught?: (version: string) => void; finder?: () => vo
 const live = 'practice.exe|';
 /** The panel's own pages, and those of the PC's desk, the meetings and the AI. */
 function pagesOf(windowName: string, sportsName: string): Page[] {
-  const more = allPages().filter((p) => ['desk', 'ai'].includes(p.id)), sports = { ...place('sports', 'sports', 8, 4), w: 8, h: 4 }, all: Page[] = [...defaultPages().filter((p) => p.id !== 'config'), { id: 'sports', name: sportsName, fine: true, phone: [sports], tablet: [{ ...sports, w: 12, h: 8 }] }, ...more, ...defaultPages().filter((p) => p.id === 'config')];
+  const more = allPages().filter((p) => ['desk', 'ai'].includes(p.id)), sports = { ...place('sports', 'sports', 8, 4), w: 8, h: 4 }, all: Page[] = [...defaultPages(), { id: 'sports', name: sportsName, fine: true, phone: [sports], tablet: [{ ...sports, w: 12, h: 8 }] }, ...more];
   const fill = (w: Placed): Placed => (w.type === 'app' ? { ...w, source: live + windowName } : w.type === 'news' ? { ...w, source: 'mine', text: 'https://example.com/rss' } : w);
   // The knob takes half the room of the PC's own buttons.
   const knob = (list: Placed[]): Placed[] => list.flatMap((w) => (w.type !== 'system' ? [w] : [{ ...w, w: w.w / 2, narrow: w.narrow / 2 }, { ...w, id: 'knob', type: 'knob' as const, w: w.w / 2, narrow: w.narrow / 2 }]));
@@ -53,7 +53,7 @@ export function practice(params: URLSearchParams): Practice {
   const b = (id: string, name: string, icon: string, color: string) => ({ id, name, icon, color, confirm: false, image: '' });
   let groups = [{ id: 'g1', name: 'Apps', buttons: [b('b1', s('Navegador', 'Browser'), 'world', 'orange'), b('b2', s('Correo', 'Mail'), 'mail', 'blue'), b('b3', s('Música', 'Music'), 'music', 'green'), b('b4', s('Notas', 'Notes'), 'note', 'yellow')] },
     { id: 'g2', name: s('Trabajo', 'Work'), buttons: [b('b5', s('Editor', 'Editor'), 'code', 'purple'), b('b6', s('Captura', 'Screenshot'), 'camera', 'teal'), b('b7', s('Calculadora', 'Calculator'), 'calculator', 'red')] }] as PanelGroup[];
-  const computers = [{ id: 'pc:a', name: s('MI-PC', 'MY-PC'), state: 'on', asks: false, kept: true }, { id: 'pc:b', name: s('PORTATIL', 'LAPTOP'), state: 'on', asks: false, kept: true }];
+  const computers = [{ id: 'pc:a', name: s('MI-PC', 'MY-PC'), state: 'on', asks: false, kept: true, system: 'windows' }, { id: 'pc:b', name: s('PORTATIL', 'LAPTOP'), state: 'on', asks: false, kept: true, system: 'windows' }];
   const tracks = [[s('Luces de la costa', 'Lights on the Shore'), s('Los Faroles', 'The Lanterns')], [s('Tren de medianoche', 'Midnight Train'), s('Vía Norte', 'North Line')], [s('Café a las seis', 'Coffee at Six'), s('La Terraza', 'The Terrace')]];
   let track = 0, volumes: Record<string, { volume?: number; muted?: boolean }> = {}, device: { input?: string; output?: string } = {}, scene = '', until = 0, notes = made.notes, timer: unknown = null;
   const snapshot = (): Snapshot => {
@@ -196,6 +196,7 @@ export function practice(params: URLSearchParams): Practice {
     const fake = {
       pcs: () => JSON.stringify({ viewing: state.viewing, list: computers, command: until ? `irm ${code}|iex` : '', shell: until ? `curl ${code}|sh` : '', until }),
       openPc: (id: string) => { state.viewing = id; dispatchEvent(new Event('phonedeck-pc')); }, callPc() {}, keepPc() {}, forgetPc() {}, openSettings() {}, leavePc() {}, finder() {},
+      wakePc() {}, joinPc() {}, stopPc() {}, dropPc() {}, namePc() {}, picking() {},
       addPc: () => { until = Date.now() + 300_000; return ''; }, addEnd: () => { until = 0; },
       options: () => JSON.stringify(phone), setOption: (k: string, v: string) => { phone[k] = v === 'true' ? true : v === 'false' ? false : v; },
       locked: () => state.locked, lock: (on: boolean) => { state.locked = on; dispatchEvent(new CustomEvent('phonedeck-lock', { detail: { on, asked: on } })); },

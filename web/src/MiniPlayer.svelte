@@ -6,7 +6,7 @@
   import type { T } from './i18n.ts';
   import { tap } from './signal.ts';
 
-  /** The song in the middle of the top bar, for the pages that do not show it. */
+  /** The song at the left of the top bar. */
   interface Props { m: Media; t: T; act: (path: string, body: object) => Promise<unknown>; open: () => void }
   let { m, t, act, open }: Props = $props();
   let broken = $state('');
@@ -21,7 +21,7 @@
 </div>
 
 <style>
-  .mini { flex: 0 1 22rem; min-width: 0; display: flex; align-items: center; justify-content: center; margin: -6px 0; color: var(--text); font-size: .85rem; }
+  .mini { flex: 0 1 22rem; min-width: 0; display: flex; align-items: center; margin: -6px 0; color: var(--text); font-size: .85rem; }
   .tune { min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 3px 6px 3px 4px; background: none; border: 0; color: inherit; font: inherit; }
   img { width: 26px; height: 26px; border-radius: calc(6px * var(--round)); object-fit: cover; flex: none; }
   .tune > :global(svg) { flex: none; color: var(--accent); }

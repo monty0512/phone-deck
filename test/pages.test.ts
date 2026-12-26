@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { Store } from '../agent/config.ts';
 import { canAnswer, readPages } from '../agent/pages.ts';
-import { defaultPages, inside, maxStack, oldPages, place } from '../shared/layout.ts';
+import { defaultPages, inside, laterPages, maxStack, oldPages, place } from '../shared/layout.ts';
 
 const page = (patch: object = {}) => ({ id: 'p', name: 'Mine', phone: [place('a', 'cpu')], tablet: [], fine: true, ...patch });
 const bad = (widget: object) => () => readPages([page({ phone: [{ ...place('a', 'cpu'), ...widget }] })]);
@@ -57,7 +57,7 @@ test('pages added later (Tasks, Market) are offered once to a design made before
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('the live app page comes to the designs there were, before the settings, and only once', () => {
+test('the live app page comes to the designs there were, and only once', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskpilot-pages-')), ids = (list: { id: string }[] | null) => list?.map((p) => p.id);
   const were = defaultPages().filter((p) => p.id !== 'liveApp'), added = ['tasks', 'market', 'desk', 'meetings'];
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ pages: were, added, devices: [{ id: 'd1', name: 'x', pages: were, theme: '' }, { id: 'd2', name: 'y', pages: null, theme: '' }] }));
@@ -71,10 +71,21 @@ test('the live app page comes to the designs there were, before the settings, an
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('the settings are no longer a section: it goes from every design, and one with anything else in it stays', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskpilot-pages-')), settings = page({ id: 'config', name: '', phone: [place('config', 'config', 8, 4)], tablet: [place('config', 'config', 12, 8)] });
+  const mixed = { ...settings, phone: [...settings.phone, place('clock', 'clock')] };
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ pages: [page(), settings], added: Object.keys(laterPages), devices: [{ id: 'd1', name: 'x', pages: [page(), mixed], theme: '' }] }));
+  const store = new Store(dir);
+  assert.deepEqual(store.config.pages.map((p) => p.id), ['p']);
+  assert.deepEqual(store.config.devices[0].pages!.map((p) => p.id), ['p', 'config']);
+  assert.equal(readPages([settings]).length, 1, 'a panel is never left with nothing');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('a layout is kept, and a damaged one does not cost the other settings', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskpilot-pages-'));
   const store = new Store(dir);
-  assert.equal(store.config.pages.length, 8);
+  assert.equal(store.config.pages.length, 7);
   store.config.settings.theme = 'amber';
   store.config.pages = [page()];
   store.save();
@@ -85,7 +96,7 @@ test('a layout is kept, and a damaged one does not cost the other settings', () 
   console.error = () => {};
   const { config } = new Store(dir);
   console.error = error;
-  assert.deepEqual([config.settings.theme, config.pages.length], ['amber', 8]);
+  assert.deepEqual([config.settings.theme, config.pages.length], ['amber', 7]);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -256,10 +267,10 @@ test('a design for what it is used for: one, several, everything or nothing', as
   for (let mix = 0; mix < 2 ** focuses.length; mix++) {
     const chosen = focuses.filter((_, i) => mix & (1 << i)), pages = compose(chosen);
     assert.deepEqual(readPages(structuredClone(pages)), pages, chosen.join());
-    assert.ok(pages.some((p) => p.id === 'config'));
+    assert.ok(!pages.some((p) => p.id === 'config'), 'the settings are no longer a section');
     assert.equal(new Set(pages.map((p) => p.id)).size, pages.length);
   }
-  assert.deepEqual(compose([]).map((p) => p.id), ['home', 'config']);
+  assert.deepEqual(compose([]).map((p) => p.id), ['home']);
   assert.deepEqual(compose([...focuses]), defaultPages());
   // The first one chosen comes first.
   assert.equal(compose(['games', 'music'])[1].id, 'games');

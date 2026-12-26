@@ -11,8 +11,8 @@
   import Sheet from './Sheet.svelte';
 
   /** What the panel is for: one use, several or none, and the pages follow. */
-  interface Props { fresh: boolean; t: T; say: (text: string) => void; onclose: () => void }
-  let { fresh, t, say, onclose }: Props = $props();
+  interface Props { fresh: boolean; t: T; say: (text: string) => void; onclose: () => void; onback?: () => void }
+  let { fresh, t, say, onclose, onback }: Props = $props();
   const icons = { work: Case, games: Gamepad, music: Music, daily: News };
   // In the order they are chosen: the first one counts most.
   let chosen = $state.raw<Focus[]>([]);
@@ -30,7 +30,7 @@
   }
 </script>
 
-<Sheet title={t('designAsk')} {t} {onclose}>
+<Sheet title={t('designAsk')} {t} {onclose} {onback}>
   {#snippet tools()}<span class="hint">{t('designSeveral')}</span>{/snippet}
   <div class="uses">
     {#each focuses as f (f)}

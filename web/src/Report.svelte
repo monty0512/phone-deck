@@ -14,8 +14,8 @@
   import Popup from './Popup.svelte';
 
   /** Something does not work: what happened and what helps to find it, seen whole before it goes anywhere. It sends nothing by itself. */
-  interface Props { snap: Snapshot | null; settings: Settings; shape: Shape; /** The kinds of widget on the page behind. */ widgets: string[]; t: T; say: (text: string) => void; onclose: () => void }
-  let { snap, settings, shape, widgets, t, say, onclose }: Props = $props();
+  interface Props { snap: Snapshot | null; settings: Settings; shape: Shape; /** The kinds of widget on the page behind. */ widgets: string[]; t: T; say: (text: string) => void; onclose: () => void; onback?: () => void }
+  let { snap, settings, shape, widgets, t, say, onclose, onback }: Props = $props();
   let what = $state('');
   let sent = $state(false);
   /** The last times the PC was cut off, as the phone noted them. */
@@ -44,7 +44,7 @@
   }
 </script>
 
-<Popup wide title={t('reportTitle')} closeLabel={t('close')} {t} dirty={!!what.trim() && !sent} {onclose}>
+<Popup wide title={t('reportTitle')} closeLabel={t('close')} {t} dirty={!!what.trim() && !sent} {onclose} {onback} both>
   <div class="two">
     <label><b>{t('reportWhat')}</b><textarea bind:value={what} oninput={() => (sent = false)} maxlength="4000" placeholder={t('reportHint')}></textarea></label>
     <div class="with"><b>{t('reportWith')}</b><dl>{#each facts as [k, v] (k)}<dt>{k}</dt><dd class:lines={v.includes('\n')}>{v}</dd>{/each}</dl><small>{t('reportPrivate')}</small></div>

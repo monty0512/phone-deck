@@ -70,11 +70,11 @@ public class LinkService extends Service implements Link.Listener {
             List<String> names = new ArrayList<>();
             for (Link.Seen s : link.seen()) if (s.on) {
                 names.add(s.name.toLowerCase(java.util.Locale.ROOT));
-                want.put(s.id, () -> watchers.put(s.id, new Watcher(this, s.id, s.name, "http://127.0.0.1:" + Link.PANEL_PORT, null, () -> { })));
+                want.put(s.id, () -> watchers.put(s.id, new Watcher(this, s.id, Pc.called(prefs, s.id, s.name), "http://127.0.0.1:" + Link.PANEL_PORT, null, () -> { })));
             }
             // The same PC may be connected both ways: once is enough.
             for (Pc pc : open.values()) if (!names.contains(pc.name.toLowerCase(java.util.Locale.ROOT)))
-                want.put(idOf(pc), () -> watchers.put(idOf(pc), new Watcher(this, idOf(pc), pc.name, "https://" + pc.address(), pc.fingerprint, () -> main.post(() -> forget(pc)))));
+                want.put(idOf(pc), () -> watchers.put(idOf(pc), new Watcher(this, idOf(pc), Pc.called(prefs, idOf(pc), pc.name), "https://" + pc.address(), pc.fingerprint, () -> main.post(() -> forget(pc)))));
         }
         for (String id : new ArrayList<>(watchers.keySet())) if (!want.containsKey(id)) watchers.remove(id).stop();
         for (String id : want.keySet()) if (!watchers.containsKey(id)) want.get(id).run();

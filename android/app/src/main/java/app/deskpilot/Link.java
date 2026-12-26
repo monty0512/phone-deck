@@ -125,6 +125,7 @@ final class Link {
             prefs.edit().putBoolean("sections", true).apply();
         }
         liveInDesigns();
+        settingsApart();
         prefs.registerOnSharedPreferenceChangeListener(saved);
         backupSoon();
     }
@@ -503,6 +504,12 @@ final class Link {
         return true;
     }
 
+    /** No longer waits for one it asked for. If it was already on its way, it connects without taking the screen. */
+    void uncall(String id) {
+        synchronized (lock) { wanted.remove(id); wanted.remove(id + "!"); }
+        changed();
+    }
+
     /** The app came to the screen or left it. */
     void front(boolean on) {
         front = on;
@@ -702,6 +709,7 @@ final class Link {
         // Its starter is told the next time it calls, and takes itself away.
         if (remembers(id)) setKey(id, null);
         Wake.forget(prefs, id);
+        Pc.call(prefs, id, "");
         if (samplePc.equals(id)) samplePc = "";
         if (design) synchronized (editing) {
             prefs.edit().remove(DESIGN + "pc-" + id).remove(DESIGN_NAME + "pc-" + id).apply();
@@ -2083,17 +2091,35 @@ final class Link {
         return pages;
     }
 
-    /** A design with one of the pages that came later (shared/layout.ts, withLater): the live app goes before the settings, if those are last. */
+    /** A design with one of the pages that came later (shared/layout.ts, withLater). */
     private String withLater(String saved, String id) throws Exception {
-        JSONArray list = new JSONArray(saved), all = defaults().getJSONArray("more"), out = new JSONArray();
+        JSONArray list = new JSONArray(saved), all = defaults().getJSONArray("more");
         JSONObject page = null;
         for (int i = 0; i < all.length(); i++) if (id.equals(all.getJSONObject(i).optString("id"))) page = all.getJSONObject(i);
         for (int i = 0; i < list.length(); i++) if (id.equals(list.getJSONObject(i).optString("id"))) page = null;
         if (page == null) return saved;
-        int last = list.length() - 1;
-        boolean before = id.equals("liveApp") && last >= 0 && "config".equals(list.getJSONObject(last).optString("id"));
-        for (int i = 0; i <= last; i++) { if (before && i == last) out.put(page); out.put(list.get(i)); }
-        return (before ? out : out.put(page)).toString();
+        return list.put(page).toString();
+    }
+
+    /** The settings are no longer a section (shared/layout.ts, withoutSettings): one with nothing else in it goes. */
+    private static String withoutSettings(String saved) {
+        try {
+            JSONArray list = new JSONArray(saved), out = new JSONArray();
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject p = list.getJSONObject(i);
+                boolean other = !"config".equals(p.optString("id"));
+                for (String form : new String[] { "phone", "tablet" }) { JSONArray w = p.optJSONArray(form); for (int j = 0; w != null && j < w.length(); j++) other |= !"config".equals(w.getJSONObject(j).optString("type")); }
+                if (other) out.put(p);
+            }
+            return out.length() == 0 || out.length() == list.length() ? saved : out.toString();
+        } catch (Exception e) { return saved; }
+    }
+    /** Taken out of every design, once. */
+    private void settingsApart() {
+        if (prefs.getBoolean("settingsApart", false)) return;
+        android.content.SharedPreferences.Editor e = prefs.edit().putBoolean("settingsApart", true);
+        for (String k : new ArrayList<>(prefs.getAll().keySet())) if (k.equals("pages") || k.startsWith(DESIGN)) { String own = prefs.getString(k, null); if (own != null) e.putString(k, withoutSettings(own)); }
+        e.apply();
     }
 
     /** The designs that a PC or Windows has of its own get the live app's page too, once. */
@@ -2475,7 +2501,7 @@ final class Link {
     }
 
     private void savePages(String pages) {
-        android.content.SharedPreferences.Editor e = prefs.edit().putString("pages", pages).putBoolean("aiV2", true);
+        android.content.SharedPreferences.Editor e = prefs.edit().putString("pages", withoutSettings(pages)).putBoolean("aiV2", true);
         for (String[] later : LATER_PAGES) e.putBoolean(later[1], true);
         e.apply();
     }
@@ -2554,7 +2580,7 @@ final class Link {
             int n = 0;
             for (String k : prefs.getAll().keySet()) if (k.startsWith(DESIGN)) n++;
             if (n >= 30 && !prefs.contains(DESIGN + whose)) return false;
-            android.content.SharedPreferences.Editor e = prefs.edit().putString(DESIGN + whose, pages);
+            android.content.SharedPreferences.Editor e = prefs.edit().putString(DESIGN + whose, withoutSettings(pages));
             if (whose.startsWith("pc-")) {
                 String known = name;
                 for (String[] pc : linked()) if (whose.equals("pc-" + pc[2])) known = pc[0];

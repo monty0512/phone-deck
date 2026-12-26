@@ -27,9 +27,14 @@ Convierte tu teléfono o tablet en un panel de control para tu PC con Windows, M
 - **Ajustes desde la PC, tocando el teléfono:** tu panel aparece en grande y lo que tocas se cambia ahí mismo. Pasas de pantalla con las flechas y ordenas las secciones arrastrando sus iconos. Con buscador, deshacer y guardado automático.
 - **Secciones a tu manera:** con el **+** agregas un widget, una sección desde cero o una de la galería de secciones listas. Cada una lleva el nombre y el ícono que elijas, y puedes guardarla para usarla en otra PC.
 - **Convertir una pantalla en sección:** si una sección ocupa varias pantallas, la separas en dos con un toque.
-- **Editor del teléfono más cómodo:** las secciones están abajo, como siempre, y con las flechas pasas de pantalla sin salir de la edición. La sección en la que estás se ve más grande.
-- **Edición de widgets más clara:** en **Personalizar** eliges primero la forma y los colores, y después el tamaño, viéndolo en tu propia sección. Suelta un widget sobre otro y forman una pila.
-- **Secciones en carrusel:** toca el nombre de la sección, arriba, desliza y usa **Editar** para agregarlas, ordenarlas o borrarlas.
+- **Editor del teléfono más cómodo:** las secciones están abajo, como siempre, y con las flechas pasas de pantalla sin salir de la edición.
+- **Edición de widgets más clara:** en **Personalizar** eliges primero la forma, con una muestra real de cada una y las opciones en pestañas, y después el tamaño, en tu propia sección. El widget sigue al dedo al moverlo o estirarlo, se ilumina el lado que tomas y los demás le hacen espacio. Suelta un widget sobre otro y forman una pila.
+- **Grupos de botones en carrusel:** desliza la caja de botones para pasar de un grupo a otro. Toca el nombre para verlos todos.
+- **Noticias en poco espacio:** hasta en el tamaño mediano ves varias a la vez, y cambias de tema tocando su nombre sobre la foto.
+- **Cada juego con su imagen:** llena el widget mientras juegas. Si su tienda no la da, se busca por el nombre en Steam o en su página oficial.
+- **Menú en carrusel:** las secciones giran sin fin, con el dedo sobre el panel o sobre el menú de abajo, y la que estás viendo queda en el centro y más grande. Su nombre está arriba: tócalo para verlas todas y usa **Editar** para agregarlas, ordenarlas o borrarlas.
+- **Tus PC en tarjetas:** toca el nombre de la PC, arriba, y desliza: cada tarjeta deja verla, conectarla, desconectarla o encenderla. Al tocar la tarjeta le cambias el nombre o la borras.
+- **Ajustes** ya no ocupa una sección: se abre desde **Tus PC** y desde el carrusel de secciones. Dentro, la flecha regresa un paso y la X cierra todo.
 - **Crear tema:** de fondo sólido, difuminado o a partir de una imagen tuya.
 - **Diseños en carpetas:** el de todos, el de cada sistema y el de cada computadora, con una muestra.
 - **Perilla** para el volumen y el brillo, **Rehacer** y orden de las secciones manteniendo pulsado su ícono.
@@ -87,7 +92,7 @@ De la 0.3:
 
 De la 0.2:
 
-- **Siete secciones listas:** Inicio, Control, Música, Juegos, Calendario, Noticias y Ajustes. Otras seis se agregan cuando quieras.
+- **Seis secciones listas:** Inicio, Control, Música, Juegos, Calendario y Noticias. Otras se agregan cuando quieras.
 - **Editor en el teléfono:** mueve, agrega, apila y cambia de tamaño los widgets con el dedo. [Cómo se usa](#desde-el-teléfono).
 - **Diseños según para qué lo uses:** trabajo, juegos, música o estar al día, uno o varios, o desde cero. Los cinco anteriores se guardan solos.
 - **Tus gráficos:** barra, anillo, línea, número, área o calor para la PC, la red, los límites de Claude, Codex y Copilot y el uso de IA.
@@ -147,7 +152,7 @@ Al cerrar la ventana, o tocar **Desconectar** en la app o en su aviso, se acaba 
 
 ### Varias PC a la vez
 
-Toca el nombre de la PC, arriba en el panel, para ver la lista. **Agregar PC** muestra un comando para la siguiente; las que ya estaban siguen conectadas. Al tocar otra PC el panel cambia al momento: la música, los programas, Claude y los botones son siempre los de la PC que ves.
+Toca el nombre de la PC, arriba en el panel, para ver tus PC en tarjetas; se deslizan. **Agregar PC**, la última, muestra un comando para la siguiente; las que ya estaban siguen conectadas. **Ver** cambia el panel a esa PC al momento, **Desconectar** la suelta sin apagarla y **Encender** despierta una recordada y pasa a ella cuando responde. Toca la tarjeta para cambiarle el nombre (solo en Phone Deck) o borrarla. Al pasar de PC cambia todo: la música, los programas, Claude y los botones son siempre los de la PC que ves.
 
 - Los avisos de todas llegan con el nombre de su PC, y la respuesta va a la PC que preguntó.
 - Si una se apaga queda como **Sin conexión** y las demás siguen. Si solo perdió la red, vuelve sola; si se cerró su ventana, tócala en la lista para ver el comando.
@@ -277,9 +282,9 @@ Cada botón ejecuta uno o varios pasos en orden y se detiene si uno falla: abrir
 
 Cada sistema tiene sus propios botones: el panel muestra los de Windows, Mac o Linux según la computadora que estés viendo. La primera vez que conectas un Mac o un Linux aparece el grupo **Aplicaciones** con las que tenga instaladas. En **Botones**, las pestañas Windows, Mac y Linux muestran cada lista, y abajo tocas las apps de ese equipo para agregarlas o quitarlas.
 
-En el panel, los grupos son pestañas; el botón de la cuadrícula los muestra todos como carpetas.
+En el panel, los grupos giran como un carrusel: desliza la caja, o toca el nombre de al lado. Al tocar el nombre del centro se ven todos como carpetas. Para cambiar de sección, desliza fuera de la caja o usa el menú de abajo.
 
-- **Mostrar este grupo al usar…** liga un grupo a una o varias apps: al ponerlas al frente en la computadora aparece su grupo, y al salir vuelve el anterior. Esos grupos llevan un rayo. El alfiler del panel fija el que ves para que no cambie.
+- **Mostrar este grupo al usar…** liga un grupo a una o varias apps: al ponerlas al frente en la computadora aparece su grupo, y al salir vuelve el anterior. Esos grupos llevan un rayo. Mantén pulsado el nombre del grupo para fijarlo y que no cambie solo.
 - **Grupos listos** agrega grupos ya hechos con los atajos más usados, por ejemplo del navegador, VS Code, Photoshop, videollamadas o documentos.
 - Al tocar un botón el teléfono vibra un instante; se apaga en **Ajustes → General**.
 
@@ -289,15 +294,15 @@ Para OBS, activa **Herramientas → Ajustes del servidor WebSocket** y copia el 
 
 ## Diseño
 
-Puedes crear todas las secciones que quieras con el **+** del final de la barra. Los ajustes en la PC tienen dos pestañas. En **Mi panel** ves tu teléfono en grande: toca un widget, la barra de arriba o la de secciones y sus opciones aparecen debajo; arrastra los widgets para moverlos y estíralos desde sus esquinas. En **Mi PC** están la conexión, los dispositivos, los avisos, las alertas, los perfiles y lo general. El buscador lleva a cualquier ajuste. Con el teclado: flechas para mover, Supr para quitar Ctrl+Z para deshacer y Ctrl+Y para rehacer. En el propio teléfono de la imagen arrastras los iconos de las secciones para ordenarlas, y en **Botones** se arrastran los grupos y los botones.
+Puedes crear todas las secciones que quieras con el **+** del final de la barra. Los ajustes en la PC tienen dos pestañas. En **Mi panel** ves tu teléfono en grande: toca un widget, la barra de arriba o la de secciones y sus opciones aparecen debajo; arrastra los widgets para moverlos y estíralos desde cualquier lado o esquina. En **Mi PC** están la conexión, los dispositivos, los avisos, las alertas, los perfiles y lo general. El buscador lleva a cualquier ajuste. Con el teclado: flechas para mover, Supr para quitar Ctrl+Z para deshacer y Ctrl+Y para rehacer. En el propio teléfono de la imagen arrastras los iconos de las secciones para ordenarlas, y en **Botones** se arrastran los grupos y los botones.
 
-El diseño original trae ocho secciones: Inicio, Control, Música, Juegos, Calendario, Noticias, App en vivo y Ajustes. **App en vivo** muestra una ventana de tu PC con Windows, o un pedazo de ella, como una pequeña segunda pantalla. La tarjeta grande de **Inicio** muestra lo más importante del momento: una reunión cercana, el juego abierto, la música o el reloj con el clima. Sistema, IA, Tareas, Mercado, Escritorio y Reuniones se agregan desde **Ajustes → Secciones**. A pantalla completa, **Tocar** deja usarla con el dedo: tocar es hacer clic, arrastrar es desplazarse, y **Escribir** manda texto desde el teclado del teléfono. Una PC recordada que esté apagada o suspendida se puede **Encender** desde la pantalla de conexión, si su tarjeta de red lo permite.
+El diseño original trae siete secciones: Inicio, Control, Música, Juegos, Calendario, Noticias y App en vivo. **App en vivo** muestra una ventana de tu PC con Windows, o un pedazo de ella, como una pequeña segunda pantalla. La tarjeta grande de **Inicio** muestra lo más importante del momento: una reunión cercana, el juego abierto, la música o el reloj con el clima. Sistema, IA, Tareas, Mercado, Escritorio y Reuniones se agregan desde **Ajustes → Secciones**. A pantalla completa, **Tocar** deja usarla con el dedo: tocar es hacer clic, arrastrar es desplazarse, y **Escribir** manda texto desde el teclado del teléfono. Una PC recordada que esté apagada o suspendida se puede **Encender** desde su tarjeta en **Tus PC** o desde la pantalla de conexión, si su tarjeta de red lo permite.
 
 ### Desde el teléfono
 
-En la sección **Ajustes**, o con el botón **Ajustes** del carrusel de secciones:
+Con el botón **Ajustes** de **Tus PC** (toca el nombre de la PC, arriba) o del carrusel de secciones (toca el nombre de la sección):
 
-- **Modo editor**: toca un widget y elige **Personalizar** para elegir primero su forma y sus colores, y después su tamaño, viéndolo en tu propia sección. Mantenlo pulsado para moverlo, soltarlo sobre otro y hacer una pila, o llevarlo a la papelera. También se abre manteniendo pulsada una parte libre del panel. Abajo tocas el ícono de otra sección para ir a ella, lo mantienes pulsado para ordenarla o llevarla a la papelera, y al tocar el de la actual cambias su nombre y su ícono, la separas o la quitas. Nada cambia hasta tocar **Guardar**.
+- **Modo editor**: toca un widget y elige **Personalizar** para elegir primero su forma, qué muestra y sus colores, y después su tamaño, en tu propia sección. También puedes estirarlo ahí mismo, desde cualquier lado. Mantenlo pulsado para moverlo, soltarlo sobre otro y hacer una pila, o llevarlo a la papelera. También se abre manteniendo pulsada una parte libre del panel. Abajo tocas el ícono de otra sección para ir a ella, lo mantienes pulsado para ordenarla o llevarla a la papelera, y al tocar el de la actual cambias su nombre y su ícono, la separas o la quitas. Nada cambia hasta tocar **Guardar**.
 - **Temas**: se prueban en el panel antes de elegirlos, y puedes usar uno de día y otro de noche.
 - **Secciones → Elegir un diseño**: eliges para qué lo usas (trabajo, juegos, música, estar al día), uno o varios, o empiezas de cero.
 - **Secciones listas**: secciones hechas para agregar a las tuyas, y las que guardes para usarlas en otra PC.
@@ -350,6 +355,8 @@ Todo se activa en **Ajustes → IA**.
 ## Conexiones a internet
 
 **Aviso de versión nueva:** cada 6 horas se pregunta a GitHub cuál es la última versión, sin enviar datos tuyos. Sale una ventana una sola vez con lo que cambia, y después queda un botón pequeño. En la app de Android se descarga ahí mismo, se comprueba que sea el archivo publicado y firmado igual, y Android te pide confirmar antes de instalar. En la PC se abre la página de descarga. Viene activado, nada se instala solo y se apaga en **Ajustes → General**, donde también está el botón **Buscar actualización**.
+
+**Imágenes de los juegos:** cuando la tienda de un juego no da su imagen, se consulta Steam con el nombre del juego, o su página oficial. No se envía nada más.
 
 Las demás, solo si las activas: LRCLIB (letras; recibe el título, el artista, el álbum y la duración de lo que suena), Open-Meteo (clima de la ciudad elegida; en una PC por comando lo pide el teléfono), Yahoo Finance (sección Mercado), ESPN, OpenDota, Fandom y PandaScore (deportes y esports), Wikimedia y las páginas oficiales de los equipos (logos), `1.1.1.1` (ping), GitHub (PR y Copilot), las direcciones de tus calendarios y Claude Code, que consulta tus límites a Anthropic. Los botones se conectan a las direcciones que tú pongas.
 

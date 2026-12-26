@@ -39,7 +39,7 @@ for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`all of 
     await touch(cell('v')); await shot('edit-bar');
     // The three, whole and in sight, with the way out.
     assert.deepEqual(await p.run("[...document.querySelectorAll('.edits .act')].filter(b=>{const r=b.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&b.scrollWidth<=b.clientWidth+1}).map(b=>b.textContent.trim())"), ['Personalizar', 'Duplicar', 'Juntar con otro', '']);
-    assert.equal(await p.run(`document.querySelectorAll('${cell('v')} .grip').length`), 4);
+    assert.equal(await p.run(`document.querySelectorAll('${cell('v')} .edge').length`), 4);
     // Touched again it opens too.
     await touch(cell('v')); await until("document.querySelector('.pop [data-step=form]')"); await p.wait(200); await shot('custom-form'); await whole('form');
     // First its form, with its colours; then its size, in its own section.
@@ -51,9 +51,16 @@ for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`all of 
     await click('.pop [data-size=medium]'); assert.match(await sizeOf(), /^4 columnas x 2 filas$/); await click('.pop [data-size=full]'); await shot('custom-full'); await whole('full'); assert.match(await p.run("document.querySelector('.pop .said').textContent"), /propia pantalla/);
     await click('.pop [data-size=large]'); assert.equal(await places(), was, 'whoever made room is back where it was');
     // Pulled from its corner, it grows right there.
-    const [hx, hy] = await p.run<[number, number]>("(()=>{const r=document.querySelector('.pop .corner').getBoundingClientRect();return [r.left+8,r.top+8]})()"), one = await p.run<number>("(()=>{const r=document.querySelector('.pop .pull').getBoundingClientRect();return r.height/4})()");
+    const [hx, hy] = await p.run<[number, number]>("(()=>{const r=document.querySelector('.pop .pull').getBoundingClientRect();return [r.right-5,r.bottom-5]})()"), one = await p.run<number>("(()=>{const r=document.querySelector('.pop .pull').getBoundingClientRect();return r.height/4})()");
     await p.touch('touchStart', hx, hy); for (let i = 1; i <= 6; i++) { await p.touch('touchMove', hx, hy - one * 2 * i / 6); await p.wait(20); } await shot('custom-pull'); await p.touch('touchEnd'); await p.wait(150); assert.match(await sizeOf(), /^4 columnas x 2 filas$/);
-    await click('.pop [data-size=large]'); await click('.pop [data-before]'); await until("document.querySelector('.pop [data-look=ring][aria-pressed=true]')"); await click('.pop [data-next]'); await click('.pop [data-done]'); await until("!document.querySelector('.pop')");
+    // Pulled from its left side, its right one stays where it was; and from above, its foot.
+    await click('.pop [data-size=large]');
+    const box = () => p.run<number[]>("(()=>{const r=document.querySelector('.pop .pull').getBoundingClientRect();return [r.left,r.top,r.right,r.bottom].map(Math.round)})()"), b0 = await box(), wide = (b0[2] - b0[0]) / 4;
+    await p.touch('touchStart', b0[0] + 5, (b0[1] + b0[3]) / 2); for (let i = 1; i <= 6; i++) { await p.touch('touchMove', b0[0] + 5 + wide * 2 * i / 6, (b0[1] + b0[3]) / 2); await p.wait(20); } await p.touch('touchEnd'); await p.wait(150);
+    const b1 = await box(); assert.match(await sizeOf(), /^2 columnas x 4 filas$/); assert.ok(Math.abs(b1[2] - b0[2]) < 3 && b1[0] > b0[0] + wide, 'the right side stays'); await shot('custom-left');
+    await p.touch('touchStart', (b1[0] + b1[2]) / 2, b1[1] + 5); for (let i = 1; i <= 6; i++) { await p.touch('touchMove', (b1[0] + b1[2]) / 2, b1[1] + 5 + one * 2 * i / 6); await p.wait(20); } await p.touch('touchEnd'); await p.wait(150);
+    const b2 = await box(); assert.match(await sizeOf(), /^2 columnas x 2 filas$/); assert.ok(Math.abs(b2[3] - b1[3]) < 3, 'the foot stays');
+    await click('.pop [data-before]'); await until("document.querySelector('.pop [data-look=ring][aria-pressed=true]')"); await click('.pop [data-next]'); await click('.pop [data-done]'); await until("!document.querySelector('.pop')");
     // All of its sizes were one step back; its colour and its form, two more.
     for (let i = 0; i < 3; i++) await undo(); assert.equal(await p.run("[...document.querySelectorAll('.editor header button')].find(b=>b.textContent.trim()==='Deshacer').disabled"), true); await touch(cell('v'));
     // Joined with another one: the larger place, and the one being changed is the one that shows.

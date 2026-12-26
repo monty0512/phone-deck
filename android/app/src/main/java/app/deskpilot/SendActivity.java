@@ -101,15 +101,15 @@ public class SendActivity extends Activity {
     private List<Target> targets() {
         List<Target> all = Collections.synchronizedList(new ArrayList<>());
         List<String> names = new ArrayList<>();
+        SharedPreferences prefs = getSharedPreferences("deskpilot", MODE_PRIVATE);
         for (Link.Seen s : Link.get(this).seen()) if (s.on) {
             names.add(s.name.toLowerCase(Locale.ROOT));
-            all.add(new Target(s.id, s.name, s.system, "http://127.0.0.1:" + Link.PANEL_PORT, null));
+            all.add(new Target(s.id, Pc.called(prefs, s.id, s.name), s.system, "http://127.0.0.1:" + Link.PANEL_PORT, null));
         }
-        SharedPreferences prefs = getSharedPreferences("deskpilot", MODE_PRIVATE);
         List<Thread> asking = new ArrayList<>();
         // The same PC may be connected both ways: once is enough.
         for (Pc pc : Pc.all(prefs)) if (!names.contains(pc.name.toLowerCase(Locale.ROOT))) {
-            Target t = new Target("", pc.name, "", "https://" + pc.address(), pc.fingerprint);
+            Target t = new Target("", Pc.called(prefs, LinkService.idOf(pc), pc.name), "", "https://" + pc.address(), pc.fingerprint);
             Thread ask = new Thread(() -> {
                 try {
                     HttpURLConnection c = t.open("/api/files");

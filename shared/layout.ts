@@ -90,8 +90,8 @@ const tall = (type: WidgetType, width: number, narrow: number) => ({ ...w(type, 
 
 const named = (id: string, p: Placed, look: Look = ''): Placed => ({ ...p, id, look });
 
-/** The eight sections, used until someone changes them. */
-export const defaultPages = (): Page[] => [homePage(), controlPage(), musicPage(), gamesPage(), calendarPage(), newsPage(), livePage(), configPage()];
+/** The seven sections, used until someone changes them. */
+export const defaultPages = (): Page[] => [homePage(), controlPage(), musicPage(), gamesPage(), calendarPage(), newsPage(), livePage()];
 
 /** What matters now (a meeting, a game, the music or the time), what comes next, the PC's state and the apps. */
 export const homePage = (): Page => ({
@@ -114,7 +114,8 @@ export const calendarPage = (): Page => ({
 export const newsPage = (): Page => ({ id: 'news', name: '', fine: true, phone: [tall('news', 8, 4)], tablet: [{ ...tall('news', 12, 8), h: 6 }] });
 /** An app of the PC on a page of its own: like a small second screen. */
 export const livePage = (): Page => ({ id: 'liveApp', name: '', fine: true, phone: [tall('app', 8, 4)], tablet: [tall('app', 12, 8)] });
-export const configPage = (): Page => ({ id: 'config', name: '', fine: true, phone: [tall('config', 8, 4)], tablet: [tall('config', 12, 8)] });
+/** The settings were a section of their own; now they open from the computers and from the list of sections. One that has anything else stays. */
+export const withoutSettings = <P extends Page>(pages: P[]): P[] => { const left = pages.filter((p) => p.id !== 'config' || [...p.phone, ...p.tablet].some((x) => x.type !== 'config')); return left.length ? left : pages; };
 
 /** The sections that can be added whenever someone wants them. */
 export const morePages = (): Page[] => [...firstPages().filter((p) => p.id !== 'home' && p.id !== 'control'), tasksPage(), marketPage(), deskPage(), meetingsPage()];
@@ -170,9 +171,7 @@ export function growAi(pages: Page[]): Page[] {
   return pages.map((p) => (p.id === 'ai' ? { ...p, phone: grow(p.phone, 'phone'), tablet: grow(p.tablet, 'tablet') } : p));
 }
 export const laterPages: Record<string, () => Page> = { tasks: tasksPage, market: marketPage, desk: deskPage, meetings: meetingsPage, liveApp: livePage };
-/** Adds one of them: the settings stay last. */
+/** Adds one of them, the last. */
 export function withLater(pages: Page[], page: Page): Page[] {
-  if (pages.some((p) => p.id === page.id)) return pages;
-  const at = page.id === 'liveApp' && pages.at(-1)?.id === 'config' ? pages.length - 1 : pages.length;
-  return [...pages.slice(0, at), page, ...pages.slice(at)];
+  return pages.some((p) => p.id === page.id) ? pages : [...pages, page];
 }

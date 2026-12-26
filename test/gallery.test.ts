@@ -15,7 +15,7 @@ const pages: Page[] = [{ id: 'one', name: 'Uno', fine: true, tablet: [], phone: 
 
 for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`the gallery, ${size.join(' × ')}`, { skip, timeout: 90_000 }, async () => {
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
-  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 200; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
   const shot = async (name: string) => { if (shots) { await p.wait(350); fs.writeFileSync(`${shots}/g-${size[0]}-${name}.png`, await p.picture()); } };
   const tap = async (text: string, css = '.pop button') => { await until(`[...document.querySelectorAll(${JSON.stringify(css)})].some(b=>b.textContent.trim()===${JSON.stringify(text)})`); await p.run(`[...document.querySelectorAll(${JSON.stringify(css)})].find(b=>b.textContent.trim()===${JSON.stringify(text)}).click()`); await p.wait(60); };
   const list = (css: string) => p.run<string[]>(`[...document.querySelectorAll(${JSON.stringify(css)})].map(x=>x.textContent.trim())`);

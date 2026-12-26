@@ -14,8 +14,8 @@
   import { trial } from './trial.svelte.ts';
 
   /** The person's own page in every theme. A tap dresses the whole panel in it, and only "use" keeps it. */
-  interface Props { settings: Settings; page: Page; shape: Shape; live: Live; now: number; t: T; say: (text: string) => void; onclose: () => void }
-  let { settings: s, page, shape, live, now, t, say, onclose }: Props = $props();
+  interface Props { settings: Settings; page: Page; shape: Shape; live: Live; now: number; t: T; say: (text: string) => void; onclose: () => void; onback?: () => void }
+  let { settings: s, page, shape, live, now, t, say, onclose, onback }: Props = $props();
 
   const all = $derived(shownThemes(s));
   let busy = $state(false);
@@ -43,7 +43,7 @@
     {:else}<button class="go" disabled={busy} onclick={() => keep({ theme: trial.theme, accent: '' })}>{t('themeUse')}</button>{/if}
   </div>
 {:else}
-  <Sheet title={t('themes')} {t} {onclose}>
+  <Sheet title={t('themes')} {t} {onclose} {onback}>
     {#snippet tools()}{#if s.hiddenThemes.length}<button class="recover" onclick={recover}><Restore size="1.1em" />{t('themesRecover', { n: String(s.hiddenThemes.length) })}</button>{/if}<label class="auto"><span>{t('themeAuto')}</span><input type="checkbox" role="switch" checked={s.autoTheme} onchange={(e) => keep({ autoTheme: e.currentTarget.checked })} /></label>{/snippet}
     {#if s.autoTheme}<p class="hint">{t('themeAutoHint', { day: nameOfTheme(s.dayTheme, s, t), night: nameOfTheme(s.nightTheme, s, t) })}</p>{/if}
     <Themes settings={s} {page} {shape} size={[innerWidth, Math.max(280, innerHeight - 60)]} {live} {t} {now} set={(patch) => saveSettings(patch).then(Boolean)} {say} pick={(id) => (trial.theme = id)} />

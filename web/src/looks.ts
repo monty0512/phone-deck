@@ -26,6 +26,8 @@ const looks: Partial<Record<WidgetType, Option[]>> = {
   visualizer: sound, player: sound, lyrics: sound,
   calendar: [['', 'calAuto'], ['number', 'calDate'], ['full', 'calMonth'], ['line', 'calAgenda']],
 };
+/** What some forms are like, in a few words. */
+export const tips: Partial<Record<Key, Key>> = { newsCover: 'newsCoverTip', newsCards: 'newsCardsTip', newsMosaic: 'newsMosaicTip' };
 export const looksOf = (type: WidgetType): Option[] => looks[type] ?? [];
 /** The clock, the calendar and the news have styles, not charts. */
 export const isChart = (type: WidgetType) => type in looks && type !== 'clock' && type !== 'calendar' && type !== 'news';

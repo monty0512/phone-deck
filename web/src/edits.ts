@@ -4,7 +4,8 @@ import { api } from './api.ts';
 
 /** The parts of the setup that can be done on the phone itself. */
 export type Tool = 'home' | 'editor' | 'themes' | 'pages' | 'buttons' | 'settings' | 'designs' | 'before' | 'report';
-export const configure = (tool: Tool) => dispatchEvent(new CustomEvent<Tool>('config-open', { detail: tool }));
+/** `home:pcs` and `home:sections`: with a way back to where it was opened. */
+export const configure = (tool: Tool | 'home:pcs' | 'home:sections') => dispatchEvent(new CustomEvent<string>('config-open', { detail: tool }));
 /** The widgets of one section. */
 export const editSection = (id: string) => dispatchEvent(new CustomEvent('config-open', { detail: `editor:${id}` }));
 

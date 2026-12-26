@@ -24,8 +24,8 @@
    * The groups and their buttons with room for everything: dragged into order, onto another group or to the bin; touched to change how they
    * look; and a gallery to add more. Nothing changes until Done, and what a new button does is said by the PC (shared/actions.ts), never here.
    */
-  interface Props { groups: PanelGroup[]; start: string; /** Straight to the gallery. */ adding?: boolean; /** Without a PC: whose apps it offers. */ sample?: SampleState | null; lang: Lang; t: T; say: (text: string) => void; onclose: () => void }
-  let { groups, start, adding = false, sample = null, lang, t, say, onclose }: Props = $props();
+  interface Props { groups: PanelGroup[]; start: string; /** Straight to the gallery. */ adding?: boolean; /** Without a PC: whose apps it offers. */ sample?: SampleState | null; lang: Lang; t: T; say: (text: string) => void; onclose: () => void; onback?: () => void }
+  let { groups, start, adding = false, sample = null, lang, t, say, onclose, onback }: Props = $props();
   /** `src`: its picture. `own`: the picture of its app, while it shows another icon. `from`: only what was added here. */
   type Item = PanelButton & { src: string; own: string; from?: From; key?: string };
   interface Mine { id: string; name: string; apps?: string[]; buttons: Item[]; ready?: ReadyId; fresh?: boolean }
@@ -171,13 +171,13 @@
     busy = false;
     return ok;
   }
-  async function done() { if (!dirty || (await store())) onclose(); }
+  async function done() { if (!dirty || (await store())) (onback ?? onclose)(); }
 </script>
 
 <svelte:window onresize={() => (most = 0)} />
 <!-- This window stays while another opens over it, the same size: changing one for the other would blink. -->
-<Popup wide firm tall {dirty} {t} title={t('buttonsSort')} closeLabel={t('close')} {onclose}>
-  {#snippet tools()}<button class="soft" onclick={onclose}>{t('cancel')}</button><button class="go" disabled={busy} onclick={done}>{t('done')}</button>{/snippet}
+<Popup wide firm tall {dirty} {t} title={t('buttonsSort')} closeLabel={t('close')} {onclose} {onback} both>
+  {#snippet tools()}<button class="soft" onclick={onback ?? onclose}>{t('cancel')}</button><button class="go" disabled={busy} onclick={done}>{t('done')}</button>{/snippet}
   {#if sample}{@render whose()}{/if}
   {#if naming}
     <!-- svelte-ignore a11y_autofocus -->

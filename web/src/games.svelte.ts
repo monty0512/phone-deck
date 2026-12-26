@@ -1,6 +1,7 @@
 import Steam from '@tabler/icons-svelte/icons/brand-steam';
 import Xbox from '@tabler/icons-svelte/icons/brand-xbox';
 import { stores, type Game, type Store } from '../../shared/types.ts';
+import { artOf } from './gameart.svelte.ts';
 import { proxied } from './net.ts';
 
 /** Each store: its name, and its mark (an icon, or the logo of its web page with a letter until it is there). */
@@ -15,12 +16,15 @@ export const storesOf = (list: Game[]) => stores.flatMap((id) => { const n = lis
 type Which = { id: string; store: Store; app: string; art?: string };
 /**
  * Where to find a game's picture, tried in turn. Steam: the copy it keeps on the PC, then its public tall cover, then
- * the wide header. The rest: the cover their store tells of, then the icon the game came with. Past the last one, its name.
+ * the wide header. The rest: the cover their store tells of, one looked for by its name, then the icon the game came with. Past
+ * the last one, its name. `wide`: for a place wider than it is tall.
  */
-export function pictures(g: Which): { src: string; icon?: boolean }[] {
+export function pictures(g: Which, wide = false): { src: string; icon?: boolean }[] {
   const here = `/api/games/cover?id=${encodeURIComponent(g.id)}`, far = `https://cdn.cloudflare.steamstatic.com/steam/apps/${encodeURIComponent(g.app)}/`;
-  if (g.store === 'steam') return [{ src: here }, { src: `${far}library_600x900.jpg` }, { src: `${far}header.jpg` }];
-  return [...(g.art ? [{ src: proxied(g.art) }] : []), { src: here, icon: true }];
+  const looked = artOf(g.id).map((src) => ({ src }));
+  if (g.store === 'steam') return [...(wide ? [{ src: `${far}library_hero.jpg` }] : [{ src: here }, { src: `${far}library_600x900.jpg` }]), { src: `${far}header.jpg` }, ...looked, ...(wide ? [{ src: here }] : [])];
+  const own = g.art ? [{ src: proxied(g.art) }] : [];
+  return [...(wide ? [...looked, ...own] : [...own, ...looked]), { src: here, icon: true }];
 }
 
 const read = (key: string) => { try { return localStorage[key] ?? ''; } catch { return ''; } };

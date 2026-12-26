@@ -25,8 +25,8 @@
   import { dragArea, ownTouch } from './sortable.ts';
 
   /** Every page side by side with what it has: held and dragged to put them in order, tapped to change one. Nothing changes until it is saved. */
-  interface Props { saved: Page[]; live: Live; now: number; shape: Shape; cover: string; t: T; say: (text: string) => void; edit: (id: string, was: Page[] | null) => void; onclose: () => void }
-  let { saved, live, now, shape, cover, t, say, edit, onclose }: Props = $props();
+  interface Props { saved: Page[]; live: Live; now: number; shape: Shape; cover: string; t: T; say: (text: string) => void; edit: (id: string, was: Page[] | null) => void; onclose: () => void; onback?: () => void }
+  let { saved, live, now, shape, cover, t, say, edit, onclose, onback }: Props = $props();
   // One with widgets only for another kind of device is not shown here, and keeps its place.
   const first = untrack(() => { const l = saved.filter((p) => p[shape.form].length || bare(p)); return l.length ? l : saved; });
   const whole = (shown: Page[]) => {
@@ -51,6 +51,8 @@
     return ok;
   }
   async function open(id: string) { const was = dirty ? saved : null; if (!was || await store(id)) edit(id, was); }
+  /** Another window of the settings, that comes back here: what was changed is kept first. */
+  async function away(to: 'designs' | 'before') { if (!dirty || await store()) configure(to); }
   async function add(p: Page) {
     clearUndo();
     pages = [...pages, p];
@@ -153,9 +155,9 @@
 {#if adding === 'ready'}<PageGallery {pages} {live} {now} {shape} size={[innerWidth, Math.max(280, innerHeight - 60)]} door="/api/edit" {t} {cover} add={(p) => void add(p)} drop={(id) => { pages = pages.filter((x) => x.id !== id); if (chosen === id) chosen = ''; }}
   onclose={() => (adding = '')} />{/if}
 <svelte:window onpointermove={move} onpointerup={up} onpointercancel={up} />
-<Sheet title={t('pagesTitle')} {t} {onclose}>
-  {#snippet tools()}<button class="soft" onclick={() => configure('designs')}><Wand size="1.2em" />{t('designChoose')}</button><button class="soft" onclick={() => configure('before')}><History size="1.2em" />{t('designBefore')}</button>
-    <button class="go" disabled={!dirty || busy} onclick={async () => { if (await store()) onclose(); }}>{t('save')}</button>{/snippet}
+<Sheet title={t('pagesTitle')} {t} {dirty} {onclose} {onback}>
+  {#snippet tools()}<button class="soft" onclick={() => away('designs')}><Wand size="1.2em" />{t('designChoose')}</button><button class="soft" onclick={() => away('before')}><History size="1.2em" />{t('designBefore')}</button>
+    <button class="go" disabled={!dirty || busy} onclick={async () => { if (await store()) (onback ?? onclose)(); }}>{t('save')}</button>{/snippet}
   <div class="row" class:upright={isUpright(shape)} class:busy={held?.moving} bind:this={row} use:dragArea={() => !!held?.moving} onpointerdown={down} role="list">
     {#each pages as p, i (p.id)}
       <div class="slot" role="listitem" animate:flip={{ duration: 180 }}>

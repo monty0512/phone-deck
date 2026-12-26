@@ -15,19 +15,20 @@ import { invent } from '../web/src/sample.ts';
 
 const web = path.resolve(import.meta.dirname, '..', 'web', 'dist');
 export const built = fs.existsSync(path.join(web, 'index.html'));
-const settings = { lang: 'es', dayTheme: 'light', nightTheme: 'midnight', hiddenThemes: [], rest: 0, theme: 'midnight', themes: [], accent: '', corners: 'round', textSize: 'normal', autoTheme: false, units: 'C', city: { name: 'Madrid', lat: 40.4, lon: -3.7 },
+const usual = { lang: 'es', dayTheme: 'light', nightTheme: 'midnight', hiddenThemes: [], rest: 0, theme: 'midnight', themes: [], accent: '', corners: 'round', textSize: 'normal', autoTheme: false, units: 'C', city: { name: 'Madrid', lat: 40.4, lon: -3.7 },
   ping: true, allowKill: true, vibrate: false, updates: false, market: ['DEMO'], notify: [], alerts: defaultAlerts(), autoPages: defaultAutoPages(), fans: [] };
 const b = (id: string, name: string, icon: string, color: string) => ({ id, name, icon, color, confirm: false, image: '' });
-const groups: object[] = [{ id: 'g1', name: 'Trabajo', buttons: [b('b1', 'Editor', 'brand-vscode', 'blue'), b('b2', 'Navegador', 'brand-chrome', 'orange'), b('b3', 'GitHub', 'brand-github', 'purple'), b('b4', 'Música', 'brand-spotify', 'green'),
-  b('b5', 'Vídeos', 'brand-youtube', 'red'), b('b6', 'Juegos', 'device-gamepad-2', 'teal'), b('b7', 'Viajes', 'plane', 'pink'), b('b8', 'Lectura', 'book', 'yellow')] }];
-{
+const groupsIn = (lang: 'es' | 'en') => {
+  const s = (es: string, en: string) => (lang === 'es' ? es : en);
+  const groups: object[] = [{ id: 'g1', name: s('Trabajo', 'Work'), buttons: [b('b1', 'Editor', 'brand-vscode', 'blue'), b('b2', s('Navegador', 'Browser'), 'brand-chrome', 'orange'), b('b3', 'GitHub', 'brand-github', 'purple'), b('b4', s('Música', 'Music'), 'brand-spotify', 'green'),
+  b('b5', s('Vídeos', 'Videos'), 'brand-youtube', 'red'), b('b6', s('Juegos', 'Games'), 'device-gamepad-2', 'teal'), b('b7', s('Viajes', 'Travel'), 'plane', 'pink'), b('b8', s('Lectura', 'Reading'), 'book', 'yellow')] }];
   let n = 0;
   for (const kind of ['browser', 'calls'] as const) {
-    const g = readyGroup(kind, 'windows', 'es', () => `r${++n}`);
+    const g = readyGroup(kind, 'windows', lang, () => `r${++n}`);
     if (g) groups.push({ id: g.id, name: g.name, apps: (g.apps ?? []).map((a) => a.app), buttons: g.buttons.map(({ steps: _, ...x }) => ({ ...x, image: '' })) });
   }
-}
-const { ai, calendar, profiles, notes, snapshot, answers: api } = invent('es');
+  return groups;
+};
 const cover = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'web', 'public', 'sample.svg'));
 const types: Record<string, string> = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', html: 'text/html', webmanifest: 'application/json', woff2: 'font/woff2' };
 
@@ -44,7 +45,9 @@ export function drawn(p: { x: number; y: number; w: number; h: number; px: numbe
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-export async function demo(port = 0) {
+export async function demo(port = 0, lang: 'es' | 'en' = 'es') {
+  const { ai, calendar, profiles, notes, snapshot, answers: api } = invent(lang), groups = groupsIn(lang), settings = { ...usual, lang };
+  let shown = groups;
   let pages: Page[] = [homePage()];
   const open = new Set<ServerResponse>(), missing = new Set<string>();
   let patch: Record<string, unknown> = {};
@@ -70,8 +73,8 @@ export async function demo(port = 0) {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       open.add(res);
       req.on('close', () => open.delete(res));
-      if (without) { for (const [event, data] of Object.entries({ settings, sample: without, pages, buttons: groups })) say(res, event, data); return; }
-      for (const [event, data] of Object.entries({ settings, buttons: groups, ai, calendar, profiles, notes, timer: null })) say(res, event, data);
+      if (without) { for (const [event, data] of Object.entries({ settings, sample: without, pages, buttons: shown })) say(res, event, data); return; }
+      for (const [event, data] of Object.entries({ settings, buttons: shown, ai, calendar, profiles, notes, timer: null })) say(res, event, data);
       for (let i = 0; i < 40; i++) say(res, 'snapshot', { ...snapshot(), ...patch });
       say(res, 'pages', pages);
       return;
@@ -188,6 +191,8 @@ export async function demo(port = 0) {
     /** As a phone serves it when no PC is connected, and what the page asked it. */
     alone(state: NonNullable<typeof without>) { without = state; }, asked,
     /** Changes the settings, as the phone's own do. */
+    /** Only so many groups of buttons. */
+    groups(n: number) { shown = groups.slice(0, n); for (const r of open) say(r, 'buttons', shown); },
     sets(next: Record<string, unknown>) { Object.assign(settings, next); for (const r of open) say(r, 'settings', settings); },
     /** The internet the widgets see. */
     online(next: NonNullable<typeof internet>) { internet = next; },

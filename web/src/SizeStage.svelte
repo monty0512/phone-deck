@@ -1,7 +1,9 @@
 <script lang="ts">
-  import Hand from '@tabler/icons-svelte/icons/arrows-move';
   import type { Placed } from '../../shared/layout.ts';
   import Cell from './Cell.svelte';
+  import { boxOf, cursorOf, edgeAt, leastOf, marginsTo, pulled, type Box, type Ruler } from './edges.ts';
+  import Edges from './Edges.svelte';
+  import { glide, placesOf } from './glide.ts';
   import type { T } from './i18n.ts';
   import type { Shape } from './layout.ts';
   import type { Live } from './live.svelte.ts';
@@ -10,8 +12,8 @@
   import { cardStyle } from './theme.ts';
   import './widgets.css';
 
-  /** The person's own section with the widget in its place among the others: pulled from its corner it grows right there, and dragged by the middle it goes to another place. `ontry` hears each size on the way (and `onmove` each place: false when it does not fit there), `ondone` the last. */
-  interface Props { live: Live; now: number; t: T; /** The whole page, as it is drawn. */ list: Placed[]; w: Placed; focus: Placed; shape: Shape; most: number; ontry: (cols: number, rows: number) => void; onmove: (x: number, y: number) => boolean; ondone: () => void }
+  /** The person's own section with the widget in its place among the others: pulled from any side or corner it grows right there, and dragged by the middle it goes to another place. `ontry` hears each size on the way, with its place when that side is the left or the upper one (and `onmove` each place: false when it does not fit there), `ondone` the last. */
+  interface Props { live: Live; now: number; t: T; /** The whole page, as it is drawn. */ list: Placed[]; w: Placed; focus: Placed; shape: Shape; most: number; ontry: (cols: number, rows: number, at?: [number, number]) => void; onmove: (x: number, y: number) => boolean; ondone: () => void }
   let { live, now, t, list, w, focus, shape, most, ontry, onmove, ondone }: Props = $props();
 
   const cell = { w: 92, h: 66, gap: 12 }, stepX = cell.w + cell.gap, stepY = cell.h + cell.gap;
@@ -20,11 +22,18 @@
   const mine = $derived(view.spots.find((o) => o.w.id === w.id)!);
   const width = $derived(shape.columns * stepX - cell.gap), height = $derived(view.rows * stepY - cell.gap), scale = $derived(Math.min(1.2, (boxW - 16) / width, (boxH - 16) / height));
 
-  let held = $state.raw<{ x: number; y: number; cols: number; rows: number; col: number; row: number; whole: boolean } | null>(null), moved = false, asked = '';
-  function go(cols: number, rows: number) {
-    cols = Math.max(1, Math.min(shape.columns, cols)); rows = Math.max(1, Math.min(view.rows, rows));
+  let held = $state.raw<{ x: number; y: number; cols: number; rows: number; col: number; row: number; /** The sides held; '' moves it whole. */ way: string; start: Box } | null>(null), moved = false, asked = '';
+  const r = $derived<Ruler>({ sx: stepX, sy: stepY, gap: cell.gap, left: 0, top: 0, w: width, h: height });
+  const lands = $derived(boxOf(r, mine));
+  /** Where the finger has it, between one cell and the next. */
+  let float = $state.raw<Box | null>(null), over = $state('');
+  const shown = $derived(float ?? lands);
+  function go(cols: number, rows: number, way = '') {
+    const left = way.includes('w'), up = way.includes('n'), right = held ? held.col + held.cols : 0, foot = held ? held.row + held.rows : 0;
+    cols = Math.max(1, Math.min(left ? right : shape.columns, cols)); rows = Math.max(1, Math.min(up ? foot : view.rows, rows));
     if (cols === mine.cols && rows === mine.rows) return false;
-    tap(); ontry(cols, rows); return true;
+    // The side across from the one pulled stays where it was.
+    tap(); ontry(cols, rows, left || up ? [left ? right - cols : held!.col, up ? foot - rows : held!.row] : undefined); return true;
   }
   /** To another place, as far as the section goes. */
   function shift(x: number, y: number) {
@@ -34,18 +43,22 @@
     if (!onmove(x, y)) return false;
     tap(); return true;
   }
+  const wayAt = (e: PointerEvent) => edgeAt((e.currentTarget as HTMLElement).getBoundingClientRect(), e.clientX, e.clientY, e.pointerType !== 'mouse');
   function down(e: PointerEvent) {
     if (e.button) return;
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), edge = (size: number) => Math.min(30, size * .4);
-    held = { x: e.clientX, y: e.clientY, cols: mine.cols, rows: mine.rows, col: mine.col - 1, row: mine.row - 1, whole: e.clientX < r.right - edge(r.width) || e.clientY < r.bottom - edge(r.height) }; moved = false; asked = '';
+    held = { x: e.clientX, y: e.clientY, cols: mine.cols, rows: mine.rows, col: mine.col - 1, row: mine.row - 1, way: wayAt(e), start: lands }; moved = false; asked = '';
     try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* a finger of the tutorial */ }
   }
   function move(e: PointerEvent) {
-    if (!held) return;
+    if (!held) { if (e.pointerType === 'mouse') { over = wayAt(e); (e.currentTarget as HTMLElement).style.cursor = cursorOf(over); } return; }
+    const { way } = held;
+    if (!float && Math.hypot(e.clientX - held.x, e.clientY - held.y) < 4) return;
+    float = pulled(held.start, way, (e.clientX - held.x) / scale, (e.clientY - held.y) / scale, { w: width, h: height }, leastOf(r));
     const dx = Math.round((e.clientX - held.x) / (stepX * scale)), dy = Math.round((e.clientY - held.y) / (stepY * scale));
-    if (held.whole ? shift(held.col + dx, held.row + dy) : go(held.cols + dx, held.rows + dy)) moved = true;
+    const wide = way.includes('e') ? dx : way.includes('w') ? -dx : 0, tall = way.includes('s') ? dy : way.includes('n') ? -dy : 0;
+    if (!way ? shift(held.col + dx, held.row + dy) : go(held.cols + wide, held.rows + tall, way)) moved = true;
   }
-  function up() { if (held && moved) ondone(); held = null; }
+  function up() { if (held && moved) ondone(); held = float = null; }
   const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   function key(e: KeyboardEvent) {
     const by = arrows[e.key];
@@ -59,18 +72,19 @@
 <div class="stage" bind:clientWidth={boxW} bind:clientHeight={boxH}>
   {#if scale > 0}<div class="fit" style="width:{width * scale}px;height:{height * scale}px">
     <div class="screen" style="width:{width}px;height:{height}px;transform:scale({scale})" inert>
-      <section class="grid split" style="grid-template:repeat({view.rows}, minmax(0, 1fr)) / repeat({shape.columns}, minmax(0, 1fr))">
+      <section class="grid split" use:glide={{ at: placesOf(view.spots), but: held ? w.id : '' }} style="grid-template:repeat({view.rows}, minmax(0, 1fr)) / repeat({shape.columns}, minmax(0, 1fr))">
         {#each view.spots as o (o.w.id)}
-          <article class="cell" class:plain={o.w.plain} class:other={o.w.id !== w.id} data-id={o.w.id} data-type={o.w.type} style="{cardStyle(o.w)};grid-column:{o.col} / span {o.cols};grid-row:{o.row} / span {o.rows}">
+          <article class="cell" class:plain={o.w.plain} class:other={o.w.id !== w.id} class:in-hand={float && o.w.id === w.id} data-id={o.w.id} data-type={o.w.type} style="{cardStyle(o.w)};grid-column:{o.col} / span {o.cols};grid-row:{o.row} / span {o.rows}{float && o.w.id === w.id ? `;${marginsTo(lands, float)}` : ''}">
             <Cell w={o.w} {shape} {live} {t} {now} armed="" showing={(o.w.id === w.id ? focus.id : o.w.stack?.at(-1)?.id) ?? ''} sure={() => false} act={async () => null} say={() => {}} onkill={() => {}} />
           </article>
         {/each}
         {#each freeCells(view, shape.columns) as [x, y] (`${x},${y}`)}<i class="spare" style="grid-column:{x};grid-row:{y}"></i>{/each}
+        {#if float && !held?.way}<i class="land" style="grid-column:{mine.col} / span {mine.cols};grid-row:{mine.row} / span {mine.rows}"></i>{/if}
       </section>
     </div>
-    <div class="pull" class:held={held?.whole} role="slider" tabindex="0" aria-label={t('editSize')} aria-valuemin="1" aria-valuemax={shape.columns * view.rows} aria-valuenow={mine.cols * mine.rows} aria-valuetext={t('sizeSays', { c: String(mine.cols), r: String(mine.rows) })}
-      style="left:{(mine.col - 1) * stepX * scale}px;top:{(mine.row - 1) * stepY * scale}px;width:{(mine.cols * stepX - cell.gap) * scale}px;height:{(mine.rows * stepY - cell.gap) * scale}px"
-      onkeydown={key} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}><span class="hand" aria-hidden="true"><Hand size="1.2em" /></span><i class="corner"></i></div>
+    <div class="pull" class:held={held && !held.way} class:in-hand={float} role="slider" tabindex="0" aria-label={t('editSize')} aria-valuemin="1" aria-valuemax={shape.columns * view.rows} aria-valuenow={mine.cols * mine.rows} aria-valuetext={t('sizeSays', { c: String(mine.cols), r: String(mine.rows) })}
+      style="left:{shown.x * scale}px;top:{shown.y * scale}px;width:{shown.w * scale}px;height:{shown.h * scale}px"
+      onkeydown={key} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => (over = '')}><Edges way={held?.way ?? over} />{#if held?.way}<b class="measure">{mine.cols} × {mine.rows}</b>{/if}</div>
   </div>{/if}
 </div>
 
@@ -83,8 +97,12 @@
   .other { opacity: .6; }
   .spare { border: 1.5px dashed color-mix(in srgb, var(--text) 16%, transparent); border-radius: calc(14px * var(--round)); }
   .pull { position: absolute; box-sizing: border-box; border: 2px solid var(--accent); border-radius: calc(9px * var(--round)); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
-  .pull.held { cursor: grabbing; background: color-mix(in srgb, var(--accent) 12%, transparent); }
-  .hand { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--on-accent); opacity: .92; pointer-events: none; }
-  .corner { position: absolute; right: -8px; bottom: -8px; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; background: #fff; border: 4px solid var(--accent); cursor: nwse-resize; }
-  .corner::after { content: ''; position: absolute; inset: -14px; }
+  .pull.held { cursor: grabbing; }
+  .cell.cell, .pull { transition: margin .16s ease-out, left .16s ease-out, top .16s ease-out, width .16s ease-out, height .16s ease-out; }
+  .cell.in-hand, .pull.in-hand { transition: none; }
+  .cell.in-hand { z-index: 2; }
+  .land { box-sizing: border-box; border: 2.5px solid var(--accent); border-radius: calc(14px * var(--round)); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .measure { position: absolute; z-index: 3; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 4px 16px; border-radius: var(--pill); background: var(--accent); color: var(--on-accent); font-size: 1.15rem; font-weight: 600; white-space: nowrap; pointer-events: none; }
+  /* A finger reaches a little outside. */
+  .pull::before { content: ''; position: absolute; inset: -11px; }
 </style>

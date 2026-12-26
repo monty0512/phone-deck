@@ -180,7 +180,7 @@ test('a phone changes pages, looks and app buttons, and nothing else', async () 
   assert.equal((await call('panel', 'PUT', '/api/edit/pages', compose(['music']))).status, 401);
   // Its design changes, and the one before is kept and can come back.
   assert.equal((await call('panel', 'PUT', '/api/edit/pages', compose(['music']), as)).status, 200);
-  assert.deepEqual(store.config.pages.map((p) => p.id), ['home', 'music', 'control', 'config']);
+  assert.deepEqual(store.config.pages.map((p) => p.id), ['home', 'music', 'control']);
   const kept = (await call('panel', 'GET', '/api/edit/before', undefined, as)).body.list;
   assert.deepEqual(kept[0].pages, was);
   assert.equal((await call('panel', 'PUT', '/api/edit/pages', kept[0].pages, as)).status, 200);

@@ -1,12 +1,13 @@
 <script lang="ts">
   import Gauge from '@tabler/icons-svelte/icons/gauge';
   import Down from '@tabler/icons-svelte/icons/chevron-down';
+  import Screen from '@tabler/icons-svelte/icons/device-desktop';
   import Maximize from '@tabler/icons-svelte/icons/maximize';
   import LockIcon from '@tabler/icons-svelte/icons/lock';
   import Lens from '@tabler/icons-svelte/icons/search';
   import LockOpen from '@tabler/icons-svelte/icons/lock-open';
   import { ScreenLock, canLock, holdFor } from './screenlock.svelte.ts';
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import type { Proc } from '../../shared/types.ts';
   import Shield from '@tabler/icons-svelte/icons/shield-question';
   import { api, ApiError } from './api.ts';
@@ -31,6 +32,7 @@
   import PcList from './PcList.svelte';
   import { pcs } from './pcs.svelte.ts';
   import PageStrip from './PageStrip.svelte';
+  import { Gears, nearest } from './wheel.ts';
   import Pair from './Pair.svelte';
   import { longPress, moveTo } from './sortable.ts';
   import { applyTheme, cardStyle, dressAs, themeNow } from './theme.ts';
@@ -41,7 +43,7 @@
   import Configure from './Configure.svelte';
   import { clearUndo, offerUndo } from './bin.svelte.ts';
   import { configure, editSection, lyricsOn, named, savePages, setLyrics } from './edits.ts';
-  import { heroOf, showsMusic } from './hero.ts';
+  import { heroOf } from './hero.ts';
   import MiniPlayer from './MiniPlayer.svelte';
   import MusicFull from './MusicFull.svelte';
   import ClockApp from './ClockApp.svelte';
@@ -151,8 +153,7 @@
     let i = 0;
     order = all.map((p) => (p[form].length ? shown[i++] : p));
     // Stay on the page that was on screen.
-    page = firstOf(Math.max(0, shown.findIndex((p) => p.id === was)));
-    pager?.scrollTo({ left: page * pager.clientWidth, behavior: 'instant' });
+    void put(firstOf(Math.max(0, shown.findIndex((p) => p.id === was))));
   }
   /** Its icon dragged to the bin: gone at once, with a way back for a moment. */
   async function binPage(id: string) {
@@ -179,7 +180,7 @@
   const firstOf = (i: number) => Math.max(0, slides.findIndex((s) => s.page === pages[i]));
   function measureBox() {
     if (!pager) return;
-    boxW = pager.clientWidth;
+    boxW = pager.getBoundingClientRect().width;
   }
   $effect(() => { if (!pager) return; measureBox(); const o = new ResizeObserver(measureBox); o.observe(pager); return () => o.disconnect(); });
   $effect(() => { void form; void width; void height; void live.settings?.textSize; measureBox(); requestAnimationFrame(measureBox); });
@@ -216,10 +217,10 @@
   // ---- The song ----
   let music = $state(false);
   const hero = $derived(live.snap ? heroOf(live.snap, live.calendar, now) : 'clock');
-  const mini = $derived(!!live.snap?.media?.title && (live.snap.media.playing || hero === 'music') && !showsMusic(current, form, hero));
+  const mini = $derived(!!live.snap?.media?.title && (live.snap.media.playing || hero === 'music') );
   function openMusic() {
-    const i = pages.findIndex((p) => inside(p[form]).some((w) => w.type === 'media'));
-    if (i >= 0) goTo(i); else music = true;
+    const plays = (p: Page) => inside(p[form]).some((w) => w.type === 'media'), i = pages.findIndex(plays);
+    if (i >= 0 && !(current && plays(current))) goTo(i); else music = true;
   }
   // The theme that takes its colours from the cover.
   const songCover = $derived(live.settings && (trial.theme || themeNow(live.settings, new Date(now).getHours())) === 'cover' ? live.snap?.media?.cover ?? '' : '');
@@ -280,13 +281,16 @@
     addEventListener('phonedeck-say', told);
     const moreOfThem = () => { pcs.sync(); addingPc = choosing = true; };
     addEventListener('phonedeck-pcs', moreOfThem);
+    // Back from the settings to where they were opened.
+    const window_ = (e: Event) => { if ((e as CustomEvent<string>).detail === 'pcs') { pcs.sync(); addingPc = false; choosing = true; } else overview = true; };
+    addEventListener('panel-open', window_);
     // The app asks for it with its Back button.
     const menu = (e: Event) => { if (!pcs.options()) return; e.preventDefault(); wake(); pcs.sync(); addingPc = false; choosing = true; };
     addEventListener('phonedeck-menu', menu);
     const again = () => learn('all');
     addEventListener('phonedeck-guide', again);
     const opened = onOpening(() => live.ai, openAi);
-    return () => { removeEventListener('pointerdown', touch, true); removeEventListener('phonedeck-menu', menu); removeEventListener('music-open', full); removeEventListener('clock-open', openHours); clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); clearTimeout(cards); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); removeEventListener('phonedeck-say', told); removeEventListener('phonedeck-pcs', moreOfThem); removeEventListener('phonedeck-guide', again); opened(); };
+    return () => { removeEventListener('pointerdown', touch, true); removeEventListener('phonedeck-menu', menu); removeEventListener('panel-open', window_); removeEventListener('music-open', full); removeEventListener('clock-open', openHours); clearInterval(clock); clearInterval(list); removeEventListener('phonedeck-pc', follow); clearInterval(pings); clearTimeout(first); clearTimeout(cards); live.close(); removeEventListener('goto', go); removeEventListener('ai-open', openClaude); removeEventListener('phonedeck-say', told); removeEventListener('phonedeck-pcs', moreOfThem); removeEventListener('phonedeck-guide', again); opened(); };
   });
 
   // What is explained when it first happens: the panel itself, the lock and the first notice.
@@ -300,12 +304,10 @@
   let held = { id: '', at: 0, wide: 0 };
   $effect(() => {
     void width; void slides.length;
-    if (!pager) return;
+    if (!pager || !slides.length) return;
     const first = slides.findIndex((x) => x.page.id === held.id);
     const to = first < 0 ? untrack(() => page) : first + Math.min(held.at, slides[first].of - 1);
-    page = to;
-    held.wide = pager.clientWidth;
-    pager.scrollTo({ left: to * pager.clientWidth, behavior: 'instant' });
+    void put(to);
   });
   $effect(() => { if (asking) dialog?.showModal(); });
 
@@ -313,12 +315,57 @@
   $effect(() => { document.documentElement.classList.add('phone'); });
   // Profiles remember the page to come back to.
   $effect(() => { if (current) document.documentElement.dataset.page = current.id; });
-  const goTo = (i: number, screen = 0, now = false) => pager?.scrollTo({ left: (firstOf(i) + screen) * pager.clientWidth, behavior: now ? 'instant' : 'smooth' });
+
+  // ---- The sections go round like the menu below: after the last one comes the first ----
+  /** How many times round there is room for, and the one where it starts. */
+  const rounds = 20, middle = 10;
+  /** Which screen is in view, with the part of the way to the next; it goes on counting past the last. */
+  let spun = $state(0);
+  const wide = () => pager!.getBoundingClientRect().width;
+  /** Straight to one, wherever it was. */
+  async function put(i: number) {
+    const n = slides.length;
+    clearTimeout(quiet);
+    page = i; spun = n > 1 ? middle * n + i : 0; free = false;
+    // Its place has to be there before going to it.
+    await tick();
+    if (!pager || slides.length !== n) return;
+    held.wide = pager.clientWidth;
+    pager.scrollTo({ left: spun * wide(), behavior: 'instant' });
+  }
+  const ease = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
+  /** By the shorter way. */
+  function goTo(i: number, screen = 0, now = false) {
+    const to = firstOf(i) + screen;
+    if (now) void put(to); else pager?.scrollTo({ left: nearest(to, Math.round(spun), slides.length) * wide(), behavior: ease() });
+  }
+  const gears = $derived(new Gears(pages.map((_, i) => firstOf(i)), Math.max(1, slides.length)));
+  /** A finger on the menu turns the screens too. */
+  let free = $state(false), from: { section: number; screen: number } | null = null, quiet: ReturnType<typeof setTimeout> | undefined;
+  function spin(to: number, done: boolean) {
+    if (!pager) return;
+    from ??= { section: Math.round(gears.menu(spun)), screen: Math.round(spun) };
+    free = true;
+    pager.scrollTo({ left: gears.panel(to, from) * wide(), behavior: done ? ease() : 'instant' });
+    if (done) { from = null; still(); }
+  }
+  /** Once nothing moves: they stop at each one again, and far round it goes back to the start. */
+  function still() {
+    clearTimeout(quiet);
+    quiet = setTimeout(() => { if (from) return; free = false; if (Math.abs(spun - middle * slides.length) > 7 * slides.length) void put(page); }, 220);
+  }
+  /** Without this in the browser, how each screen looks on its way is worked out here. */
+  const drawnHere = !CSS.supports('animation-timeline: view()') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const onWay = (d: number) => { const a = Math.min(1, Math.abs(d)); return a < .002 ? undefined : `transform:translateX(${-Math.sign(d) * a * 8}%) scale(${1 - a * .18});opacity:${1 - a * .55}`; };
 
   function scrolled() {
     // While it turns, the browser moves the pages by itself: that is nobody's swipe.
     if (held.wide && held.wide !== pager!.clientWidth) return;
-    page = Math.max(0, Math.min(slides.length - 1, Math.round(pager!.scrollLeft / pager!.clientWidth)));
+    const n = slides.length;
+    if (!n) return;
+    spun = pager!.scrollLeft / wide();
+    page = ((Math.round(spun) % n) + n) % n;
+    still();
     if (slides[page]) held = { id: slides[page].page.id, at: slides[page].at, wide: pager!.clientWidth };
   }
 
@@ -380,15 +427,18 @@
 {:else}
   <div class="panel screen">
     <header>
-      <button class="label where" aria-haspopup="dialog" title={t('allPages')} onclick={() => (overview = true)}><Gauge size="1.2em" /><span class="app">Phone Deck{current ? ' · ' : ''}</span>{current ? pageName(current, t) : ''}<Down size="1em" /></button>
-      {#if live.ai?.permissions.length && agents >= 0 && pages[agents] !== current}
-        <button class="alert" onclick={() => goTo(agents)}><Shield size="1.2em" />{t('pendingPermission')}</button>
-      {/if}
-      {#if mini}<MiniPlayer m={live.snap.media!} {t} {act} open={openMusic} />{/if}
-      <span class="label">
+      <!-- What is playing; with nothing, only the sign of the app. -->
+      <span class="first">
+        {#if live.ai?.permissions.length && agents >= 0 && pages[agents] !== current}
+          <button class="alert" onclick={() => goTo(agents)}><Shield size="1.2em" /><span>{t('pendingPermission')}</span></button>
+        {:else if mini}<MiniPlayer m={live.snap.media!} {t} {act} open={openMusic} />
+        {:else}<span class="app"><Gauge size="1.2em" /><b>Phone Deck</b></span>{/if}
+      </span>
+      <button class="where" aria-haspopup="dialog" title={t('allPages')} onclick={() => (overview = true)}><b>{current ? pageName(current, t) : t('pagesTitle')}</b><Down size="1em" /></button>
+      <span class="label last">
         {#if pcs.now}
-          <button class="label pcs" aria-haspopup="dialog" title={t('pcs')} onclick={() => { pcs.sync(); addingPc = false; choosing = true; }}>
-            <i class="status" class:off={!fresh}></i>
+          <button class="label pcs" aria-haspopup="dialog" title={t('pcs')} aria-label="{t('pcs')}: {pcName || live.snap.host}{fresh ? '' : ` · ${t('pcOff')}`}" onclick={() => { pcs.sync(); addingPc = false; choosing = true; }}>
+            <i class="status" class:off={!fresh}></i><span class="screen-of"><Screen size="1.25em" /></span>
             <span class="host">{pcName || live.snap.host}{fresh ? '' : ` · ${t('pcOff')}`}</span>{#if fresh && latency !== null}<span class="ms">· {latency} ms</span>{/if}
             {#if others}<span class="others" title={t('pcAsks')}><Shield size="1.2em" /></span>{/if}<Down size="1em" />
           </button>
@@ -411,10 +461,13 @@
     </header>
     <div class="over">{#if !live.sample}<AlertStrip snap={live.snap} ai={live.ai} calendar={live.calendar} settings={live.settings} {now} {t} {act} {say} />{/if}</div>
     <!-- Holding anything that does nothing by itself opens the editor. -->
-    <div class="pager" bind:this={pager} onscroll={scrolled} role="presentation" use:longPress={holdToEdit}>
-      {#each slides as s (s.page.id + s.at)}
+    <div class="pager" class:stale={!fresh} class:free bind:this={pager} onscroll={scrolled} role="presentation" use:longPress={holdToEdit}>
+      {#if slides.length > 1}<i class="track" style:width="{rounds * slides.length * 100}%"></i>{/if}
+      {#each slides as s, i (s.page.id + s.at)}
         {@const p = s.page}
-          <section class="grid split" class:stale={!fresh} style:grid-template-columns="repeat({layout.columns}, minmax(0, 1fr))"
+        {@const k = slides.length > 1 ? nearest(i, spun, slides.length) : 0}
+          <i class="stop" style:left="{k * 100}%"></i>
+          <section class="grid split" class:wheeled={slides.length > 1 && Math.abs(k - spun) < 1.5} style={drawnHere ? onWay(k - spun) : undefined} style:left="{k * 100}%" style:grid-template-columns="repeat({layout.columns}, minmax(0, 1fr))"
             style:grid-template-rows="repeat({s.rows}, minmax(0, 1fr))" aria-label="{pageName(p, t)}{s.of > 1 ? ` ${s.at + 1}/${s.of}` : ''}">
             {#each s.screen as { w, col, row, cols, rows: h } (w.id)}
               <article class="cell" data-type={w.type} class:plain={w.plain} style:grid-column="{col} / span {cols}" style:grid-row="{row} / span {h}" style={cardStyle(w)}>
@@ -424,13 +477,13 @@
           </section>
       {:else}<div class="center none"><Setup text={t('emptyPanel')} section="layout" here="designs" {t} /></div>{/each}
     </div>
-    <PageStrip {pages} {form} current={pages.indexOf(current!)} at={slide?.at ?? 0} of={slide?.of ?? 1} {t} go={(i, k, now) => goTo(i, k, now)} move={screenLock.on ? undefined : putPage} drop={screenLock.on || pages.length < 2 ? undefined : (id) => void binPage(id)} />
+    <PageStrip {pages} {form} current={pages.indexOf(current!)} at={slide?.at ?? 0} of={slide?.of ?? 1} {t} go={(i, k, now) => goTo(i, k, now)} turn={gears.menu(spun)} {spin} move={screenLock.on ? undefined : putPage} drop={screenLock.on || pages.length < 2 ? undefined : (id) => void binPage(id)} />
   </div>
 {/if}
 
 {#if overview && live.settings}
   <Overview {pages} {live} {now} shape={layout} cover={live.snap?.media?.cover ? coverUrl(live.snap.media.cover) : ''} current={current?.id ?? ''} {arranging} {t} pick={(i) => { overview = false; goTo(i, 0, true); }} move={movePage} drop={dropPage} change={changePage} add={(p) => { clearUndo(); order = [...(order ?? live.pages), p]; }} edit={editWidgets}
-    arrange={() => (arranging = true)} done={finishPages} onclose={() => { overview = false; if (arranging) void finishPages(); }} setup={() => { overview = false; if (arranging) void finishPages(); configure('home'); }} />
+    arrange={() => (arranging = true)} done={finishPages} onclose={() => { overview = false; if (arranging) void finishPages(); }} setup={() => { overview = false; if (arranging) void finishPages(); configure('home:sections'); }} />
 {/if}
 {#if choosing && live.settings}<PcList {t} {now} {say} adding={addingPc} onclose={() => { choosing = addingPc = false; }} />{/if}
 {#if live.settings && live.snap}
@@ -460,26 +513,30 @@
   .full { min-height: 100vh; }
   .panel { height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-  header { display: flex; justify-content: space-between; gap: 12px; padding: 6px 14px 4px; min-height: 2rem; }
+  header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 6px 14px 4px; min-height: 2rem; }
   header .locked { color: var(--accent); }
   /* 44 px to touch, without making the bar taller. */
   header .lock { position: relative; z-index: 1; width: 44px; height: 44px; margin: -12px -6px; align-items: center; justify-content: center; touch-action: none; }
   header .lens { position: relative; z-index: 1; width: 44px; height: 44px; margin: -12px -6px; align-items: center; justify-content: center; }
   .over { position: relative; height: 0; }
   header .label { white-space: nowrap; }
-  header .where { flex: none; }
-  header .label:last-child { min-width: 0; }
+  header .first { min-width: 0; display: flex; align-items: center; }
+  header .last { min-width: 0; justify-content: flex-end; }
   .host { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .ms { flex: none; margin-left: -.25em; }
-  /* A narrow phone has room for one of the two: the computer's name says more. */
-  @media (max-width: 480px) { .ms { display: none; } }
+  .screen-of { display: none; }
+  /* Upright there is no room for its name beside the section's: a sign, and the colour of how it is. */
+  @media (max-width: 480px) { .ms, .pcs .host, .pcs .screen-of ~ :global(svg) { display: none; } .screen-of { display: flex; } }
   /* So does it next to the button of a newer version. */
   @media (max-width: 1000px) { header:has(:global(.new)) .ms { display: none; } }
-  @media (min-width: 641px) { header:has(:global(.new)) .label:last-child { min-width: min-content; } header:has(:global(.new)) .host { min-width: 3.6em; } }
-  .app { white-space: pre; margin-right: -6px; }
-  /* Upright there is room for the page's name, not the app's. */
-  @media (max-width: 480px) { .app { display: none; } }
-  header .where { position: relative; z-index: 1; padding: 10px 12px 10px 0; margin: -10px 0; align-items: center; font: inherit; font-size: .85rem; }
+  .app { min-width: 0; display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: .85rem; }
+  .app > :global(svg) { flex: none; }
+  .app b { min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Upright the sign is enough. */
+  @media (max-width: 480px) { .app b, header .alert span { display: none; } }
+  header .where { position: relative; z-index: 1; min-width: 0; max-width: 46vw; gap: 6px; padding: 10px 12px; margin: -10px 0; align-items: center; color: var(--text); font: inherit; font-size: 1.02rem; }
+  .where b { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .where > :global(svg) { flex: none; color: var(--muted); }
   header .pcs { position: relative; z-index: 1; min-width: 0; padding: 10px 8px; margin: -10px 0; align-items: center; font: inherit; font-size: .85rem; }
   .others { display: flex; color: var(--warn); }
   .ring { position: absolute; inset: 4px; transform: rotate(-90deg); }
@@ -490,9 +547,18 @@
   header .alert { gap: 6px; align-items: center; color: var(--warn); font-size: .85rem; white-space: nowrap; }
   .status { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
   .status.off { background: var(--danger); }
-  .pager { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; flex: 1; min-height: 0; display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
-  section { scroll-snap-align: start; scroll-snap-stop: always; transition: opacity .3s; }
-  section.stale { opacity: .45; }
+  .pager { position: relative; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .pager.free { scroll-snap-type: none; }
+  .pager.stale { opacity: .45; }
+  .track { position: absolute; left: 0; top: 0; height: 1px; pointer-events: none; }
+  section { position: absolute; top: 0; bottom: 0; width: 100%; box-sizing: border-box; }
+  /* Where the screens stop: apart from them, because a screen on its way is smaller and to a side, and would stop off its place. */
+  .stop { position: absolute; top: 0; width: 100%; height: 1px; pointer-events: none; scroll-snap-align: start; scroll-snap-stop: always; }
+  /* Leaving, a screen goes back and gets smaller, and the next one comes from the side. The browser itself moves them with the finger. */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) { section.wheeled { animation: wheeled linear both; animation-timeline: view(inline); } }
+  }
+  @keyframes wheeled { 0% { opacity: .45; transform: translateX(-8%) scale(.82); } 50% { opacity: 1; transform: none; } 100% { opacity: .45; transform: translateX(8%) scale(.82); } }
   dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; max-width: min(24rem, 90vw); }
   dialog::backdrop { background: rgb(0 0 0 / .6); }
   dialog div { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }

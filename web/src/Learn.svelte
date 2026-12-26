@@ -118,7 +118,7 @@
   }
   async function go(to: number) {
     const mine = ++run;
-    listing = false; finger = null; showing = false; busy = true; done = false; step = 0; at = Math.max(-1, Math.min(lessons.length, to));
+    listing = false; finger = null; showing = false; busy = true; done = false; step = 0; nudged = 0; at = Math.max(-1, Math.min(lessons.length, to));
     await clear();
     if (mine !== run) return;
     const l = lessons[at];
@@ -129,7 +129,9 @@
       if (l.page && mine === run) {
         dispatchEvent(new CustomEvent('goto', { detail: l.page }));
         for (let i = 0; i < 40 && html.dataset.page !== l.page; i++) await pause(50);
-        await pause(260);
+        // The sections turn on their way there: what is asked for is pointed at once they stop.
+        const pager = () => document.body.querySelector('.pager')?.scrollLeft;
+        for (let i = 0, was = pager(), still = 0; i < 40 && still < 3; i++) { await pause(80); const now = pager(); still = now === was ? still + 1 : 0; was = now; }
       }
       if (mine !== run) return;
       l.open?.(p);
@@ -156,15 +158,22 @@
     let x = r.x + r.w / 2, y = r.y + r.h / 2;
     const b = box(), slide = el instanceof HTMLInputElement, knob = el.role === 'slider';
     if (slide) x = r.x + r.w * .3;
-    if (m.how === 'swipe') x = b.width * .75;
+    // A carousel inside a widget goes with the finger itself; a whole screen only has to scroll.
+    const wheel = m.how === 'swipe' && el.classList.contains('wheel-of');
+    if (m.how === 'swipe') x = wheel ? r.x + r.w * .8 : b.width * .75;
     finger = { x: b.width / 2, y: b.height - 10, down: false, slow: 0 };
     await pause(30); finger = { x, y, down: false, slow: 380 }; await pause(420);
     if (mine !== run) return;
     finger = { x, y, down: true, slow: 60 };
     const on = document.elementsFromPoint(x, y).find((e) => el.contains(e)) ?? el;
-    if (m.how === 'swipe') {
+    if (wheel) {
+      send(on, 'pointerdown', x, y);
+      const tx = r.x + r.w * .2; finger = { x: tx, y, down: true, slow: 420 };
+      for (let i = 1; i <= 10; i++) { send(on, 'pointermove', x + (tx - x) * i / 10, y); await pause(38); }
+      send(on, 'pointerup', tx, y);
+    } else if (m.how === 'swipe') {
       finger = { x: b.width * .25, y, down: true, slow: 380 };
-      el.scrollBy({ left: el.clientWidth, behavior: 'smooth' });
+      el.scrollBy({ left: el.querySelector<HTMLElement>(':scope > .card')?.offsetWidth ?? el.clientWidth, behavior: 'smooth' });
       await pause(450);
     } else if (slide) {
       const input = el as HTMLInputElement, was = Number(input.value), end = was > 55 ? 25 : 85;

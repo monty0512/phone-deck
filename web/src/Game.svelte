@@ -27,10 +27,8 @@
 <div class="box">
   <div class="game" class:idle={!g} class:off={denied}>
     {#if g}
+      <div class="art"><GameCover game={g} bare wide /></div>
       <div class="top">
-        <div class="art">
-          <GameCover game={g} bare />
-        </div>
         <div class="info">
           <span class="now">{title || t('playingNow')}</span>
           <b class="name">{g.name}</b>
@@ -54,18 +52,21 @@
 <style>
   .box { flex: 1; min-height: 0; display: flex; container: game / size; }
   .game { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: clamp(4px, 3cqmin, 12px); }
-  .top { display: flex; gap: clamp(8px, 4cqmin, 16px); align-items: center; min-height: 0; flex: none; }
-  .art { height: clamp(3rem, 30cqh, 9rem); aspect-ratio: 2 / 3; flex: none; border-radius: calc(8px * var(--round)); overflow: hidden; background: color-mix(in srgb, var(--text) 8%, transparent);
-    display: grid; place-items: center; box-shadow: 0 4px 14px rgb(0 0 0 / .35); }
+  /* Its picture fills the whole card, and what is said of it goes over its darker foot. */
+  .art { position: absolute; z-index: 0; inset: 0; border-radius: inherit; overflow: hidden; }
+  .art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 20%, rgb(8 6 14 / .72) 58%, rgb(8 6 14 / .93)); }
+  .game:not(.idle) { justify-content: flex-end; color: #fff; --text: #fff; --muted: rgb(255 255 255 / .8); }
+  .top, .stats, .allow { position: relative; z-index: 1; }
+  .top { flex: none; min-width: 0; text-shadow: 0 1px 3px rgb(0 0 0 / .6); }
   .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .now { color: var(--accent); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; font-size: clamp(.62rem, 3.6cqmin, .85rem); }
-  .name { font-size: clamp(.95rem, 7cqmin, 1.6rem); font-weight: 650; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .name { font-size: clamp(.95rem, 7cqmin, 1.6rem); font-weight: 650; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .time { color: var(--muted); font-size: clamp(.72rem, 4cqmin, .95rem); }
   .none { color: var(--muted); font-size: clamp(.8rem, 5cqmin, 1.05rem); }
   .idle { justify-content: space-between; }
 
   /* The numbers: a row of four in wide sizes, two by two when tall. */
-  .stats { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 6px; align-content: end; }
+  .stats { flex: none; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 6px; align-content: end; }
   .stats span { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
   .stats b { font-size: clamp(1rem, min(10cqmin, 5.2cqw), 2.2rem); font-weight: 650; line-height: 1.05; font-variant-numeric: tabular-nums; }
   .stats small { white-space: nowrap; color: var(--muted); font-size: clamp(.62rem, 3.6cqmin, .85rem); letter-spacing: .04em; }
@@ -75,24 +76,22 @@
   /* Not allowed yet: how to turn it on takes the place of a number that will not come. */
   .off .fps { display: none !important; }
 
-  /* Wide: cover beside everything, the numbers in one row at the bottom. */
-  @container game ((min-aspect-ratio: 7 / 5) and (min-height: 9.5rem)) or (min-aspect-ratio: 17 / 10) {
-    .game:not(.idle) { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr auto; column-gap: clamp(10px, 4cqmin, 18px); }
-    .game:not(.idle) .top { display: contents; }
-    .game:not(.idle) .art { grid-row: 1 / -1; height: 100%; max-height: none; }
-    .game:not(.idle) .stats { grid-column: 2; }
-    .game:not(.idle) .allow { grid-column: 2; }
+  /* Low and wide: the picture at the left, the rest beside it on the card itself. */
+  @container game (max-height: 13rem) and (min-width: 17rem) {
+    .art { right: 58%; border-radius: 0; -webkit-mask-image: linear-gradient(90deg, #000 55%, transparent); mask-image: linear-gradient(90deg, #000 55%, transparent); }
+    .art::after { content: none; }
+    .game:not(.idle) { margin-left: 44%; justify-content: space-between; color: var(--text); --text: inherit; --muted: inherit; }
+    .top { text-shadow: none; }
   }
-  /* Tall and narrow: small cover beside the name, the numbers two by two below. */
+  /* Tall and narrow: the numbers two by two. */
   @container game (max-aspect-ratio: 4 / 5) {
-    .stats { grid-auto-flow: row; grid-template-columns: 1fr 1fr; align-content: space-evenly; }
-    .art { height: clamp(2.8rem, 22cqw, 5rem); }
+    .stats { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
     .stats b { font-size: clamp(1.2rem, 15cqw, 2.6rem); }
     .stats small { font-size: clamp(.68rem, 6cqw, .95rem); }
   }
   /* Small (about 1×1): the name, FPS big, then the GPU in one line. */
   @container game (max-height: 9.5rem) and (min-aspect-ratio: 4 / 5) and (max-aspect-ratio: 17 / 10) {
-    .art, .now, .time { display: none; }
+    .now, .time { display: none; }
     .game:not(.idle) .stats { grid-auto-flow: row; grid-template-columns: 1fr 1fr; align-content: end; row-gap: 2px; }
     .game:not(.idle) .stats .fps { grid-column: 1 / -1; }
     .game:not(.idle) .stats .fps b { font-size: clamp(1.4rem, 20cqmin, 2.6rem); }
@@ -100,5 +99,6 @@
     .game:not(.idle) .stats span:nth-child(3) { display: none; }
     .name { -webkit-line-clamp: 1; line-clamp: 1; font-size: clamp(.85rem, 8cqmin, 1.1rem); }
   }
-  @container game (max-height: 6rem) { .stats small, .time { display: none; } }
+  @container game (max-height: 6rem) { .time { display: none; } }
+  @container game (max-height: 5rem) { .stats small { display: none; } }
 </style>

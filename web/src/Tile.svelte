@@ -25,6 +25,17 @@
   const image = $derived(picture === missing || picture === 'none' ? '' : picture);
   // Known from before, so it is painted once and not first without its background.
   let read = $state<{ of: string; look: Look } | null>(null);
+  /** One that was there before anyone listened is read too, and one that never comes is asked for again. */
+  function seen(node: HTMLImageElement) {
+    let again = 0;
+    const look = () => {
+      if (!node.classList.contains('unread')) return;
+      if (node.complete && node.naturalWidth) node.dispatchEvent(new Event('load'));
+      else if (!node.complete && again++ < 2) { node.src = node.src; timer = setTimeout(look, 4000); }
+    };
+    let timer = setTimeout(look, 1200);
+    return { destroy: () => clearTimeout(timer) };
+  }
   const look = $derived(read?.of === image ? read.look : (looks.get(image) ?? null));
   // A colour someone chose always wins; an app icon otherwise picks its own background.
   const background = $derived(color ? (color === 'white' ? '#fff' : gradient(color)) : image ? (plates[own ? '' : site] ?? look?.bg ?? 'transparent') : gradient(colorFor(id)));
@@ -33,7 +44,7 @@
 
 <button class="tile" data-sort={sort} aria-pressed={pressed} class:busy class:armed class:live onclick={() => { tap(); onclick(); }}>
   <span class="square" class:full={look?.full && !color} style:background={background} style:color={ink}>
-    {#if image}<img src={image} alt="" class:unread={!look} onload={(e) => { const l = looks.get(image) ?? iconBackground(e.currentTarget as HTMLImageElement); looks.set(image, l); read = { of: image, look: l }; }} onerror={() => (missing = picture)} />{:else if picture}<b class="letter">{[...name.trim()][0]?.toUpperCase() ?? ''}</b>{:else if Icon}<Icon />{/if}
+    {#if image}<img src={image} alt="" use:seen class:unread={!look} onload={(e) => { const l = looks.get(image) ?? iconBackground(e.currentTarget as HTMLImageElement); looks.set(image, l); read = { of: image, look: l }; }} onerror={() => (missing = picture)} />{:else if picture}<b class="letter">{[...name.trim()][0]?.toUpperCase() ?? ''}</b>{:else if Icon}<Icon />{/if}
   </span>
   <span class="name">{name}</span>
 </button>

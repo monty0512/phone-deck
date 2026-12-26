@@ -1,4 +1,3 @@
-import { inside, type Form, type Page } from '../../shared/layout.ts';
 import type { CalendarView, Snapshot } from '../../shared/types.ts';
 
 /** What matters most right now: a meeting about to start or going on, the game, the music, or simply the time. */
@@ -12,5 +11,3 @@ export function heroOf(s: Snapshot, view: CalendarView | null, now: number): Her
   if (s.game) return 'game';
   return s.media?.title && (s.media.playing || (heard && now - heard < pause)) ? 'music' : 'clock';
 }
-/** Whether a page already shows the music, so nothing else has to. */
-export const showsMusic = (p: Page | undefined, form: Form, hero: Hero) => !!p && inside(p[form]).some((w) => w.type === 'media' || w.type === 'player' || (w.type === 'now' && hero === 'music'));

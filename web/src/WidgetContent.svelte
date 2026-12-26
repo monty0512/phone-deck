@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Check from '@tabler/icons-svelte/icons/check';
+  import Plus from '@tabler/icons-svelte/icons/plus';
   import type { WindowInfo } from '../../shared/desk.ts';
   import type { Placed } from '../../shared/layout.ts';
   import { api } from './api.ts';
@@ -15,9 +17,9 @@
   interface Props {
     w: Placed; t: T; lang: string; groups: { id: string; name: string; buttons: { id: string; name: string }[] }[]; disks: string[];
     /** The apps with sound now. */ sounds?: { id: string; name: string }[];
-    /** On the phone the folder of the PC is not chosen. */ onphone?: boolean; edit: (patch: Partial<Placed>, key?: string) => void;
+    /** On the phone the folder of the PC is not chosen. */ onphone?: boolean; /** Of one that has several tabs, the one in sight. */ part?: string; edit: (patch: Partial<Placed>, key?: string) => void;
   }
-  let { w, t, lang, groups, disks, sounds = [], onphone = false, edit }: Props = $props();
+  let { w, t, lang, groups, disks, sounds = [], onphone = false, part = '', edit }: Props = $props();
 
   const feedSuggestions: [string, string][] = [
     ['BBC Mundo', 'https://feeds.bbci.co.uk/mundo/rss.xml'], ['El País', 'https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada'],
@@ -38,13 +40,13 @@
   const putNews = (n: NewsChoice) => edit({ look: w.look === 'here' ? '' : w.look, source: writeNews(n) });
 </script>
 
-{#snippet chips(label: string, options: [string, string][], on: (id: string) => boolean, pick: (id: string) => void, off: (id: string) => boolean = () => false)}
-  <div class="field"><span>{label}</span><div class="chips">{#each options as [id, name] (id)}<button type="button" aria-pressed={on(id)} disabled={off(id)} onclick={() => pick(id)}>{name}</button>{/each}</div></div>
+{#snippet chips(label: string, options: [string, string][], on: (id: string) => boolean, pick: (id: string) => void, many = false, off: (id: string) => boolean = () => false)}
+  <div class="field">{#if label}<span>{label}</span>{/if}<div class="ticks">{#each options as [id, name] (id)}<button type="button" aria-pressed={on(id)} disabled={off(id)} onclick={() => pick(id)}><span>{name}</span>{#if on(id)}<Check size="1.1em" />{:else if many}<Plus size="1.1em" />{/if}</button>{/each}</div></div>
 {/snippet}
 {#snippet several(label: Key, options: [string, string][], usual: string[], most: number)}
   {@const chosen = w.source.split(',').filter(Boolean)}
   {@const on = chosen.length ? chosen : usual}
-  {@render chips(t(label), options, (id) => on.includes(id), (id) => edit({ source: (on.includes(id) ? on.filter((x) => x !== id) : [...on, id]).join(',') }), (id) => !on.includes(id) && on.length >= most)}
+  {@render chips(t(label), options, (id) => on.includes(id), (id) => edit({ source: (on.includes(id) ? on.filter((x) => x !== id) : [...on, id]).join(',') }), true, (id) => !on.includes(id) && on.length >= most)}
 {/snippet}
 {#snippet one(label: string, options: [string, string][])}{@render chips(label, options, (id) => w.source === id, (id) => edit({ source: id }))}{/snippet}
 
@@ -74,11 +76,15 @@
     <small>{t('sportsHelp')}</small>
   {:else if w.type === 'news'}
     {@const c = readNews(w)}
-    {@render chips(t('newsTabs'), sections.map((s) => [s, t(`news_${s}` as Key)]), (s) => c.sections.includes(s as never), (s) => putNews(switchNews(c, { section: s as never }, lang)))}
-    {@render chips(t('newsOutlets'), outletsOf(lang).map((o) => [o.id, o.name]), (o) => !c.off.includes(o), (o) => putNews(switchNews(c, { outlet: o }, lang)))}
-    <label class="field"><span>{t('newsFeeds')}</span><textarea rows="3" maxlength="2000" value={w.text} placeholder="https://…/rss.xml" oninput={(e) => edit({ text: e.currentTarget.value }, 'text')}></textarea></label>
-    {@render chips(t('newsSuggest'), feedSuggestions.map(([name, url]) => [url, name]), (url) => w.text.includes(url), (url) => edit({ text: w.text.includes(url) ? w.text.split(/\s+/).filter((x) => x && x !== url).join('\n') : [w.text.trim(), url].filter(Boolean).join('\n') }))}
+    {#if part === 'topics'}
+    {@render chips('', sections.map((s) => [s, t(`news_${s}` as Key)]), (s) => c.sections.includes(s as never), (s) => putNews(switchNews(c, { section: s as never }, lang)), true)}
+    {:else if part === 'outlets'}
+    {@render chips('', outletsOf(lang).map((o) => [o.id, o.name]), (o) => !c.off.includes(o), (o) => putNews(switchNews(c, { outlet: o }, lang)), true)}
+    {:else}
     <label class="row"><span>{t('newsHere')}</span><input type="checkbox" role="switch" checked={c.here} onchange={(e) => putNews({ ...c, here: e.currentTarget.checked })} /></label>
+    <label class="field"><span>{t('newsFeeds')}</span><textarea rows="3" maxlength="2000" value={w.text} placeholder="https://…/rss.xml" oninput={(e) => edit({ text: e.currentTarget.value }, 'text')}></textarea></label>
+    {@render chips(t('newsSuggest'), feedSuggestions.map(([name, url]) => [url, name]), (url) => w.text.includes(url), (url) => edit({ text: w.text.includes(url) ? w.text.split(/\s+/).filter((x) => x && x !== url).join('\n') : [w.text.trim(), url].filter(Boolean).join('\n') }), true)}
+    {/if}
   {:else if w.type === 'home'}
     <label class="field"><span>{t('homeButtons')}</span><textarea rows="4" maxlength="400" value={w.text} placeholder={`${t('homeLights')}\n${t('homeTv')}\n${t('homeAir')}`} oninput={(e) => edit({ text: e.currentTarget.value }, 'text')}></textarea></label>
     <small>{t('homeHelp')}</small>
@@ -112,11 +118,15 @@
   .field > span:first-child { color: var(--muted); }
   input:not([type]), textarea { min-height: 42px; width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); padding: 8px 12px; background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); font: inherit; }
   textarea { resize: vertical; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chips button, .try { flex: none; min-height: 38px; border: 0; border-radius: var(--pill); padding: 5px 14px; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; font-size: .9rem; }
-  .chips button:not(:focus-visible) { outline: 0; }
-  .chips [aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--accent); font-weight: 600; }
-  .chips button:disabled { opacity: .45; }
+  .try { flex: none; min-height: 38px; border: 0; border-radius: var(--pill); padding: 5px 14px; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; font-size: .9rem; }
+  .ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9.2rem, calc(50% - 4px)), 1fr)); gap: 7px; }
+  .ticks button { min-width: 0; min-height: 42px; border: 0; border-radius: calc(12px * var(--round)); padding: 6px 9px 6px 11px; display: flex; align-items: center; justify-content: space-between; gap: 4px; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; font-size: .86rem; line-height: 1.15; text-align: left; }
+  .ticks button > span { min-width: 0; overflow-wrap: anywhere; }
+  .ticks button > :global(svg) { flex: none; color: var(--muted); }
+  .ticks button:not(:focus-visible) { outline: 0; }
+  .ticks [aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 26%, transparent); font-weight: 600; }
+  .ticks [aria-pressed='true'] > :global(svg) { color: var(--accent); }
+  .ticks button:disabled { opacity: .45; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; max-width: 24rem; }
   .try { align-self: flex-start; }
   small { color: var(--muted); }

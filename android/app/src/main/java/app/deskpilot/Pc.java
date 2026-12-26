@@ -73,6 +73,19 @@ final class Pc {
         prefs.edit().putString("pcs", a.toString()).putString("current", pc.address()).apply();
     }
 
+    // ---- The names given to the PCs on this phone; on the PCs themselves nothing changes ----
+
+    private static JSONObject names(SharedPreferences prefs) { try { return new JSONObject(prefs.getString("pcNames", "{}")); } catch (JSONException e) { return new JSONObject(); } }
+
+    static String called(SharedPreferences prefs, String id, String name) { String own = names(prefs).optString(id); return own.isEmpty() ? name : own; }
+
+    /** An empty one gives it back its own. */
+    static synchronized void call(SharedPreferences prefs, String id, String name) {
+        String clean = name.replaceAll("\\p{Cntrl}", " ").trim();
+        if (clean.length() > 24) clean = clean.substring(0, 24).trim();
+        try { prefs.edit().putString("pcNames", names(prefs).put(id, clean.isEmpty() ? null : clean).toString()).apply(); } catch (JSONException ignored) { }
+    }
+
     static void forget(SharedPreferences prefs, Pc pc) {
         JSONArray a = new JSONArray();
         try {
