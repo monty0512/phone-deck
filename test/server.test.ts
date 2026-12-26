@@ -427,7 +427,7 @@ test('live readings arrive, a process can be closed, and removing the device cut
   const ended = new Promise<void>((done) => child.on('exit', () => done()));
   const started = (await (app as any).sampler.platform.procs()).find((p: any) => p.pid === child.pid).started;
   const kill = (body: unknown) => call('panel', 'POST', '/api/kill', body, { cookie });
-  assert.equal((await kill({ pid: child.pid, started: started - 1 })).body.result, 'gone');
+  assert.equal((await kill({ pid: child.pid, started: started - 5000 })).body.result, 'gone');
   assert.equal((await kill({ pid: process.pid, started: 0 })).body.result, 'gone');
   assert.equal((await kill({ pid: -1, started })).status, 400);
   await call('admin', 'PATCH', '/api/admin/settings', { allowKill: false });

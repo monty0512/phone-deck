@@ -34,7 +34,7 @@ import { canAnswer, isCells, readKept, readPages, reorder, arrange } from './pag
 import { isAllowed, localAddresses, originOf, wakeAddresses } from './network.ts';
 import { describeAgent, findDevice, newDeviceKey, PairingCode } from './pairing.ts';
 import { programName } from './desktop.ts';
-import { protectedNames, Sampler } from './sampler.ts';
+import { protectedNames, sameStart, Sampler } from './sampler.ts';
 import { searchCity } from './weather.ts';
 import { MarketWatch, searchSymbols } from './market.ts';
 import { Notices } from './notices.ts';
@@ -778,7 +778,7 @@ export class App {
       const { pid, started } = await readJson(req);
       if (!Number.isInteger(pid) || pid <= 0 || !Number.isFinite(started)) throw new HttpError(400, 'bad-process');
       const app = (await this.windowed()).find((a) => a.pid === pid);
-      if (!app || app.started !== started) return send(res, 200, { result: 'gone' });
+      if (!app || !sameStart(app.started, started)) return send(res, 200, { result: 'gone' });
       return send(res, 200, { result: (await this.sampler.desktop.closeApp(pid)) ? 'ok' : 'failed' });
     }
     // A panel can put the pages and the buttons in another order; it can take some out too, but never sees or changes what they do.

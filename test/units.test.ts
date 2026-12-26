@@ -10,7 +10,7 @@ import { defaults, Store, mergeConnection, mergeSettings } from '../agent/config
 import { isAllowed, originOf } from '../agent/network.ts';
 import { findDevice, newDeviceKey, PairingCode } from '../agent/pairing.ts';
 import { parseNvidia } from '../agent/platform.ts';
-import { protectedNames, topProcesses } from '../agent/sampler.ts';
+import { protectedNames, sameStart, topProcesses } from '../agent/sampler.ts';
 
 test('a pairing code works once', () => {
   const p = new PairingCode();
@@ -67,6 +67,10 @@ test('GPU readings tolerate unsupported values', () => {
   assert.equal(g?.fan, null);
   assert.equal(g?.vramTotal, 12288 * 1048576);
   assert.equal(parseNvidia('No devices were found'), null);
+});
+
+test('a process is the same one though its start is rounded, where the system rounds it', () => {
+  assert.deepEqual([sameStart(5000, 6000, 'darwin'), sameStart(6000, 5000, 'linux'), sameStart(5000, 7000, 'darwin'), sameStart(5000, 5001, 'win32'), sameStart(5000, 5000, 'win32')], [true, true, false, false, true]);
 });
 
 test('process use is a share of the whole CPU, and a reused id starts from zero', () => {

@@ -54,6 +54,9 @@ function osName(): string {
 }
 
 /** Reads the computer only while at least one panel is watching. */
+/** Whether both say the same start: ps on a Mac or Linux gives whole seconds, and may round the same one either way. */
+export const sameStart = (a: number, b: number, system: string = process.platform): boolean => Math.abs(a - b) <= (system === 'win32' ? 0 : 1000);
+
 export class Sampler {
   readonly platform = createPlatform();
   readonly desktop = createDesktop();
@@ -209,7 +212,7 @@ export class Sampler {
   /** Ends a process only if that id still belongs to the one the panel showed. */
   async kill(pid: number, started: number): Promise<'ok' | 'gone' | 'protected' | 'failed'> {
     const p = ((await this.platform.procs()) ?? []).find((x) => x.pid === pid);
-    if (!p || p.started !== started) return 'gone';
+    if (!p || !sameStart(p.started, started)) return 'gone';
     if (pid <= 4 || pid === process.pid || pid === process.ppid || protectedNames.test(p.name)) return 'protected';
     try { process.kill(pid); return 'ok'; } catch { return 'failed'; }
   }
