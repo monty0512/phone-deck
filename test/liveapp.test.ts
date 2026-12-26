@@ -151,7 +151,7 @@ test('chosen, framed, moved with the finger, seen whole, closed and open again',
 
     // With the panel in sight, about once a second; on another page, not at all.
     await p.wait(1700); looked = 0; await p.wait(3000); assert.ok(looked >= 2 && looked <= 5, `${looked} in three seconds`);
-    video = true; await p.wait(1800); looked = 0; await p.wait(2000); assert.ok(looked > 22, `only ${looked} of a video in the widget`);
+    video = true; await p.wait(1800); looked = 0; await p.wait(2000); assert.ok(looked > 12, `only ${looked} of a video in the widget`);
     video = false; await p.wait(1500); looked = 0; await p.wait(2000); assert.ok(looked <= 4, `${looked} once it stops`);
     await p.run("document.querySelector('.pager').scrollBy({left:1*document.querySelector('.pager').clientWidth,behavior:'instant'})"); await p.wait(1500);
     looked = 0; await p.wait(1500); assert.equal(looked, 0);

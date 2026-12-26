@@ -60,7 +60,7 @@ for (const size of [[850, 390], [390, 800]] as [number, number][]) test(`games b
     assert.deepEqual(pc.asked, ['POST /api/games {"id":"riot:t.live"}']);
     // Held: its own picture, tall whatever it was, and back.
     const [x, y] = await p.run<[number, number]>("(()=>{const r=document.querySelector('.games .box').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()");
-    await p.touch('touchStart', x, y); await p.wait(600); await p.touch('touchEnd'); await until("document.querySelector('.pop input[type=file]')"); await p.wait(200); await shot('games-own');
+    await p.touch('touchStart', x, y); await p.wait(1200); await p.touch('touchEnd'); await until("document.querySelector('.pop input[type=file]')"); await p.wait(200); await shot('games-own');
     assert.equal(pc.asked.length, 1, 'holding does not open it');
     await p.run(`(async()=>{const c=document.createElement('canvas');c.width=400;c.height=200;c.getContext('2d').fillStyle='#2a8';c.getContext('2d').fillRect(0,0,400,200);const b=await new Promise(r=>c.toBlob(r)),d=new DataTransfer();d.items.add(new File([b],'a.png',{type:'image/png'}));const i=document.querySelector('.pop input[type=file]');i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}))})()`);
     await until("document.querySelector('.games .box img.full')&&document.querySelector('.pop .look img.full')?.naturalWidth"); assert.deepEqual(await p.run("(i=>[i.naturalWidth,i.naturalHeight])(document.querySelector('.pop .look img.full'))"), [300, 450]);

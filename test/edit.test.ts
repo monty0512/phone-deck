@@ -32,6 +32,8 @@ for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`all of 
   const undo = async () => { await p.run("[...document.querySelectorAll('.editor header button')].find(b=>b.textContent.trim()==='Deshacer').click()"); await p.wait(150); };
   /** Everything that is not in a bar that slides is whole on the screen. */
   const whole = async (where: string) => assert.deepEqual(await p.run("(()=>{const b=document.querySelector('.pop').getBoundingClientRect();return [...document.querySelectorAll('.pop .low > button,.pop .close,.pop .pull,.pop [data-size],.pop .forms')].filter(e=>{const r=e.getBoundingClientRect();return r.width<20||r.left<b.left||r.right>b.right+1||r.top<b.top||r.bottom>b.bottom+1}).map(e=>e.className+e.textContent.trim())})()"), [], where);
+  /** Once nothing slides to its place any more, which takes longer on a slow machine. */
+  const still = async () => { await until("!document.getAnimations().some(a=>a.playState==='running'&&a.effect?.getComputedTiming().iterations!==Infinity)"); await p.wait(60); };
   const cell = (x: string) => `.editor .screens [data-id=${x}]`;
   try {
     pc.show(pages); await p.size(...size); await p.open(pc.url); await until("document.querySelector('.pager article.cell')");
@@ -51,10 +53,12 @@ for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`all of 
     await click('.pop [data-size=medium]'); assert.match(await sizeOf(), /^4 columnas x 2 filas$/); await click('.pop [data-size=full]'); await shot('custom-full'); await whole('full'); assert.match(await p.run("document.querySelector('.pop .said').textContent"), /propia pantalla/);
     await click('.pop [data-size=large]'); assert.equal(await places(), was, 'whoever made room is back where it was');
     // Pulled from its corner, it grows right there.
+    await still();
     const [hx, hy] = await p.run<[number, number]>("(()=>{const r=document.querySelector('.pop .pull').getBoundingClientRect();return [r.right-5,r.bottom-5]})()"), one = await p.run<number>("(()=>{const r=document.querySelector('.pop .pull').getBoundingClientRect();return r.height/4})()");
     await p.touch('touchStart', hx, hy); for (let i = 1; i <= 6; i++) { await p.touch('touchMove', hx, hy - one * 2 * i / 6); await p.wait(20); } await shot('custom-pull'); await p.touch('touchEnd'); await p.wait(150); assert.match(await sizeOf(), /^4 columnas x 2 filas$/);
     // Pulled from its left side, its right one stays where it was; and from above, its foot.
     await click('.pop [data-size=large]');
+    await still();
     const box = () => p.run<number[]>("(()=>{const r=document.querySelector('.pop .pull').getBoundingClientRect();return [r.left,r.top,r.right,r.bottom].map(Math.round)})()"), b0 = await box(), wide = (b0[2] - b0[0]) / 4;
     await p.touch('touchStart', b0[0] + 5, (b0[1] + b0[3]) / 2); for (let i = 1; i <= 6; i++) { await p.touch('touchMove', b0[0] + 5 + wide * 2 * i / 6, (b0[1] + b0[3]) / 2); await p.wait(20); } await p.touch('touchEnd'); await p.wait(150);
     const b1 = await box(); assert.match(await sizeOf(), /^2 columnas x 4 filas$/); assert.ok(Math.abs(b1[2] - b0[2]) < 3 && b1[0] > b0[0] + wide, 'the right side stays'); await shot('custom-left');

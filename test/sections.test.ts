@@ -41,6 +41,8 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
   const click = async (css: string) => { await until(`document.querySelector(${JSON.stringify(css)})`); await p.run(`document.querySelector(${JSON.stringify(css)}).click()`); await p.wait(550); };
   const names = () => p.run<string[]>("[...document.querySelectorAll('.editor nav .row button')].map(b=>b.getAttribute('aria-label').replace('Opciones de ',''))");
   const now = () => p.run<string>("document.querySelector('.editor nav .row [aria-current]').getAttribute('aria-label').replace('Opciones de ','')");
+  /** The screen slides there: on a slow machine it takes longer. */
+  const arrives = async (name: string) => { for (let i = 0; i < 60 && (await now()) !== name; i++) await p.wait(80); assert.equal(await now(), name); await p.wait(120); };
   /** Everything there is to touch, whole on the screen and not one over another. */
   const whole = async (where: string) => assert.deepEqual(await p.run(`(()=>{const all=[...document.querySelectorAll('.editor header button,.editor .plus,.editor nav [aria-current],.pop button:not(.icons *),.pop input')].filter(b=>b.offsetParent).map(b=>[b.textContent.trim()||b.ariaLabel,b.getBoundingClientRect()]);const out=all.filter(([,r])=>r.left<-1||r.right>innerWidth+1||r.top<-1||r.bottom>innerHeight+1).map(([n])=>n);const top=all.filter(([,r])=>r.top<50);top.forEach(([n,a],i)=>top.slice(i+1).forEach(([m,b])=>{if(a.left<b.right-1&&b.left<a.right-1&&!document.querySelector('.pop'))out.push(n+' over '+m)}));return out})()`), [], where);
   try {
@@ -49,15 +51,15 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
     assert.deepEqual(await names(), ['Uno', 'Dos', 'Tres']);
     // By its icon, and with the arrows screen by screen; there is none before the first or after the last.
     assert.equal(await p.run("!!document.querySelector('.editor .turn.left')"), false);
-    await click('.editor nav .row button:nth-child(3)'); assert.equal(await now(), 'Tres'); assert.equal(await p.run("!!document.querySelector('.editor .turn.right')"), false);
-    await click('.editor .turn.left'); assert.equal(await now(), 'Dos'); await click('.editor .turn.left'); assert.equal(await now(), 'Uno');
+    await click('.editor nav .row button:nth-child(3)'); await arrives('Tres'); assert.equal(await p.run("!!document.querySelector('.editor .turn.right')"), false);
+    await click('.editor .turn.left'); await arrives('Dos'); await click('.editor .turn.left'); await arrives('Uno');
     // One screen of several becomes a section of its own.
     const many = await p.run<number>("document.querySelectorAll('.editor .screens>section').length") - 2;
     if (many > 1) {
       await click('.editor nav [aria-current]'); await until("document.querySelector('.pop [data-split]')"); await shot('menu'); await whole('menu');
-      await click('.pop [data-split]'); assert.deepEqual(await names(), ['Uno', 'Uno 2', 'Dos', 'Tres']); assert.equal(await now(), 'Uno 2');
+      await click('.pop [data-split]'); assert.deepEqual(await names(), ['Uno', 'Uno 2', 'Dos', 'Tres']); await arrives('Uno 2');
       await p.run("(()=>{const i=document.querySelector('.pop input');i.value='Reloj';i.dispatchEvent(new Event('input',{bubbles:true}))})()"); await click('.pop [data-icon=plane]'); await shot('named'); await click('.pop .close');
-      assert.equal(await now(), 'Reloj');
+      await arrives('Reloj');
       for (let i = 0; i < 3; i++) await click('.editor .back-one');
       assert.deepEqual(await names(), ['Uno', 'Dos', 'Tres']);
     }
@@ -66,23 +68,27 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
     await click('.pop [data-way=blank]'); await until("document.querySelector('.pop .icons')"); await p.run("(()=>{const i=document.querySelector('.pop input');i.value='Mía';i.dispatchEvent(new Event('input',{bubbles:true}))})()"); await shot('new'); await whole('new'); await click('.pop [data-done]');
     // Its name and icon, and then every place there is, to be touched.
     assert.ok(await p.run<number>("document.querySelectorAll('.editor .screens>section:last-child button.hole').length") >= 24); await shot('squares');
-    assert.equal(await now(), 'Mía'); await click('.editor nav .row button:first-child'); assert.deepEqual(await names(), ['Uno', 'Dos', 'Tres', 'Mía']); await click('.editor nav .row button:last-of-type');
+    await arrives('Mía'); await click('.editor nav .row button:first-child'); assert.deepEqual(await names(), ['Uno', 'Dos', 'Tres', 'Mía']); await click('.editor nav .row button:last-of-type');
     await click('.editor .plus'); await click('.pop [data-way=widget]'); await until("document.querySelector('.pop .offer .show')"); await click('.pop .offer .show'); if (await p.run("!!document.querySelector('.pop .close')")) await click('.pop .close');
     assert.equal(await p.run("document.querySelectorAll('.editor .screens>section:last-child article').length"), 1); await click('.edits .x');
     // A ready one.
     await click('.editor .plus'); await click('.pop [data-way=ready]'); await click('.pop [data-ready=pg_sound]'); await click('.pop .head .pill'); await click('.pop .step'); await click('.pop .close');
-    assert.equal(await now(), 'Sonido'); await shot('ready');
+    await arrives('Sonido'); await shot('ready');
     // Held, an icon goes to another place; and the menu takes a section away.
     const at = (n: number) => p.run<[number, number]>(`(()=>{const r=document.querySelector('.editor nav .row button:nth-child(${n})').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`);
+    /** Once the row turns no more, to take one where it is. */
+    const rest = async () => { const spots = () => p.run<string>("[...document.querySelectorAll('.editor nav .row button')].map(b=>Math.round(b.getBoundingClientRect().left)).join()"); for (let i = 0, a = ''; i < 40; i++) { const b = await spots(); if (a === b) return; a = b; await p.wait(120); } };
+    await rest();
     const [x, y] = await at(1);
     // Until the place waiting for it is the second.
     const before = () => p.run<number>("(()=>{const g=document.querySelector('.editor nav .gap').getBoundingClientRect(),c=g.left+g.width/2;return [...document.querySelectorAll('.editor nav .row button:not(.held)')].filter(b=>{const r=b.getBoundingClientRect();return r.left+r.width/2<c}).length})()");
-    await p.touch('touchStart', x, y); await p.wait(650); for (let i = 1; i <= 20 && await before() < 1; i++) { await p.touch('touchMove', x + i * 6, y); await p.wait(150); } await shot('order'); await p.touch('touchEnd'); await p.wait(500);
+    await p.touch('touchStart', x, y); await until("document.querySelector('.editor nav .gap')"); await p.wait(300); for (let i = 1; i <= 20 && await before() < 1; i++) { await p.touch('touchMove', x + i * 6, y); await p.wait(150); } await shot('order'); await p.touch('touchEnd'); await p.wait(500);
     assert.deepEqual((await names()).slice(0, 2), ['Dos', 'Uno']);
+    await rest();
     const [cx, cy] = await p.run<[number, number]>("(()=>{const r=document.querySelector('.editor nav [aria-current]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()");
     // Up to the middle of the screen, the bin takes it whole.
-    const was = await names(); await p.touch('touchStart', cx, cy); await p.wait(450); for (let i = 1; i <= 8; i++) { await p.touch('touchMove', cx + (size[0] / 2 - cx) * i / 8, cy + (size[1] * .42 - cy) * i / 8); await p.wait(20); } await shot('bin'); await p.touch('touchEnd'); await p.wait(400);
-    assert.equal((await names()).length, was.length - 1); await click('.undo button'); assert.deepEqual(await names(), was);
+    const was = await names(); await p.touch('touchStart', cx, cy); await until("document.querySelector('.editor nav .gap')"); await p.wait(100); for (let i = 1; i <= 8; i++) { await p.touch('touchMove', cx + (size[0] / 2 - cx) * i / 8, cy + (size[1] * .42 - cy) * i / 8); await p.wait(20); } await shot('bin'); await p.touch('touchEnd'); await p.wait(400);
+    assert.equal((await names()).length, was.length - 1); await click('.undo button'); assert.deepEqual(await names(), was); await rest();
     await p.touch('touchStart', cx, cy); await p.wait(40); await p.touch('touchEnd'); await click('.pop [data-drop]'); assert.deepEqual(await names(), ['Dos', 'Uno', 'Tres', 'Mía']);
     await click('.editor header > .soft'); await until("document.querySelector('.editor header .hint')"); await shot('leaving'); await whole('leaving');
     await click('.editor header .go'); await until("!document.querySelector('.editor')");
@@ -91,7 +97,7 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
     // One made in the list of sections goes on to its places too.
     await p.run("dispatchEvent(new CustomEvent('config-open',{detail:'pages'}))"); await click('.sheet .foot > .soft'); await click('.pop [data-way=blank]'); const puts = () => pc.asked.filter((x) => x.startsWith('PUT /api/edit/pages')), had = puts().length; await click('.pop [data-done]');
     for (let i = 0; i < 30 && puts().length === had; i++) await p.wait(50);
-    pc.show(JSON.parse(puts().at(-1)!.slice('PUT /api/edit/pages '.length))); await until("document.querySelector('.editor .screens>section:last-child button.hole')"); await p.wait(400); assert.equal(await now(), 'Sección nueva'); await shot('from-list');
+    pc.show(JSON.parse(puts().at(-1)!.slice('PUT /api/edit/pages '.length))); await until("document.querySelector('.editor .screens>section:last-child button.hole')"); await p.wait(400); await arrives('Sección nueva'); await shot('from-list');
     assert.deepEqual(p.errors, []);
   } finally { await p.stop(); pc.stop(); }
 });

@@ -16,6 +16,8 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
   const names = () => p.run<string[]>("[...document.querySelectorAll('.wheel [data-sort] .who span')].map(x=>x.textContent)");
   const mid = () => p.run<string>("document.querySelector('.wheel .mid').dataset.sort ?? '+'");
   const spot = (css: string) => p.run<[number, number]>(`(()=>{const r=document.querySelector(${JSON.stringify(css)}).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/3]})()`);
+  /** Once the row slides no more, to touch a card where it is. */
+  const rest = async (css: string) => { for (let i = 0, a = ''; i < 40; i++) { const b = String(await spot(css)); if (a === b) return; a = b; await p.wait(120); } };
   const finger = (type: string, x: number, y: number) => p.cdp('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   const inside = async (name: string) => assert.deepEqual(await p.run(`(()=>{const b=document.querySelector('.pop').getBoundingClientRect(),y=document.querySelector('.pop .body');return [b.top>=0,b.bottom<=innerHeight,y.scrollHeight<=y.clientHeight+1,[...document.querySelectorAll('.pop .head *')].every(e=>e.getBoundingClientRect().right<=b.right+1)]})()`), [true, true, true, true], name);
   const saved = () => JSON.parse(pc.asked.findLast((x) => x.startsWith('PUT /api/edit/pages'))!.slice('PUT /api/edit/pages '.length)) as Page[];
@@ -34,7 +36,7 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
     await click('.wheel [data-sort=c] .open'); await until("!document.querySelector('.wheel')"); await until("document.querySelector('.where').textContent.includes('Tres')");
     // Editing: put in order by holding one.
     await click('.where'); await click('[data-edit]'); await p.wait(400); assert.equal(await mid(), 'c'); await inside('edit'); await shot('edit');
-    const lift = async (css: string, to: [number, number][], name = '') => { const [hx, hy] = await spot(css); await finger('touchStart', hx, hy); await p.wait(400); for (const [tx, ty] of to) { for (let i = 1; i <= 8; i++) { await finger('touchMove', hx + (tx - hx) * i / 8, hy + (ty - hy) * i / 8); await p.wait(25); } await p.wait(250); } if (name) await shot(name); await finger('touchEnd', 0, 0); await p.wait(500); };
+    const lift = async (css: string, to: [number, number][], name = '') => { await rest(css); const [hx, hy] = await spot(css); await finger('touchStart', hx, hy); await p.wait(700); for (const [tx, ty] of to) { for (let i = 1; i <= 8; i++) { await finger('touchMove', hx + (tx - hx) * i / 8, hy + (ty - hy) * i / 8); await p.wait(25); } await p.wait(250); } if (name) await shot(name); await finger('touchEnd', 0, 0); await p.wait(500); };
     const [cx, cy] = await spot('.wheel .mid'); await lift('.wheel .mid .who', [[Math.max(75, cx - wide * .75), cy + 20]]);
     assert.deepEqual(await names(), ['Uno', 'Tres', 'Dos', 'Cuatro']);
     // To the round bin, and back.
