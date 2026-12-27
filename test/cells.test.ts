@@ -6,7 +6,7 @@ import { isCells, readPages } from '../agent/pages.ts';
 import { allPages, homePage, place, type Cells, type Page, type Placed } from '../shared/layout.ts';
 import { cellSizes, cellsFor, fitPage, fitPages, formFor } from '../web/src/cells.ts';
 import { drawn } from '../web/src/screens.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`';
@@ -77,18 +77,21 @@ test('only good cells are kept', () => {
   assert.deepEqual(readPages([{ ...homePage(), grid: { tablet: [14, 10, 10, 16], other: 1 } } as never])[0].grid, { tablet: [14, 10, 10, 16] });
 });
 
-async function panel(width: number, height: number, first = '') {
+async function panel(width: number, height: number, first = '', pages?: Page[]) {
   const pc = await demo(), p = await openPage(`try{localStorage.tips='off';${first}}catch{}`);
-  const until = async (what: string) => { for (let i = 0; i < 80; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } assert.fail(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 80 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } assert.fail(`never: ${what}`); };
   const shot = async (name: string) => { if (process.env.SHOTS) fs.writeFileSync(`${process.env.SHOTS}/cells-${name}-${width}.png`, await p.picture()); };
+  if (pages) pc.show(pages);
   await p.size(width, height); await p.open(pc.url);
   await until("document.querySelector('.pager article.cell')"); await p.wait(400);
   return { pc, p, until, shot, stop: async () => { await p.stop(); pc.stop(); } };
 }
 const cellsIn = (root: string) => `Object.fromEntries([...document.querySelectorAll('${root} article.cell')].map(c=>{const r=c.getBoundingClientRect();return [c.dataset.id??c.dataset.type,[Math.round(r.width),Math.round(r.height)]]}))`;
 
-for (const [width, height] of [[1280, 800], [960, 600], [1440, 960], [800, 1280], [851, 393]]) test(`pulling one widget changes only that one, ${width} × ${height}`, { skip, timeout: 90_000 }, async () => {
-  const { p, until, shot, stop } = await panel(width, height);
+/** With a gap below the one that is pulled; when there is none its neighbours make room (grow.test.ts). */
+const roomy = (): Page[] => { const all = (k: number, r: number): Placed[] => [['glance', 0, r], ['vitals', 4 * k, r / 2]].map(([type, x, h]) => ({ ...place(type as 'glance', type as 'glance', 4 * k, 2), h: h as number, at: { s: 0, x: x as number, y: 0, r }, up: { s: 0, x: x ? 4 : 0, y: 0, r, w: 4, h: h as number } })); return [{ id: 'home', name: '', fine: true, phone: all(1, 4), tablet: all(1.5, 8) }]; };
+for (const [width, height] of [[1280, 800], [960, 600], [1440, 960], [800, 1280], [851, 393]]) test(`with room, pulling one widget changes only that one, ${width} × ${height}`, { skip, timeout: 90_000 * patience }, async () => {
+  const { p, until, shot, stop } = await panel(width, height, '', roomy());
   try {
     assert.ok(await p.run("(()=>{const g=document.querySelector('.pager .grid');return g.scrollHeight<=g.clientHeight+1})()"));
     await p.run("dispatchEvent(new CustomEvent('config-open',{detail:'editor'}))");
@@ -113,7 +116,7 @@ for (const [width, height] of [[1280, 800], [960, 600], [1440, 960], [800, 1280]
   } finally { await stop(); }
 });
 
-for (const [width, height] of [[1280, 800], [851, 393], [393, 851]]) test(`the first time it says how the screen is divided, and the editor changes it, ${width} × ${height}`, { skip, timeout: 90_000 }, async () => {
+for (const [width, height] of [[1280, 800], [851, 393], [393, 851]]) test(`the first time it says how the screen is divided, and the editor changes it, ${width} × ${height}`, { skip, timeout: 90_000 * patience }, async () => {
   const { p, until, shot, stop } = await panel(width, height, 'if(!sessionStorage.on){localStorage.removeItem("screen");sessionStorage.on=1}');
   const click = (text: string, css: string) => p.run(`[...document.querySelectorAll('${css}')].find(b=>b.textContent.includes(${JSON.stringify(text)})).click()`);
   const grid = () => p.run<string>("(()=>{const s=document.querySelector('.pager .grid').style;return s.gridTemplateColumns.match(/\\d+/)[0]+'x'+s.gridTemplateRows.match(/\\d+/)[0]})()");

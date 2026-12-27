@@ -13,12 +13,12 @@ import { cellsFor, fitPage } from '../web/src/cells.ts';
 import { translator } from '../web/src/i18n.ts';
 import { shapeOf } from '../web/src/layout.ts';
 import { drawn } from '../web/src/screens.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 test('the ready pages fill one screen, have a name and are never added by themselves', () => {
   const all = readyPages();
-  assert.equal(readyIds.length, 12);
+  assert.equal(readyIds.length, 13);
   assert.equal(new Set(all.map((x) => x.page.id)).size, all.length);
   assert.deepEqual(readPages(all.map((x) => x.page)).map((p) => p.id), all.map((x) => x.page.id));
   for (const id of readyIds) {
@@ -59,9 +59,9 @@ test('a page is kept, goes in the backup and travels in a file', () => {
 });
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`', shots = process.env.SHOTS;
-for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) test(`a ready page is seen large, added, and one's own is kept, ${size.join(' × ')}`, { skip, timeout: 90_000 }, async () => {
+for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) test(`a ready page is seen large, added, and one's own is kept, ${size.join(' × ')}`, { skip, timeout: 90_000 * patience }, async () => {
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
-  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 60 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
   const shot = async (name: string) => { if (shots) fs.writeFileSync(`${shots}/${name}-${size[0]}.png`, await p.picture()); };
   const click = async (text: string, css: string) => { await p.run(`[...document.querySelectorAll('${css}')].find(b=>b.textContent.includes(${JSON.stringify(text)})).click()`); await p.wait(250); };
   try {

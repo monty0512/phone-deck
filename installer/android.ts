@@ -5,8 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { defaults } from '../agent/config.ts';
 import { workGroup } from '../agent/control.ts';
-import { livePage, morePages, oldPages } from '../shared/layout.ts';
+import { morePages, oldPages, sevenPages } from '../shared/layout.ts';
 import { table } from '../shared/actions.ts';
+import { basePages } from '../shared/designs.ts';
 import { starters, systems } from '../shared/systems.ts';
 
 const dir = path.resolve(import.meta.dirname, '..', 'android');
@@ -22,7 +23,7 @@ fs.cpSync(dist, path.join(assets, 'web'), { recursive: true, filter: (f) => !f.e
 const { settings, pages, control, ai, calendar, profiles } = defaults();
 // What the settings page needs to know of the parts a phone does not keep (yet).
 const aiForm = { claude: ai.claude, codex: ai.codex, answers: ai.answers, chat: ai.chat, tasks: ai.tasks, github: ai.github, copilotCredits: ai.copilotCredits, hasToken: false, hooks: false };
-fs.writeFileSync(path.join(assets, 'defaults.json'), JSON.stringify({ settings, pages, more: [...morePages(), livePage()], old: oldPages(), control, ai: aiForm, calendar, profiles: profiles.list,
+fs.writeFileSync(path.join(assets, 'defaults.json'), JSON.stringify({ settings, pages, more: morePages(), old: oldPages(), seven: sevenPages(), bases: Object.fromEntries(systems.map((s) => [s, basePages(s)])), control, ai: aiForm, calendar, profiles: profiles.list,
   // The buttons a Mac or a Linux PC starts with; Link.java adds the apps it has.
   starters, actions: Object.fromEntries(systems.map((s) => [s, table(s)])), work: Object.fromEntries((['es', 'en'] as const).map((lang) => [lang, { windows: workGroup(lang, 'windows'), mac: workGroup(lang, 'mac'), linux: workGroup(lang, 'linux') }])) }));
 // The PC's PowerShell window uses the same helper for volume, keys and icons as the installed Phone Deck.

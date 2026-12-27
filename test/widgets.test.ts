@@ -5,7 +5,7 @@ import { place, widgetTypes, type Page, type Placed, type WidgetType } from '../
 import { isMini, shapeOf } from '../web/src/layout.ts';
 import { minis, miniTypes } from '../web/src/minis.ts';
 import { drawn, putIn } from '../web/src/screens.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`';
@@ -16,7 +16,11 @@ test('what is added goes over the square that was touched, or to the next place 
   const list = [{ ...sized('a', 'vitals', 4, 2), at: { s: 0, x: 0, y: 0, r: 4 } }, { ...sized('b', 'media', 4, 4), at: { s: 0, x: 4, y: 0, r: 4 } }, { ...sized('c', 'volume', 1, 1), at: { s: 0, x: 0, y: 2, r: 4 } }];
   const goes = (w: number, h: number, x: number, y: number) => { const o = drawn(putIn(list, sized('n', 'mic', w, h), wide, 4, 0, x, y), wide, 4).flatMap((q, s) => q.spots.filter((v) => v.w.id === 'n').map((v) => [s, v.col - 1, v.row - 1, v.cols, v.rows]))[0]; return o; };
   assert.deepEqual(goes(1, 1, 2, 3), [0, 2, 3, 1, 1]); assert.deepEqual(goes(2, 2, 3, 3), [0, 2, 2, 2, 2]); assert.deepEqual(goes(4, 1, 2, 3), [0, 0, 3, 4, 1]);
-  assert.deepEqual(goes(4, 4, 2, 3), [1, 0, 0, 4, 4]);
+  // Those there make room for it on the same screen.
+  assert.deepEqual(goes(4, 4, 2, 3), [0, 4, 0, 4, 4]);
+  const full = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((x, i) => ({ ...sized(x, 'note', 2, 2), at: { s: 0, x: (i % 4) * 2, y: i > 3 ? 2 : 0, r: 4 } }));
+  // With nobody able to get smaller, on another one.
+  assert.deepEqual(drawn(putIn(full, sized('n', 'note', 2, 2), wide, 4, 0, 7, 3), wide, 4).map((q) => q.spots.length), [8, 1]);
 });
 
 test('33 widgets have a small face, and only they go below two by two', () => {
@@ -28,9 +32,9 @@ test('33 widgets have a small face, and only they go below two by two', () => {
 
 const pages: Page[] = [{ id: 'one', name: 'Uno', fine: true, tablet: [], phone: [sized('a', 'vitals', 4, 2), sized('b', 'media', 4, 4), sized('c', 'cpu', 1, 1), sized('d', 'volume', 1, 1), sized('e', 'net', 2, 1), sized('f', 'clock', 2, 1)] }];
 
-for (const size of [[844, 390], [390, 844]] as [number, number][]) test(`the widget gallery, ${size.join(' × ')}`, { skip, timeout: 90_000 }, async () => {
+for (const size of [[844, 390], [390, 844]] as [number, number][]) test(`the widget gallery, ${size.join(' × ')}`, { skip, timeout: 90_000 * patience }, async () => {
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
-  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 60 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
   const click = async (css: string) => { await until(`document.querySelector(${JSON.stringify(css)})`); await p.run(`document.querySelector(${JSON.stringify(css)}).click()`); await p.wait(150); };
   const act = async (text: string) => { await p.run(`[...document.querySelectorAll('.edits .act')].find(b=>b.textContent.trim()===${JSON.stringify(text)}).click()`); await p.wait(150); };
   const types = () => p.run<string[]>("[...document.querySelectorAll('.editor .screens article.cell')].map(c=>c.dataset.type)");

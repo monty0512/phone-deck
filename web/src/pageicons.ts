@@ -37,24 +37,26 @@ import Lyrics from '@tabler/icons-svelte/icons/microphone-2';
 import Gear from '@tabler/icons-svelte/icons/settings';
 import Star from '@tabler/icons-svelte/icons/sparkles-2';
 import Book from '@tabler/icons-svelte/icons/book';
+import House from '@tabler/icons-svelte/icons/smart-home';
 import Knob from '@tabler/icons-svelte/icons/volume';
 import Sunrise from '@tabler/icons-svelte/icons/sunrise';
 import Checks from '@tabler/icons-svelte/icons/checklist';
 import Plane from '@tabler/icons-svelte/icons/plane';
+import Case from '@tabler/icons-svelte/icons/briefcase';
 import Moon from '@tabler/icons-svelte/icons/moon';
 import Computers from '@tabler/icons-svelte/icons/devices';
 import type { Form, Page, PageIcon, WidgetType } from '../../shared/layout.ts';
 
 type Icon = typeof Home;
-const ofPage: Record<string, Icon> = { home: Home, system: Cpu, control: Sliders, ai: Robot, tasks: Tasks, market: Market, desk: Desktop, meetings: Video, music: Music, games: Gamepad, calendar: Calendar, news: News, liveApp: Windows, config: Gear,
-  pg_study: Book, pg_code: Terminal, pg_share: Files, pg_playing: Gamepad, pg_stream: Video, pg_sound: Knob, pg_concert: Lyrics, pg_morning: Sunrise, pg_team: Ball, pg_pending: Checks, pg_travel: Plane, pg_night: Moon };
+const ofPage: Record<string, Icon> = { home: Home, system: Cpu, perf: Cpu, control: Sliders, ai: Robot, tasks: Tasks, market: Market, desk: Desktop, meetings: Video, music: Music, games: Gamepad, calendar: Calendar, news: News, myday: Calendar, catchup: News, mypc: Desktop, liveApp: Windows, config: Gear,
+  pg_work: Case, pg_study: Book, pg_code: Terminal, pg_share: Files, pg_playing: Gamepad, pg_stream: Video, pg_sound: Knob, pg_concert: Lyrics, pg_morning: Sunrise, pg_team: Ball, pg_pending: Checks, pg_travel: Plane, pg_night: Moon };
 export const ofWidget: Record<WidgetType, Icon> = {
   clock: Clock, weather: Cloud, media: Music, pomodoro: Clock, note: Note, machine: Desktop, calendar: Calendar,
   cpu: Cpu, gpu: Cpu, mem: Cpu, net: Network, ping: Network, disk: Server, cpuChart: Cpu, gpuChart: Cpu, memDetail: Cpu, netChart: Network, disks: Server, procs: Tasks, tasks: Tasks, market: Market,
   button: Grid, buttons: Grid, mixer: Sliders, obs: Video, system: Sliders, profiles: Bolt, screens: Desktop, windows: Windows, timer: Clock, clipboard: Clipboard, files: Files, notes: Tasks,
   claude: Robot, copilot: Robot, codex: Robot, github: Github, agents: Terminal, ask: Bubble, usage: Chart,
   game: Gamepad, games: Gamepad, meeting: Video, discord: Mic, micMeter: Mic, visualizer: Music, chat: Gamepad,
-  speed: Gauge, status: Heartbeat, news: News, parcels: Package, sports: Ball, home: Home, translator: Language, frame: Photo, capture: Camera,
+  speed: Gauge, status: Heartbeat, news: News, parcels: Package, sports: Ball, home: Home, house: House, translator: Language, frame: Photo, capture: Camera,
   computers: Computers, lyrics: Lyrics, stack: Stack,
   now: Star, glance: Calendar, vitals: Heartbeat, player: Lyrics, config: Gear,
   volume: Music, mic: Mic, output: Music, lock: Gear, temp: Cpu, app: Windows, knob: Sliders,

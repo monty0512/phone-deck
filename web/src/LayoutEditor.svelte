@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type Spot = '' | 'pages' | 'theme' | 'add';
+  export type Spot = '' | 'pages' | 'add';
 </script>
 
 <script lang="ts">
@@ -10,6 +10,7 @@
   import Before from '@tabler/icons-svelte/icons/chevron-left';
   import After from '@tabler/icons-svelte/icons/chevron-right';
   import AddSheet from './AddSheet.svelte';
+  import NewSection from './NewSection.svelte';
   import Edges from './Edges.svelte';
   import PageStrip from './PageStrip.svelte';
   import SectionBar from './SectionBar.svelte';
@@ -20,6 +21,11 @@
   import Phone from '@tabler/icons-svelte/icons/device-mobile';
   import Tablet from '@tabler/icons-svelte/icons/device-tablet';
   import Plus from '@tabler/icons-svelte/icons/plus';
+  import RestoreSheet from './RestoreSheet.svelte';
+  import BeforeSheet from './BeforeSheet.svelte';
+  import Copies from '@tabler/icons-svelte/icons/copy';
+  import Bolt from '@tabler/icons-svelte/icons/bolt';
+  import type { System } from '../../shared/systems.ts';
   import PageGallery from './PageGallery.svelte';
   import { keepPage } from './kept.ts';
   import Rotate from '@tabler/icons-svelte/icons/rotate-2';
@@ -32,8 +38,8 @@
   import { joined, joins } from './join.ts';
   import { restyled } from './looks.ts';
   import WidgetGallery from './WidgetGallery.svelte';
-  import { builtIn, defaultPages, maxStack, place, turns, type Form, type Page, type Placed, type WidgetType } from '../../shared/layout.ts';
-  import type { DeviceScreen, Group } from '../../shared/types.ts';
+  import { builtIn, maxStack, place, turns, type Form, type Page, type Placed, type WidgetType } from '../../shared/layout.ts';
+  import type { DeviceScreen, Group, Lang } from '../../shared/types.ts';
   import { api, ApiError } from './api.ts';
   import Cell from './Cell.svelte';
   import type { Key, T } from './i18n.ts';
@@ -54,8 +60,8 @@
   import { cardStyle } from './theme.ts';
   import './widgets.css';
 
-  interface Props { saved: Page[]; device: string; groups: Group[]; online: number; lang: string; t: T; /** A type of widget to show ready to be turned on. */ seek?: string; /** The devices that use this design, as they measured themselves; the last one first. */ screens?: DeviceScreen[]; /** Kept by itself after each change; `more`: it goes on from the last time. */ save: (device: string, pages: Page[], more: boolean) => Promise<void>; steps: Steps; /** What of the phone is being changed when no widget is. */ spot?: Spot; /** To begin with. */ start?: string; onpage?: (id: string) => void; /** What to look for among the widgets. */ look?: string; /** Beside what a widget has: where what it shows is set up. */ about: Snippet<[WidgetType]>; /** The theme and the shape of things. */ dress: Snippet; /** More for the pages. */ whole: Snippet; /** Before the sizes of screen. */ lead: Snippet; onseek?: () => void; dirty: boolean }
-  let { saved, device, groups, online, lang, t, seek = '', screens: measured = [], save, steps, spot = $bindable(''), start = '', onpage, look = '', about, dress, whole, lead, onseek, dirty = $bindable() }: Props = $props();
+  interface Props { /** The designs of other PCs, to copy one here. */ others?: { name: string; pages: Page[] }[]; /** The system this design is for, for its base; '' for everyone's. */ system: System | ''; saved: Page[]; device: string; groups: Group[]; online: number; lang: string; t: T; /** A type of widget to show ready to be turned on. */ seek?: string; /** The devices that use this design, as they measured themselves; the last one first. */ screens?: DeviceScreen[]; /** Kept by itself after each change; `more`: it goes on from the last time. */ save: (device: string, pages: Page[], more: boolean) => Promise<void>; steps: Steps; /** What of the phone is being changed when no widget is. */ spot?: Spot; /** To begin with. */ start?: string; onpage?: (id: string) => void; /** What to look for among the widgets. */ look?: string; /** Beside what a widget has: where what it shows is set up. */ about: Snippet<[WidgetType]>; /** More for the pages. */ whole: Snippet; /** Over the bar. */ lead?: Snippet; /** The windows of the themes and of the profiles. */ themes: () => void; profiles: () => void; onseek?: () => void; dirty: boolean }
+  let { others = [], system, saved, device, groups, online, lang, t, seek = '', screens: measured = [], save, steps, spot = $bindable(''), start = '', onpage, look = '', about, whole, lead, themes, profiles, onseek, dirty = $bindable() }: Props = $props();
 
   // Each kind of device is drawn with the screen of the one that is really there, or else with an ordinary one.
   const usual = { phone: [844, 390], tablet: [1180, 820] } as const;
@@ -70,6 +76,8 @@
   const fitted = (l: Page[]) => fitPages(fitPages(l, 'phone', cellsNow.phone), 'tablet', cellsNow.tablet);
   const mineNow = untrack(() => fitted(saved));
 
+  /** When it was last kept: what follows soon after is the same change. */
+  let at = 0;
   // The design being changed: what is still to be kept goes to it, even if another is chosen meanwhile.
   const whose = untrack(() => device), keepIt = untrack(() => save);
   const nameOf = (type: WidgetType) => widgetName(type, t);
@@ -91,7 +99,7 @@
   let room = $state(0);
   let root = $state<HTMLElement>();
   let grid = $state<HTMLElement>();
-  let drag = $state.raw<{ id: string; x: number; y: number; moved: boolean; fresh: Placed | null; name: string; before: Page[]; /** Where on the widget it is held, from 0 to 1. */ gx: number; gy: number; carried: Placed; base: Placed[]; tried: string; /** Where the hand has it over the screen. */ float?: Box | null } | null>(null);
+  let drag = $state.raw<{ id: string; x: number; y: number; moved: boolean; fresh: Placed | null; name: string; before: Page[]; /** Where on the widget it is held, from 0 to 1. */ gx: number; gy: number; carried: Placed; base: Placed[]; tried: string; /** The section it was taken from, and its name there: another one may already have one called the same. */ home: string; own: string; twin: string; /** Where the hand has it over the screen. */ float?: Box | null } | null>(null);
   let resize = $state.raw<{ r: Ruler; start: Box; float: Box; way: string; x: number; y: number; stepX: number; stepY: number; before: Page[]; from: Placed[]; apart: Placed[] | null } | null>(null);
 
   const page = $derived(pages.find((p) => p.id === pageId) ?? pages[0]);
@@ -114,19 +122,21 @@
   /** The sections of the phone's bar, and which one this is. */
   const bar = $derived(pages.filter((p) => p[form].length || p === page || bare(p)));
   const nth = $derived(bar.indexOf(page));
-  $effect(() => { void page.id; void form; void upright; untrack(() => (screen = 0)); });
+  // Only another section starts at its first screen: a change in this one stays where it is.
+  const pageNow = $derived(page.id);
+  $effect(() => { void pageNow; void form; void upright; untrack(() => (screen = 0)); });
   $effect(() => { if (!moving && screen >= screens.length) screen = screens.length - 1; });
   // What is being changed is always in view.
   const homeOf = $derived(chosen ? screens.findIndex((o) => o.spots.some((x) => x.w.id === chosen)) : -1);
   $effect(() => { void list; if (homeOf >= 0 && !drag?.moved) untrack(() => (screen = homeOf)); });
-  const canTurn = (by: number) => (moving ? (resize ? false : by < 0 ? screen > 0 : screen < screens.length - 1 || view.spots.some((x) => x.w.id !== drag?.id)) : by < 0 ? screen > 0 || nth > 0 : screen < screens.length - 1 || nth < bar.length - 1);
-  /** An arrow: the next screen of the section or, after the last one, the next section. */
+  const canTurn = (by: number) => (moving ? !resize && (screen + by >= 0 && screen + by < screens.length || !!bar[nth + by] || (by > 0 && roomAfter())) : bar.length > 1 || screens.length > 1);
+  /** After the last section, one more screen of it, unless this one has nothing else. */
+  const roomAfter = () => view.spots.some((x) => x.w.id !== drag?.id);
+  /** An arrow: the next screen of the section or, after the last one, the next section. Past the end it goes round, as the bar of the panel does. */
   async function step(by: number) {
     chosen = '';
     if (screens[screen + by]) { screen += by; return; }
-    const to = bar[nth + by];
-    if (!to) return;
-    pageId = to.id;
+    pageId = bar[(nth + by + bar.length) % bar.length].id;
     await tick();
     screen = by < 0 ? screens.length - 1 : 0;
   }
@@ -135,8 +145,34 @@
   function over(by: number) {
     if (by === turnBy) return;
     turnBy = by; clearTimeout(turning);
-    const go = () => { if (!drag?.moved || !turnBy || !canTurn(turnBy)) return; screen += turnBy; drag = { ...drag, tried: '' }; turning = setTimeout(go, 700); };
+    const go = () => {
+      if (!drag?.moved || !turnBy || !canTurn(turnBy)) return;
+      const to = screen + turnBy, beside = bar[nth + turnBy];
+      // A screen left empty by the one in the hand is not on the way.
+      if (screens[to] || !beside) { screen = to; drag = { ...drag, tried: '' }; } else void carryTo(beside.id, turnBy < 0);
+      turning = setTimeout(go, 700);
+    };
     if (by) turning = setTimeout(go, 400);
+  }
+  /** What is held goes on to another section: it leaves the one in view as it was without it. */
+  async function carryTo(id: string, last = false) {
+    const d = drag, to = pages.find((p) => p.id === id);
+    if (!d?.moved || !to || id === page.id) return;
+    const left = d.fresh ? d.before.find((p) => p.id === page.id)?.[form] ?? d.base : d.base;
+    show(withList(left));
+    const there = pinned(to[form], shape, rows), name = there.some((w) => w.id === d.own) ? d.twin : d.own;
+    drag = { ...d, id: name, carried: { ...d.carried, id: name }, base: there, tried: '', float: null };
+    chosen = ''; pageId = id;
+    await tick();
+    screen = last ? screens.length - 1 : 0;
+  }
+  /** Held over the icon of a section, in the bar, that one opens. Once open the icons have moved: only going to another one counts. */
+  let asked = '', opening: ReturnType<typeof setTimeout> | undefined, since: [number, number] | null = null;
+  function overIcon(id: string, x: number, y: number) {
+    if (id && since && Math.hypot(x - since[0], y - since[1]) < 24) id = '';
+    if (id === asked) return;
+    asked = id; clearTimeout(opening);
+    if (id && id !== page.id) opening = setTimeout(() => { asked = ''; if (drag) since = [drag.x, drag.y]; void carryTo(id); }, 350);
   }
   /** The bar at the foot of the phone, in its own size whatever that of the phone. */
   const barHigh = 48;
@@ -182,10 +218,12 @@
     return () => {
       live.close();
       clearInterval(clock);
-      clearTimeout(timer); clearTimeout(turning);
+      clearTimeout(timer); clearTimeout(turning); clearTimeout(opening);
       clearUndo(); hideBin();
       gone = true; clearTimeout(later); steps.forget('pages');
-      if (!same(pages, kept)) void keepIt(whose, named(tidy(pages), t('newPage')), true).catch(() => send(null));
+      // After whatever is still on its way, or the draft would come last and stay on the panels.
+      if (!same(pages, kept)) void queue.then(() => keepIt(whose, named(tidy(pages), t('newPage')), true)).catch(() => send(null));
+      else void send(null);
     };
   });
 
@@ -287,7 +325,7 @@
 
   const create = freshWidget;
   /** They need something said before they are of any use. */
-  const asks: WidgetType[] = ['note', 'chat', 'home', 'frame', 'lyrics', 'player', 'app'];
+  const asks: WidgetType[] = ['note', 'chat', 'home', 'frame', 'lyrics', 'player'];
   function add(w: Placed) {
     change(withList(hole ? putIn(list, w, shape, rows, screen, hole.x - 1, hole.y - 1) : putFree(list, w, shape, rows, screen)));
     chosen = w.id; spot = ''; touched = null;
@@ -333,19 +371,19 @@
   }
 
   /** The gallery of pages ready to be added. */
-  let choosing = $state(false), /** What the + adds. */ adding = $state(false), /** Its name and icon. */ looking = $state<'' | 'new' | 'all'>(''), told = $state('');
+  let choosing = $state(false), /** What the + adds. */ adding = $state(false), /** The window of a new section. */ making = $state(false), /** Its name and icon. */ looking = $state<'' | 'new' | 'all'>(''), told = $state('');
   function addReady(p: Page) { change([...pages, fitted([p])[0]]); pageId = p.id; chosen = ''; }
   async function keep() {
     const ok = await keepPage('/api/admin', page, t).catch(() => null), name = pageName(page, t);
     told = ok === null ? t('saveFailed') : ok ? `✓ ${t('pgKept', { name })}` : t('pgKeepFull');
     setTimeout(() => (told = ''), 5000);
   }
-  function addPage() {
-    const p = blankPage(t('newPage'), cellsNow);
-    change([...pages, p]);
+  function addPage(p: Page, empty: boolean) {
+    making = false;
+    change([...pages, empty ? p : fitted([p])[0]]);
     pageId = p.id;
     chosen = '';
-    spot = 'pages'; looking = 'new';
+    spot = 'pages';
   }
   function doublePage() {
     const p = { ...addedPage(page, crypto.randomUUID()), name: nextName(pageName(page, t), pages.map((x) => pageName(x, t))) }, i = pages.indexOf(page);
@@ -380,15 +418,18 @@
     if (away) { pageId = rest[Math.max(0, i - 1)].id; chosen = ''; }
   }
   let near = $state(false);
-  async function restore() {
-    if (!(await sure(t, t('restoreAsk'), 'restoreYes'))) return;
-    change(fitted(defaultPages()));
-    pageId = pages[0].id;
-    chosen = '';
+  /** The way back to the base design, and the ones there were before. */
+  let back = $state<'' | 'restore' | 'copy'>('');
+  /** Another design in its place: what there is now is kept among the ones before. */
+  function swap(next: Page[]) {
+    back = ''; at = 0; clearUndo();
+    change(fitted(next)); chosen = '';
+    if (!pages.some((p) => p.id === pageId)) pageId = pages[0].id;
+    offerUndo(t('baseDone'), t('undo'), steps.undo);
   }
 
   // ---- Kept by itself, a moment after the last change ----
-  let gone = false, at = 0, seen = untrack(() => JSON.stringify(saved)), later: ReturnType<typeof setTimeout> | undefined;
+  let gone = false, seen = untrack(() => JSON.stringify(saved)), later: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     if (!changed || moving || busy) return;
     void pages;
@@ -431,7 +472,7 @@
     if (e.button !== 0 || (fresh && e.pointerType === 'touch')) return;
     const b = (e.currentTarget as HTMLElement).getBoundingClientRect(), from = still();
     drag = { id, x: e.clientX, y: e.clientY, moved: false, fresh, name, before: pages, gx: fresh ? .5 : (e.clientX - b.left) / b.width, gy: fresh ? .5 : (e.clientY - b.top) / b.height,
-      carried: fresh ?? from.find((w) => w.id === id)!, base: from.filter((w) => w.id !== id), tried: '' };
+      carried: fresh ?? from.find((w) => w.id === id)!, base: from.filter((w) => w.id !== id), tried: '', home: page.id, own: id, twin: crypto.randomUUID() };
   }
   function dragged(e: PointerEvent) {
     if (resize) {
@@ -451,6 +492,7 @@
     near = overBin(e.clientX, e.clientY);
     const under = document.elementFromPoint(e.clientX, e.clientY);
     over(near ? 0 : Number(under?.closest<HTMLElement>('[data-turn]')?.dataset.turn ?? 0));
+    overIcon((!near && under?.closest<HTMLElement>('.bar [data-goes]')?.dataset.goes) || '', e.clientX, e.clientY);
     const d = (drag = { ...drag, x: e.clientX, y: e.clientY, moved: true, float: null });
     if (near) return;
     const box = under?.closest<HTMLElement>('.canvas [data-screen]');
@@ -475,7 +517,11 @@
     mark(before);
   }
   function drop() {
-    over(0);
+    over(0); overIcon('', 0, 0); since = null;
+    // Let go over the bar or an arrow, in the section it had just gone to: the first place there is.
+    if (drag?.moved && !near && !drag.fresh && !list.some((w) => w.id === drag!.id)) show(withList(putFree(drag.base, drag.carried, shape, rows, screen)));
+    // The section it left empty goes with it.
+    if (drag?.moved && drag.home !== page.id) { const from = pages.find((p) => p.id === drag!.home); if (from && bare(from)) show(pages.filter((p) => p !== from)); }
     if (resize) { if (resize.apart) show(withList(resize.apart)); settle(resize.before); resize = null; }
     if (drag?.moved && near) {
       const { before, base, carried } = drag;
@@ -490,7 +536,8 @@
   /** The click that ends a drag from the gallery is not a tap on what is under it. */
   function swallow() { const no = (c: Event) => { c.stopPropagation(); c.preventDefault(); }; addEventListener('click', no, { capture: true, once: true }); setTimeout(() => removeEventListener('click', no, { capture: true }), 200); }
   function cancel() {
-    over(0);
+    over(0); overIcon('', 0, 0); since = null;
+    if (drag?.moved && drag.home !== page.id) pageId = drag.home;
     const before = drag?.moved ? drag.before : resize?.before;
     if (before) show(before);
     drag = resize = null; near = false;
@@ -545,15 +592,21 @@
 
 <svelte:window bind:innerHeight={windowHeight} onpointermove={dragged} onpointerup={drop} onpointercancel={cancel} onkeydown={shortcut} onpagehide={forget} onbeforeunload={(e) => { if (dirty) e.preventDefault(); }} />
 
-{#snippet shut()}<button class="x" aria-label={t('letGo')} title={t('letGo')} onclick={() => (spot = '')}><Cross size={18} /></button>{/snippet}
 <div class="editor" class:dragging={drag?.moved} bind:this={root}>
+  {@render lead?.()}
   <div class="bar-top">
-    {@render lead()}
-    <div class="tools">
+    <div class="tools" role="toolbar" use:sideways>
       {#each [['phone', Phone], ['tablet', Tablet]] as const as [f, Icon]}
-        <button aria-pressed={form === f} onclick={() => { form = f; }}><Icon size={18} />{t(f)}</button>
+        <button aria-label={t(f)} title={t(f)} aria-pressed={form === f} onclick={() => { form = f; }}><Icon size={18} /></button>
       {/each}
       <button aria-label={t('rotate')} title={t('rotate')} aria-pressed={upright} onclick={() => (upright = !upright)}><Rotate size={18} /></button>
+      <i class="gap"></i>
+      <button data-tool="pages" aria-label={t('pagesWord')} title={t('pagesWord')} aria-pressed={spot === 'pages'} onclick={() => (spot = spot === 'pages' ? '' : 'pages')}><Pages size={18} /><span>{t('pagesWord')}</span></button>
+      <button data-tool="themes" aria-label={t('themes')} title={t('themes')} onclick={themes}><Palette size={18} /><span>{t('themes')}</span></button>
+      <button data-tool="profiles" aria-label={t('profiles')} title={t('profiles')} onclick={profiles}><Bolt size={18} /><span>{t('profiles')}</span></button>
+      <i class="gap"></i>
+      {#if others.length}<button data-copy aria-label={t('copyFrom')} title={t('copyFrom')} onclick={() => (back = 'copy')}><Copies size={18} /><span>{t('rsCopy')}</span></button>{/if}
+      <button data-restore aria-label={t('rsTitle')} title={t('rsTitle')} onclick={() => (back = 'restore')}><Back size={18} /><span>{t('rsGo')}</span></button>
     </div>
   </div>
   {#if error}<p class="error" role="alert">{t(error)}</p>{/if}
@@ -573,7 +626,7 @@
       <button class="turn" data-turn="-1" class:off={!canTurn(-1)} disabled={!moving && !canTurn(-1)} aria-label={t('goBefore')} title={t('goBefore')} onclick={() => step(-1)}><Before size={26} /></button>
         <div class="frame" style:width="{size[0] * scale}px" style:height="{size[1] * scale}px">
           <div class="screen" style:width="{size[0]}px" style:height="{size[1]}px" style:transform="scale({scale})" style:--px="{1 / scale}px">
-            <button class="top" data-spot="theme" aria-label={t('themes')} title={t('themes')} aria-pressed={spot === 'theme'} onclick={() => (spot = 'theme')}><span>Phone Deck</span><b>{pageName(page, t)}</b><span class="nth">{#if screens.length > 1 || screen}{t('screenOf', { n: String(screen + 1), m: String(Math.max(screens.length, screen + 1)) })}{/if}<Palette size="1.1em" /></span></button>
+            <button class="top" data-spot="theme" aria-label={t('themes')} title={t('themes')} onclick={themes}><span>Phone Deck</span><b>{pageName(page, t)}</b><span class="nth">{#if screens.length > 1 || screen}{t('screenOf', { n: String(screen + 1), m: String(Math.max(screens.length, screen + 1)) })}{/if}<Palette size="1.1em" /></span></button>
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div class="grid phone" data-screen={screen} bind:this={grid} use:glide={{ at: `${page.id}/${screen}/${form}|${placesOf(view.spots)}`, but: inHand?.id ?? drag?.id ?? '' }} style:grid-template-columns="repeat({shape.columns}, minmax(0, 1fr))"
               style:grid-template-rows="repeat({view.rows}, minmax(0, 1fr))" onclick={(e) => { if (e.target === e.currentTarget) chosen = ''; }}>
@@ -618,23 +671,22 @@
           {/snippet}
         </EditBar>
         {@render about(focus.type)}
-      {:else if spot === 'theme'}
-        {@render dress()}{@render shut()}
       {:else if spot === 'pages'}
         <SectionBar {t} name={pageName(page, t) || t('newPage')} empty={!list.length} {told} custom={() => (looking = 'all')} double={doublePage} split={screens.length > 1 ? { word: t(screen ? 'splitHere' : 'splitTwo'), go: () => void split() } : undefined} done={() => (spot = '')} />
       {:else}
         <span class="touch"><Finger size={20} />{t('touchHint')}</span>
-        <button onclick={() => (spot = 'pages')}><Pages size={17} />{t('pagesWord')}</button>
-        <button onclick={() => (spot = 'theme')}><Palette size={17} />{t('themes')}</button>
       {/if}
       </div>
     </div>
     <i style:height="{Math.max(0, 204 - below)}px"></i>
 </div>
-{#if adding}<AddSheet {t} name={pageName(page, t)} widget={() => { adding = false; spot = 'add'; }} blank={() => { adding = false; addPage(); }} ready={() => { adding = false; choosing = true; }} onclose={() => (adding = false)} />{/if}
+{#if adding}<AddSheet {t} name={pageName(page, t)} widget={() => { adding = false; spot = 'add'; }} section={() => { adding = false; making = true; }} onclose={() => (adding = false)} />{/if}
+{#if making}<NewSection {pages} {shape} {t} blank={() => blankPage('', cellsNow)} add={addPage} ready={() => { making = false; choosing = true; }} onclose={() => (making = false)} />{/if}
 {#if looking}<SectionSheet {t} {page} {form} fresh={looking === 'new'} keep={list.length ? () => { looking = ''; void keep(); } : undefined} drop={pages.length > 1 ? () => { looking = ''; void removePage(); } : undefined} rename={(name) => change(withPage({ name }), `${page.id}.name`)} icon={(icon) => change(withPage({ icon }))} onclose={() => (looking = '')}>
-    {#snippet more()}{@render whole()}<button onclick={() => { looking = ''; void restore(); }}><Back size="1.15em" />{t('restore')}</button>{/snippet}
+    {#snippet more()}{@render whole()}<button onclick={() => { looking = ''; back = 'restore'; }}><Back size="1.15em" />{t('rsGo')}</button>{/snippet}
   </SectionSheet>{/if}
+{#if back === 'copy'}<BeforeSheet given={others} take={swap} {shape} lang={lang as Lang} {t} onclose={() => (back = '')} />
+{:else if back}<RestoreSheet from="/api/admin/before?device={encodeURIComponent(device)}" {pages} {page} {system} {shape} lang={lang as Lang} {t} go={swap} onclose={() => (back = '')} />{/if}
 {#if spot === 'add'}{#key look}<WidgetGallery {live} {form} {t} {now} seek={look} grid={[shape.columns, rows]} {add} grab={(e, w, name) => grab(e, w, w.id, name)} away={!!drag?.moved && !!drag.fresh} onclose={() => { spot = ''; touched = null; }} />{/key}{/if}
 {#if stacking}<WidgetGallery {live} {form} {t} {now} title={t('stackAdd')} without={['stack']} add={addToStack} onclose={() => (stacking = false)} />{/if}
 {#if choosing}<PageGallery {pages} {live} {now} {shape} size={[size[0], size[1] - 60]} door="/api/admin" {t} add={addReady} drop={(id) => { change(pages.filter((p) => p.id !== id)); if (pageId === id) { pageId = pages[0].id; chosen = ''; } }} onclose={() => (choosing = false)} />{/if}
@@ -643,10 +695,12 @@
 <style>
   .editor { display: flex; flex-direction: column; gap: 12px; }
   .editor.dragging { cursor: grabbing; user-select: none; }
-  .bar-top { display: flex; justify-content: space-between; gap: 12px; }
-  .tools { display: flex; gap: 6px; align-items: center; }
-  .tools { flex: none; }
-  .tools button { display: flex; align-items: center; gap: 6px; align-self: stretch; }
+  /* One line, always: with less room the names go, and then it slides. */
+  .bar-top { container: tools / inline-size; }
+  .tools { display: flex; justify-content: center; gap: 6px; align-items: center; } .gap { flex: none; width: 1px; height: 22px; margin: 0 4px; background: var(--line); }
+  .tools button { flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 42px; min-height: 40px; white-space: nowrap; }
+  @container tools (max-width: 47rem) { .tools span { display: none; } }
+  @container tools (max-width: 27rem) { .tools { justify-content: flex-start; gap: 4px; overflow-x: auto; scrollbar-width: none; } .tools button { min-width: 38px; padding: 6px; } .gap { margin: 0; } }
   button:disabled { opacity: .45; cursor: default; }
   /* What was touched on the phone opens below it, along its own lines. */
   .strip { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -664,8 +718,8 @@
   .top { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin: 4px 10px 0; padding: 5px 8px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .95rem; text-align: left; cursor: pointer; }
   .top b { font-weight: 600; color: var(--text); }
   .top :global(svg) { opacity: 0; }
-  .top:hover, .top[aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 16%, transparent); outline: calc(2 * var(--px)) solid var(--accent); outline-offset: 0; border-radius: calc(10px * var(--round)); }
-  .top:hover :global(svg), .top[aria-pressed='true'] :global(svg) { opacity: 1; }
+  .top:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); outline: calc(2 * var(--px)) solid var(--accent); outline-offset: 0; border-radius: calc(10px * var(--round)); }
+  .top:hover :global(svg) { opacity: 1; }
   .screen .grid { flex: 1 1 0; min-height: 0; }
   .screen .grid.phone { gap: 12px; padding: 6px 14px 8px; overflow: hidden; }
   .screen .grid.phone .cell { min-height: 0; container: cell / size; }
@@ -685,7 +739,6 @@
   .hole:hover { border-color: var(--accent); color: var(--accent); }
   .hole.held-open { outline: 0; border: calc(2 * var(--px)) solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
   .touch { display: flex; align-items: center; gap: 8px; flex: 1 1 16rem; color: var(--muted); }
-  .options .x { flex: none; margin-left: auto; padding: 8px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
   .options > :global(.go) { background: var(--accent); color: var(--on-accent); border-color: transparent; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chips button { padding: 5px 10px; font-size: .85rem; }
@@ -702,12 +755,8 @@
   .part.on button { color: var(--accent); }
   .part .out { padding: 5px 9px 5px 2px; color: var(--muted); cursor: pointer; }
   .part:global(.held) { outline: 1.5px dashed var(--accent); }
-  .foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .ghost { position: fixed; transform: translate(12px, 12px); pointer-events: none; background: var(--accent); color: var(--on-accent); border-radius: calc(8px * var(--round)); padding: 5px 10px; font-size: .88rem; z-index: 10; }
   @media (max-width: 760px) {
-    .bar-top { flex-direction: column; }
-    .tools { flex-wrap: wrap; }
     .props { position: static; }
-    .options .x { order: 9; }
   }
 </style>

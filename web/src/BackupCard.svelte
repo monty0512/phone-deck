@@ -11,6 +11,7 @@
   import { api } from './api.ts';
   import type { Key, T } from './i18n.ts';
   import { saveHere } from './savefile.ts';
+  import Told from './Told.svelte';
 
   /** One file with everything someone set up. Putting it back goes through the same doors as changing it by hand, so all of it is checked. */
   interface Props { t: T; done: () => Promise<void> }
@@ -27,7 +28,7 @@
 
   async function now(): Promise<{ state: AdminState; backup: Backup; profiles: Profiles; parcels: Parcel[] }> {
     const [state, profiles, parcels] = await Promise.all([api<AdminState>('GET', '/api/admin/state'), api<Profiles>('GET', '/api/profiles'), api<Parcel[]>('GET', '/api/parcels')]);
-    const pictures = Object.fromEntries((await Promise.all(picturesOf(state.settings.themes).map((id) => api<{ data: string }>('GET', `/api/pictures?id=${id}`).then(({ data }) => [[id, data]], () => [])))).flat());
+    const pictures = Object.fromEntries((await Promise.all(picturesOf(state.settings).map((id) => api<{ data: string }>('GET', `/api/pictures?id=${id}`).then(({ data }) => [[id, data]], () => [])))).flat());
     return { state, profiles, parcels, backup: makeBackup(state, profiles.list, parcels, state.phone ?? '', Date.now(), pictures) };
   }
 
@@ -77,8 +78,7 @@
 </script>
 
 <div class="card">
-  <h2>{t('backup')}</h2>
-  <p class="muted">{t('backupHelp')}</p>
+  <Told title={t('backup')} {t} text={[t('backupHelp'), t('backupLeaves')]} />
   {#if kept}<AutoBackup {t} lang={kept.settings.lang} path="/api/admin/backup" onphone={kept.phone !== undefined} />{/if}
   <span class="acts">
     <button class="primary" disabled={busy} onclick={save}><Download size={17} />{t('backupSave')}</button>
@@ -94,10 +94,11 @@
     </div>
   {/if}
   {#if note}<p class={bad ? 'error' : 'muted'} role="status">{t(note)}</p>{/if}
-  <p class="muted">{t('backupLeaves')}</p>
 </div>
 
 <style>
+  .card { gap: 0; padding: 10px 16px; } .card > :global(.row) { padding: 8px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
+  .card > .acts { padding: 8px 0 4px; } .card > .ask { margin: 6px 0; }
   .acts { display: flex; flex-wrap: wrap; gap: 10px; }
   .acts button { display: inline-flex; align-items: center; gap: 8px; }
   .ask { border: 1px solid var(--warn); border-radius: calc(var(--radius) * .7); padding: 14px; display: flex; flex-direction: column; gap: 10px; }

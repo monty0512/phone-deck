@@ -2,18 +2,20 @@
   import { untrack } from 'svelte';
   import Shop from '@tabler/icons-svelte/icons/building-store';
   import Gamepad from '@tabler/icons-svelte/icons/device-gamepad-2';
+  import type { Look } from '../../shared/layout.ts';
   import type { Game, Store } from '../../shared/types.ts';
   import { api, keepRead, lastRead } from './api.ts';
   import GameCover from './GameCover.svelte';
   import { asCover, choice, chooseStore, ownPicture, played, recent, setPicture, storeInfo, storesOf } from './games.svelte.ts';
+  import GamesBig from './GamesBig.svelte';
   import type { T } from './i18n.ts';
   import Popup from './Popup.svelte';
   import { longPress } from './sortable.ts';
   import StoreMark from './StoreMark.svelte';
 
   /** The installed games as covers; a tap opens one on the PC through its store. */
-  interface Props { title: string; /** The PC whose games these are. */ host: string; running: string | null; t: T; act: <R = { ok: boolean }>(path: string, body: object) => Promise<R | null>; say: (text: string) => void }
-  let { title, host, running, t, act, say }: Props = $props();
+  interface Props { title: string; look?: Look; lang?: string; /** The PC whose games these are. */ host: string; running: string | null; t: T; act: <R = { ok: boolean }>(path: string, body: object) => Promise<R | null>; say: (text: string) => void }
+  let { title, look: style = '', lang = 'es', host, running, t, act, say }: Props = $props();
 
   let list = $state<Game[] | null | undefined>(untrack(() => lastRead(`games ${host}`)));
   const look = () => { list = undefined; void api<{ list: Game[] | null }>('GET', '/api/games').then((r) => (list = r.list), () => (list = null)); };
@@ -22,6 +24,9 @@
   const from = $derived(list ? storesOf(list) : []);
   const only = $derived(from.length > 1 && from.some((x) => x.id === choice.store) ? choice.store : '');
   const here = $derived((list ?? []).filter((g) => !only || g.store === only));
+  // A style that would not be read at this size leaves its place to the shelf.
+  let boxW = $state(0), boxH = $state(0);
+  const as = $derived<Look>(!boxW ? style : (style === 'featured' && (boxW < 250 || boxH < 95)) || (style === 'carousel' && (boxW < 170 || boxH < 150)) || (style === 'list' && (boxW < 130 || boxH < 85)) ? '' : style);
   let choosing = $state(false), changing = $state<Game | null>(null), file = $state<HTMLInputElement>(), shelf = $state<HTMLElement>();
   const toStart = () => shelf?.scrollTo({ left: 0, behavior: 'instant' });
   function see(s: Store | '') { chooseStore(s); letter = ''; picking = false; choosing = false; toStart(); }
@@ -66,7 +71,7 @@
     if (!f || !g) return;
     let made = '';
     try { made = await asCover(f); } catch { /* not a picture */ }
-    say(!made ? t('gameArtBad') : setPicture(g.id, made) ? t('gameArtDone') : t('gameArtFull'));
+    say(!made ? t('gameArtBad') : (await setPicture(g.id, made)) ? t('gameArtDone') : t('gameArtFull'));
     if (file) file.value = '';
   }
 </script>
@@ -76,7 +81,7 @@
   {#each from as x (x.id)}<button aria-pressed={only === x.id} onclick={() => see(x.id)}><StoreMark store={x.id} />{storeInfo[x.id].name}<small>{x.n}</small></button>{/each}
 {/snippet}
 
-<div class="games">
+<div class="games" class:styled={as} class:over={as === 'featured' && !!list?.length && !picking} bind:clientWidth={boxW} bind:clientHeight={boxH}>
   <div class="head">
     <span class="label"><Gamepad size="1.1em" />{title || t('w_games')}</span>
     {#if list?.length}
@@ -97,6 +102,7 @@
       <button class="l all" class:on={!letter} onclick={() => choose('')}>{t('allLetters')}</button>
       {#each letters as l (l)}<button class="l" class:on={letter === l} onclick={() => choose(l)}>{l}</button>{/each}
     </div>
+  {:else if as}<GamesBig look={as} games={shown} {running} mark={from.length > 1 && !only} latest={order === 'recent' && !letter} {t} {lang} onopen={(g) => void open(g)} onhold={(g) => (changing = g)} />
   {:else}
     <div class="shelf" bind:this={shelf} bind:clientHeight={shelfHeight} bind:clientWidth={shelfWidth} style:--rows={rows} style:--cover="{coverWidth}px">
       {#each shown as g (g.id)}
@@ -116,13 +122,16 @@
   {@const g = changing}
   <Popup title={g.name} closeLabel={t('close')} onclose={() => (changing = null)}>
     <div class="own"><div class="look"><GameCover game={g} /></div>
-      <div class="do"><span>{t('gameArtHelp')}</span><button class="go" onclick={() => file?.click()}>{t('gameArtPick')}</button>{#if ownPicture(g.id)}<button onclick={() => setPicture(g.id, '')}>{t('gameArtDrop')}</button>{/if}</div></div>
+      <div class="do"><span>{t('gameArtHelp')}</span><button class="go" onclick={() => file?.click()}>{t('gameArtPick')}</button>{#if ownPicture(g.id)}<button onclick={async () => { if (!(await setPicture(g.id, ''))) say(t('gameArtFull')); }}>{t('gameArtDrop')}</button>{/if}</div></div>
     <input bind:this={file} type="file" accept="image/*" hidden onchange={(e) => picked(e.currentTarget.files?.[0])} />
   </Popup>
 {/if}
 
 <style>
   .games { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; container: games / size; }
+  /* The other styles keep the room for the games: the stores go in their button. */
+  .styled .stores:not(.in) { display: none; } .styled .which.which { display: inline-flex; }
+  .over { color: #fff; --text: #fff; --muted: rgb(255 255 255 / .8); } .over .head { position: relative; z-index: 1; }
   .nothing { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; color: var(--accent); overflow: hidden; }
   .nothing button { flex: none; border: 0; border-radius: var(--pill); padding: 8px 18px; background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); font: inherit; font-weight: 600; }
   .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }

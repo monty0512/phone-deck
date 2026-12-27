@@ -353,7 +353,7 @@ try {
 '@ -replace 'namespace DeskPilot\b', "namespace DeskPilot$dpTag") -ReferencedAssemblies System.Drawing, System.Windows.Forms, System.Management, UIAutomationClient, UIAutomationTypes, WindowsBase, PresentationCore, System.Xaml, System.Data
   $DpNative = [type]"DeskPilot$dpTag.Native"; $DpApps = [type]"DeskPilot$dpTag.Apps"
   $DpScreens = [type]"DeskPilot$dpTag.Screens"; $DpWins = [type]"DeskPilot$dpTag.Wins"; $DpClip = [type]"DeskPilot$dpTag.Clip"; $DpTabs = [type]"DeskPilot$dpTag.Tabs"; $DpPlay = [type]"DeskPilot$dpTag.Play"; $DpFrames = [type]"DeskPilot$dpTag.Frames"; $DpSpeed = [type]"DeskPilot$dpTag.Speed"; $DpPhotos = [type]"DeskPilot$dpTag.Photos"; $DpCalls = [type]"DeskPilot$dpTag.Calls"
-  $DpWatch = [type]"DeskPilot$dpTag.Watch"; $DpFinder = [type]"DeskPilot$dpTag.Finder"; $DpCapture = [type]"DeskPilot$dpTag.Capture"
+  $DpWatch = [type]"DeskPilot$dpTag.Watch"; $DpFinder = [type]"DeskPilot$dpTag.Finder"; $DpChat = [type]"DeskPilot$dpTag.Chat"; $DpRing = [type]"DeskPilot$dpTag.Ring"; $DpCapture = [type]"DeskPilot$dpTag.Capture"
 } catch {
   $native = $false
   $nativeError = "$($_.Exception.Message)".Trim()
@@ -364,6 +364,7 @@ try {
 # Claude Code from the panel: made ready only when it is used, so connecting stays quick.
 $script:DpCrew = $null
 $crewSent = ''
+$noticeWanted = @()
 $crewSource = @'
 @@CREW@@
 '@
@@ -798,6 +799,9 @@ function Invoke-Order($o) {
             if (-not $native) { return @{ ok = $false; result = 'no-call' } }
             $r = $DpCalls::Act("$($o.action)"); return @{ ok = ($r -eq 'ok' -or $r -eq 'confirm'); result = $r }
         }
+        'ring' { return @{ result = $(if ($native) { $DpRing::Act("$($o.id)", "$($o.action)") } else { 'gone' }) } }
+        'chat-reply' { if (-not $native) { return @{ result = 'failed' } }; return $DpChat::Reply("$($o.app)", "$($o.aumid)", "$($o.who)", "$($o.text)") }
+        'chat-show' { return @{ ok = ($native -and $DpChat::Show("$($o.app)", "$($o.aumid)")) } }
         'settings' { $DpLink::Open($uiUrl + $(if ("$($o.section)" -match '^[a-zA-Z]{1,20}$') { "#$($o.section)" })); return @{ ok = $true } }
         'options' {
             $apps = @(Get-StartApps | ForEach-Object { @{ name = $_.Name.Trim(); target = 'shell:AppsFolder\' + $_.AppID } })
@@ -898,6 +902,41 @@ function Invoke-Order($o) {
     @{ ok = $false }
 }
 
+# What the chat apps announce: only the chosen apps' messages leave this PC, and only what is new since a panel is open.
+$noticeSeen = New-Object 'System.Collections.Generic.HashSet[string]'
+$noticeFirst = $true
+$noticeEar = $null
+function Read-Notices($wanted) {
+    if (-not $asTask) { return $null }
+    if (-not $script:noticeEar) {
+        try {
+            [void][Windows.UI.Notifications.Management.UserNotificationListener, Windows.UI.Notifications, ContentType = WindowsRuntime]
+            [void][Windows.UI.Notifications.UserNotification, Windows.UI.Notifications, ContentType = WindowsRuntime]
+            $script:noticeEar = [Windows.UI.Notifications.Management.UserNotificationListener]::Current
+        } catch { return @{ access = 'none' } }
+    }
+    $access = "$($script:noticeEar.GetAccessStatus())"
+    if ($access -ne 'Allowed') { return @{ access = $access } }
+    $type = [System.Collections.Generic.IReadOnlyList[Windows.UI.Notifications.UserNotification]]
+    $task = $asTask.MakeGenericMethod($type).Invoke($null, @($script:noticeEar.GetNotificationsAsync([Windows.UI.Notifications.NotificationKinds]::Toast)))
+    if (-not $task.Wait(1500)) { return $null }
+    $apps = @(); $fresh = @()
+    foreach ($n in $task.Result) {
+        # Asking which app each is from takes its time: only of the new ones.
+        if (-not $script:noticeSeen.Add("$($n.Id)")) { continue }
+        $app = ''; try { $app = "$($n.AppInfo.DisplayInfo.DisplayName)" } catch { }
+        if (-not $app) { continue }
+        if ($apps -notcontains $app) { $apps += $app }
+        if ($script:noticeFirst -or $wanted -notcontains $app) { continue }
+        $texts = @(); try { $texts = @($n.Notification.Visual.GetBinding('ToastGeneric').GetTextElements() | ForEach-Object { "$($_.Text)".Trim() } | Where-Object { $_ }) } catch { }
+        $aumid = ''; try { $aumid = "$($n.AppInfo.AppUserModelId)" } catch { }
+        $who = if ($texts.Count) { $texts[0] } else { '' }; $text = if ($texts.Count -gt 1) { $texts[1..($texts.Count - 1)] -join "`n" } else { '' }
+        $fresh += @{ id = "$($n.Id)"; app = $app; aumid = $aumid; who = $who; text = $text; time = $n.CreationTime.ToUnixTimeMilliseconds() }
+    }
+    if ($script:noticeSeen.Count -gt 2000) { $script:noticeSeen.Clear(); $script:noticeFirst = $true } else { $script:noticeFirst = $false }
+    @{ access = $access; apps = @($apps | Select-Object -First 40); fresh = @($fresh | Select-Object -First 5) }
+}
+
 function Read-Snapshot {
     $script:round++
     $cores = $DpSys::Cores()
@@ -917,6 +956,7 @@ function Read-Snapshot {
         media = $(try { Read-Media } catch { $null }); weather = $null; audio = $(if ($native) { try { $script:audioError = $null; $DpNative::Read() } catch { $script:audioError = "$($_.Exception.Message)"; $null } }); obs = $null
         game = $(if ($native) { try { $DpPlay::Running() } catch { $null } }); discord = $(if ($native) { try { $DpPlay::DiscordInCall() } catch { $null } })
         call = $(if ($native) { try { $DpCalls::Now() } catch { $null } })
+        ring = $(if ($native) { try { $DpRing::Now() } catch { $null } })
         levels = $(if ($native) { try { $DpPlay::Levels() } catch { $null } }); fps = $(if ($native) { try { $DpFrames::Now() } catch { $null } })
         watch = $(if ($native) { try { $DpWatch::Now($script:watchNet, $script:watchFiles) } catch { $null } })
         helperProblem = $(if ($nativeError) { $nativeError } elseif ($script:audioError) { $script:audioError } else { $null })
@@ -976,6 +1016,8 @@ while ($true) {
         # Only when something changed since the phone last heard it.
         $crewNow = if ($script:DpCrew) { try { $script:DpCrew::State() } catch { '' } } else { '' }
         if ($crewNow -and $crewNow -cne $crewSent) { $body.crew = $crewNow }
+        if ($noticeWanted.Count -and $round % 2 -eq 0) { try { $told = Read-Notices $noticeWanted; if ($told) { $body.notices = $told } } catch { } }
+        elseif (-not $noticeWanted.Count) { $noticeFirst = $true }
         # What went wrong since the phone last heard from here, for its own record.
         if ($trouble) { $body.trouble = $trouble }
         $sent = [DateTime]::UtcNow
@@ -984,7 +1026,7 @@ while ($true) {
         $crewSent = $crewNow
         $results = @()
         $coverOut = $null
-        $watchNet = [bool]$answer.watch.net; $watchFiles = [bool]$answer.watch.downloads
+        $watchNet = [bool]$answer.watch.net; $watchFiles = [bool]$answer.watch.downloads; $noticeWanted = @($answer.watch.notices | Where-Object { $_ })
         foreach ($c in @($answer.commands)) {
             if ($c.type -eq 'bye') { Write-Host "  @@MSG_BYE@@"; return }
             if ($c.type -eq 'order' -and $c.order.do -eq 'claude') {
@@ -1017,4 +1059,4 @@ while ($true) {
     if ($left -gt 0) { Start-Sleep -Milliseconds ([int]$left) }
 }
 # However it ends (closed from the phone, connection lost, Ctrl+C), nothing Claude was doing goes on alone.
-} finally { $DpLink::Beat($false); if ($script:DpCrew) { $script:DpCrew::Close() }; if ($DpCalls) { try { $DpCalls::Close() } catch { } } }
+} finally { $DpLink::Beat($false); if ($script:DpCrew) { $script:DpCrew::Close() }; if ($DpCalls) { try { $DpCalls::Close() } catch { } }; if ($DpRing) { try { $DpRing::Loud() } catch { } } }

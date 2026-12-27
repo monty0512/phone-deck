@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import { answer, apart, cities, due, findCities, lapsOf, nextAt, nextDue, noClocks, readClocks, said, snooze, stale, type Clocks } from '../shared/clock.ts';
 import { place } from '../shared/layout.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
@@ -48,9 +48,9 @@ test('the phone rings by the same rules', () => {
 });
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`', shots = process.env.SHOTS;
-for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) test(`the clock opens and rings, ${size.join(' × ')}`, { skip, timeout: 90_000 }, async () => {
+for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) test(`the clock opens and rings, ${size.join(' × ')}`, { skip, timeout: 90_000 * patience }, async () => {
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
-  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 60 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
   const shot = async (name: string) => { if (shots) fs.writeFileSync(`${shots}/${name}-${size[0]}.png`, await p.picture()); };
   const click = async (text: string, css: string) => { await p.run(`[...document.querySelectorAll('${css}')].find(b=>b.textContent.trim().startsWith(${JSON.stringify(text)})).click()`); await p.wait(200); };
   const inside = async () => assert.deepEqual(await p.run("[...document.querySelectorAll('.clockapp button, .clockapp .big, .clockapp .huge, .clockapp input')].filter(b=>!b.closest('.list')).filter(b=>{const r=b.getBoundingClientRect();return r.left<-1||r.right>innerWidth+1||r.top<-1||r.bottom>innerHeight+1}).map(b=>b.className+b.textContent)"), []);

@@ -1,7 +1,7 @@
 import type { BrowserTab, DisplayMode, MacPermission, ScreenInfo, WindowAction, WindowInfo, LivePart, LivePicture, Touch, Touched } from '../shared/desk.ts';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
-import type { Audio, Call, CallAction, Capture, Game, FrameRate, Levels, Photo, PhotoList, RunningGame, SpeedState, SystemAction, Watched } from '../shared/types.ts';
+import type { Audio, Call, CallAction, Capture, Game, FrameRate, Levels, Photo, PhotoList, Ring, RunningGame, SpeedState, SystemAction, Watched } from '../shared/types.ts';
 import type { FoundFile } from '../shared/search.ts';
 import { UnixDesktop } from './desktop-unix.ts';
 import { WindowsDesktop } from './desktop-windows.ts';
@@ -32,12 +32,14 @@ export interface Desktop {
   openApps(): Promise<WindowedApp[]>;
   /** Asks an app's windows to close, as their own X does. True if it had any. */
   closeApp(pid: number): Promise<boolean>;
-  /** Brings the chat app forward and looks for a chat with its own search. Windows only. */
-  openChat?(how: ChatRecipe, launch: string, query: string): Promise<{ result: string; title?: string; window?: number } | null>;
-  /** Pastes text into the app opened by openChat, and sends it with Enter when told. */
-  typeChat?(window: number, text: string, send: boolean): Promise<string | null>;
+  /** Opens the chat a notice came from, types the answer and sends it only when that chat is the one in sight. Windows only. */
+  replyChat?(app: string, aumid: string, who: string, text: string): Promise<{ result: string; chat?: string } | null>;
+  /** Brings a chat app to the front. */
+  showChat?(app: string, aumid: string): Promise<boolean>;
+  /** The call coming in: answer it, decline it or silence its ringing. */
+  ringAct?(id: string, action: string): Promise<string | null>;
   /** The game being played, whether Discord is in a call, the sound levels since last asked and what the alerts watch. */
-  play?(needs: { net: boolean; downloads: boolean; levels: boolean }): Promise<{ watch?: Watched | null; game: RunningGame | null; discord: boolean | null; call?: Call | null; levels: Levels | null; fps?: FrameRate | null } | null>;
+  play?(needs: { net: boolean; downloads: boolean; levels: boolean }): Promise<{ watch?: Watched | null; game: RunningGame | null; discord: boolean | null; call?: Call | null; ring?: Ring | null; levels: Levels | null; fps?: FrameRate | null } | null>;
   /** Before a video call opens: lowers the other programs until it ends. False for a call this app has no buttons for. */
   beginCall?(link: string): Promise<boolean>;
   endCall?(): Promise<void>;
@@ -98,8 +100,6 @@ export interface Desktop {
   stop(): void;
 }
 
-/** How to reach a chat in one app: its program names, the keys of its search, the keys that open the first result, and how long results take. */
-export interface ChatRecipe { procs: string[]; search: number[]; pick: number[]; wait: number }
 
 export const createDesktop = (): Desktop => (process.platform === 'win32' ? new WindowsDesktop() : new UnixDesktop());
 

@@ -5,7 +5,7 @@
   import type { CalendarEvent, CalendarView, Lang } from '../../shared/types.ts';
   import { onDay } from './days.ts';
   import { matches } from './matches.svelte.ts';
-  import type { Match } from './sports.ts';
+  import { wordOf, type Match } from './sports.ts';
   import type { T } from './i18n.ts';
   import Popup from './Popup.svelte';
   import Setup from './Setup.svelte';
@@ -44,7 +44,7 @@
           {@const cal = calendars.get(e.cal)}{@const match = matches.behind(e.id)}
           <li style:--c={cal?.color ?? 'var(--accent)'} class:over={!e.allDay && e.end < now}>
             {#snippet what()}<span class="what"><b>{e.title || t('noTitle')}</b><small>{when(e)}{#if cal?.name}{' · '}{cal.name}{/if}</small></span>{/snippet}
-            {#if match}<button class="match" onclick={() => show(match)}>{@render what()}<span class="see">{t(match.state === 'post' ? 'calResult' : 'calMatch')}<Right size="1.1em" /></span></button>
+            {#if match}<button class="match" onclick={() => show(match)}>{@render what()}<span class="see">{t(match.state === 'post' ? 'calResult' : wordOf(match.league, 'calMatch'))}<Right size="1.1em" /></span></button>
             {:else}{@render what()}{/if}
             {#if e.join && e.end > now}<button class="join" onclick={() => join(e)}><Video size="1.1em" />{t('join')}</button>{/if}
           </li>

@@ -7,7 +7,7 @@ import { readPages } from '../agent/pages.ts';
 import { place, type Page, type Placed, type WidgetType } from '../shared/layout.ts';
 import { shapeOf } from '../web/src/layout.ts';
 import { drawn, nextName, splitPage } from '../web/src/screens.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const w = (id: string, type: WidgetType, wide: number, h: number, more: Partial<Placed> = {}): Placed => ({ ...place(id, type, wide, wide), w: wide, h, ...more });
@@ -34,9 +34,9 @@ test('a section is cut from a screen on; the other kind of device keeps its own'
 });
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`', shots = process.env.SHOTS;
-for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) test(`sections while editing on the device, ${size.join(' × ')}`, { skip, timeout: 60_000 }, async () => {
+for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) test(`sections while editing on the device, ${size.join(' × ')}`, { skip, timeout: 60_000 * patience }, async () => {
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}"), tablet = size[0] > 1000;
-  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 60 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
   const shot = async (name: string) => { if (shots) fs.writeFileSync(`${shots}/sec-${name}-${size[0]}.png`, await p.picture()); };
   const click = async (css: string) => { await until(`document.querySelector(${JSON.stringify(css)})`); await p.run(`document.querySelector(${JSON.stringify(css)}).click()`); await p.wait(550); };
   const names = () => p.run<string[]>("[...document.querySelectorAll('.editor nav .row button')].map(b=>b.getAttribute('aria-label').replace('Opciones de ',''))");
@@ -49,9 +49,9 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
     pc.show(tablet ? pages().map((x) => ({ ...x, tablet: x.phone, phone: [] })) : pages()); await p.size(...size); await p.open(pc.url); await until("document.querySelector('.pager article.cell')");
     await p.run("dispatchEvent(new CustomEvent('config-open',{detail:'editor'}))"); await until("document.querySelector('.editor nav .plus')"); await p.wait(500); await shot('start'); await whole('start');
     assert.deepEqual(await names(), ['Uno', 'Dos', 'Tres']);
-    // By its icon, and with the arrows screen by screen; there is none before the first or after the last.
-    assert.equal(await p.run("!!document.querySelector('.editor .turn.left')"), false);
-    await click('.editor nav .row button:nth-child(3)'); await arrives('Tres'); assert.equal(await p.run("!!document.querySelector('.editor .turn.right')"), false);
+    // By its icon, and with the arrows screen by screen; after the last comes the first.
+    assert.equal(await p.run("!!document.querySelector('.editor .turn.left')"), true);
+    await click('.editor nav .row button:nth-child(3)'); await arrives('Tres'); assert.equal(await p.run("!!document.querySelector('.editor .turn.right')"), true);
     await click('.editor .turn.left'); await arrives('Dos'); await click('.editor .turn.left'); await arrives('Uno');
     // One screen of several becomes a section of its own.
     const many = await p.run<number>("document.querySelectorAll('.editor .screens>section').length") - 2;
@@ -64,15 +64,15 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
       assert.deepEqual(await names(), ['Uno', 'Dos', 'Tres']);
     }
     // From nothing: it waits, empty, for its first widget.
-    await click('.editor .plus'); await until("document.querySelector('.pop .ways')"); await shot('add'); await whole('add'); assert.equal(await p.run("document.querySelectorAll('.pop .ways button').length"), 3);
-    await click('.pop [data-way=blank]'); await until("document.querySelector('.pop .icons')"); await p.run("(()=>{const i=document.querySelector('.pop input');i.value='Mía';i.dispatchEvent(new Event('input',{bubbles:true}))})()"); await shot('new'); await whole('new'); await click('.pop [data-done]');
+    await click('.editor .plus'); await until("document.querySelector('.pop .ways')"); await shot('add'); await whole('add'); assert.equal(await p.run("document.querySelectorAll('.pop .ways button').length"), 2);
+    await click('.pop [data-way=section]'); await until("document.querySelector('.pop .starts')"); await click('.pop [data-way=music]'); await shot('new-music'); await whole('new-music'); await click('.pop [data-way=copy]'); await shot('new-copy'); await whole('new-copy'); await click('.pop [data-way=blank]'); await click('.pop .face'); await p.run("(()=>{const i=document.querySelector('.pop input');i.value='Mía';i.dispatchEvent(new Event('input',{bubbles:true}))})()"); await shot('new'); await whole('new'); await click('.pop [data-done]');
     // Its name and icon, and then every place there is, to be touched.
     assert.ok(await p.run<number>("document.querySelectorAll('.editor .screens>section:last-child button.hole').length") >= 24); await shot('squares');
     await arrives('Mía'); await click('.editor nav .row button:first-child'); assert.deepEqual(await names(), ['Uno', 'Dos', 'Tres', 'Mía']); await click('.editor nav .row button:last-of-type');
     await click('.editor .plus'); await click('.pop [data-way=widget]'); await until("document.querySelector('.pop .offer .show')"); await click('.pop .offer .show'); if (await p.run("!!document.querySelector('.pop .close')")) await click('.pop .close');
     assert.equal(await p.run("document.querySelectorAll('.editor .screens>section:last-child article').length"), 1); await click('.edits .x');
     // A ready one.
-    await click('.editor .plus'); await click('.pop [data-way=ready]'); await click('.pop [data-ready=pg_sound]'); await click('.pop .head .pill'); await click('.pop .step'); await click('.pop .close');
+    await click('.editor .plus'); await click('.pop [data-way=section]'); await click('.pop [data-way=ready]'); await click('.pop [data-ready=pg_sound]'); await click('.pop .head .pill'); await click('.pop .step'); await click('.pop .close');
     await arrives('Sonido'); await shot('ready');
     // Held, an icon goes to another place; and the menu takes a section away.
     const at = (n: number) => p.run<[number, number]>(`(()=>{const r=document.querySelector('.editor nav .row button:nth-child(${n})').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`);
@@ -102,9 +102,9 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
   } finally { await p.stop(); pc.stop(); }
 });
 
-for (const size of [[1366, 720], [1920, 950]] as [number, number][]) test(`sections in the settings of the PC, ${size.join(' × ')}`, { skip, timeout: 60_000 }, async () => {
+for (const size of [[1366, 720], [1920, 950]] as [number, number][]) test(`sections in the settings of the PC, ${size.join(' × ')}`, { skip, timeout: 60_000 * patience }, async () => {
   const pc = await demo(), p = await openPage('');
-  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 60 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
   const shot = async (name: string) => { if (shots) fs.writeFileSync(`${shots}/pc-${name}-${size[0]}.png`, await p.picture()); };
   const names = () => p.run<string[]>("[...document.querySelectorAll('.frame nav .row button')].map(b=>b.getAttribute('aria-label').replace('Opciones de ',''))");
   const mouse = (type: string, x: number, y: number) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
@@ -134,15 +134,15 @@ for (const size of [[1366, 720], [1920, 950]] as [number, number][]) test(`secti
     const from = await middle('[data-cell=m]'), arrow = await middle('.turn[data-turn="1"]');
     await drag(from, [[arrow[0], arrow[1], 650], [from[0], from[1], 200]], 'carry'); assert.equal(await where(), still, 'carry');
     // From nothing and ready.
-    await click('.frame .plus'); await until("document.querySelector('.pop .ways')"); await shot('add'); await click('.pop [data-way=blank]'); await until("document.querySelector('.pop .icons')"); await shot('new'); await click('.pop [data-done]'); assert.equal((await names()).at(-1), 'Sección nueva');
+    await click('.frame .plus'); await until("document.querySelector('.pop .ways')"); await shot('add'); await click('.pop [data-way=section]'); await until("document.querySelector('.pop .starts')"); await click('.pop [data-way=pg_work]'); await shot('new-work'); await click('.pop [data-way=blank]'); await shot('new'); await click('.pop [data-done]'); assert.equal((await names()).at(-1), 'Sección nueva');
     // Then every place there is: one touched opens the window, and what is chosen goes right in it.
     assert.equal(await p.run("document.querySelectorAll('.frame button.hole').length"), 32); await shot('squares'); await click('.frame button.hole:nth-of-type(12)'); await until("document.querySelector('.pop .gallery .show') && document.querySelector('.frame .hole.held-open')"); await shot('fits');
     assert.equal(await p.run("document.querySelectorAll('.frame button.hole').length"), 32); await click('.pop .close'); assert.equal(await p.run("!!document.querySelector('.gallery')"), false);
     await click('.frame button.hole'); await click('.pop .gallery .show'); assert.equal(await p.run("document.querySelectorAll('.frame [data-cell]').length"), 1); await shot('placed');
-    // The same window as on the phone: straight to its size here, and with a form first where there is one.
-    await click('.edits .go'); await until("document.querySelector('.pop [data-step=one] .pull')"); await shot('one'); await click('.pop [data-size=large]'); await click('.pop .close'); assert.match(await p.run("document.querySelector('.frame [data-cell]').getAttribute('style')"), /span 4.*span 4/);
+    // The same window as on the phone.
+    await click('.edits .go'); await until("document.querySelector('.pop [data-part=size]')"); await shot('one'); await click('.pop [data-size=large]'); await click('.pop [data-done]'); assert.match(await p.run("document.querySelector('.frame [data-cell]').getAttribute('style')"), /span 4.*span 4/);
     await click('header .round'); assert.doesNotMatch(await p.run("document.querySelector('.frame [data-cell]').getAttribute('style')"), /span 4.*span 4/); 
-    await click('.frame nav .row button:nth-child(2)'); const a = await middle('.frame [data-cell=a]'); await mouse('mousePressed', ...a); await mouse('mouseReleased', ...a); await p.wait(200); await click('.edits .go'); await until("document.querySelector('.pop .forms')"); await shot('form'); await click('.pop [data-next]'); await shot('size');
+    await click('.frame nav .row button:nth-child(2)'); const a = await middle('.frame [data-cell=a]'); await mouse('mousePressed', ...a); await mouse('mouseReleased', ...a); await p.wait(200); await click('.edits .go'); await until("document.querySelector('.pop [data-tab=form]')"); await click('.pop [data-tab=form]'); await shot('form'); await click('.pop [data-tab=size]'); await shot('size');
     assert.deepEqual(await p.run("(()=>{const b=document.querySelector('.pop').getBoundingClientRect();return [...document.querySelectorAll('.pop button,.pop .pull')].filter(e=>{const r=e.getBoundingClientRect();return r.left<b.left||r.right>b.right+1||r.bottom>b.bottom+1}).map(e=>e.textContent.trim())})()"), []);
     await click('.pop [data-done]'); await click('.frame nav .row button:last-of-type'); const placed = await middle('.frame [data-cell]'); await mouse('mousePressed', ...placed); await mouse('mouseReleased', ...placed); await p.wait(200);
     // Its bar is the one of a widget: name, main button, copy and way out.
@@ -157,11 +157,11 @@ for (const size of [[1366, 720], [1920, 950]] as [number, number][]) test(`secti
     // A section, its icon left in the bin, goes whole; and comes back.
     const all = await names(), icon = await middle('.frame nav .row button:nth-child(1)'); await drag(icon, [[size[0] / 2, size[1] * .42, 100]], 'bin'); assert.deepEqual(await names(), all.slice(1));
     await click('.undo button'); assert.deepEqual(await names(), all); await click('.frame nav .row button:last-of-type');
-    await click('.frame .plus'); await click('.pop [data-way=ready]'); await click('.pop [data-ready=pg_sound]'); await click('.pop .head .pill'); await click('.pop .step'); await click('.pop .close'); assert.equal((await names()).at(-1), 'Sonido');
+    await click('.frame .plus'); await click('.pop [data-way=section]'); await click('.pop [data-way=ready]'); await click('.pop [data-ready=pg_sound]'); await click('.pop .head .pill'); await click('.pop .step'); await click('.pop .close'); assert.equal((await names()).at(-1), 'Sonido');
     await p.wait(1500); const saved = kept.pages as Page[]; assert.deepEqual(saved.map((q) => q.name || q.id), ['Tres', 'Uno', 'Uno 2', 'Dos', 'Sección nueva', 'pg_sound']); assert.equal(saved[2].icon, 'plane'); readPages(saved);
     // Whether there is a newer version, from here too.
-    await p.run("[...document.querySelectorAll('.two button')][1].click()"); await p.wait(200); await p.run("[...document.querySelectorAll('nav button')].at(-1).click()"); await until("document.querySelector('.row.version button')"); await p.run("document.querySelector('.row.version button').click()"); await until("document.querySelector('.row.version .new')"); await shot('version');
-    await p.run("document.querySelector('.row.version button').click()"); await until("document.querySelector('.pop li')"); assert.match(await p.run("document.querySelector('.pop').textContent"), /celular/); await shot('newer');
+    await p.run("document.querySelector('header [data-tool]').click()"); await until("document.querySelector('.row.version button')"); await p.run("document.querySelector('.row.version button').click()"); await until("document.querySelector('.row.version .new')"); await shot('version');
+    await p.run("document.querySelector('.row.version button').click()"); await until("document.querySelector('.pop li')"); assert.match(await p.run("[...document.querySelectorAll('.pop')].at(-1).textContent"), /celular/); await shot('newer');
     assert.deepEqual(p.errors, []);
   } finally { await p.stop(); pc.stop(); }
 });

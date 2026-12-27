@@ -11,6 +11,62 @@ using System.Net;
 using System.Runtime.InteropServices;
 
 namespace DeskPilot {
+  /// The volume Spotify has inside its own window, apart from the one Windows gives it: what moves is its own bar. Asked of the window in
+  /// another thread, so one that takes long to answer does not hold the rest; without a window there is none.
+  static class OwnBar {
+    public const string App = "spotify";
+    static readonly System.Text.RegularExpressions.Regex Named = new System.Text.RegularExpressions.Regex("vol[uy]m|lautst|geluid|g\u0142o\u015b|\u0433\u0440\u043e\u043c|\u97f3\u91cf|\ubcfc\ub968", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static readonly object one = new object();
+    static System.Windows.Automation.RangeValuePattern bar;
+    static int value = -1, busy;
+    static DateTime seen, looked;
+
+    public static Hashtable Read() {
+      if (System.Threading.Interlocked.Exchange(ref busy, 1) == 0)
+        System.Threading.ThreadPool.QueueUserWorkItem(_ => { try { lock (one) Look(); } catch { } finally { busy = 0; } });
+      return value >= 0 && (DateTime.UtcNow - seen).TotalSeconds < 6 ? new Hashtable { { "id", App }, { "volume", value } } : null;
+    }
+    public static bool Set(int volume) {
+      var done = new System.Threading.ManualResetEvent(false); var ok = false;
+      System.Threading.ThreadPool.QueueUserWorkItem(_ => {
+        try {
+          lock (one) {
+            if (!Look()) return;
+            var c = bar.Current;
+            if (c.IsReadOnly) return;
+            bar.SetValue(c.Minimum + (c.Maximum - c.Minimum) * volume / 100);
+            value = volume; seen = DateTime.UtcNow; ok = true;
+          }
+        } catch { } finally { done.Set(); }
+      });
+      return done.WaitOne(2500) && ok;
+    }
+    static bool Look() {
+      if (bar != null) try { return Keep(); } catch { bar = null; value = -1; }
+      // Looking for it reads the whole window: not every second when it is not there.
+      if ((DateTime.UtcNow - looked).TotalSeconds < 5) return false;
+      looked = DateTime.UtcNow;
+      foreach (var p in Process.GetProcessesByName(App)) using (p) {
+        if (p.MainWindowHandle == IntPtr.Zero) continue;
+        var window = System.Windows.Automation.AutomationElement.FromHandle(p.MainWindowHandle);
+        foreach (System.Windows.Automation.AutomationElement e in window.FindAll(System.Windows.Automation.TreeScope.Descendants,
+          new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.ControlTypeProperty, System.Windows.Automation.ControlType.Slider))) {
+          object o;
+          if (!Named.IsMatch(e.Current.Name ?? "") || !e.TryGetCurrentPattern(System.Windows.Automation.RangeValuePattern.Pattern, out o)) continue;
+          bar = (System.Windows.Automation.RangeValuePattern)o;
+          return Keep();
+        }
+      }
+      return false;
+    }
+    static bool Keep() {
+      var c = bar.Current;
+      if (!(c.Maximum > c.Minimum)) { bar = null; value = -1; return false; }
+      value = (int)Math.Round((c.Value - c.Minimum) / (c.Maximum - c.Minimum) * 100); seen = DateTime.UtcNow;
+      return true;
+    }
+  }
+
   [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class DeviceEnumerator { }
   [ComImport, Guid("870af99c-171d-4f9e-af0d-e63df40c2bc9")] class PolicyConfigClient { }
 
@@ -207,7 +263,7 @@ namespace DeskPilot {
         if (apps.ContainsKey(s.Key[0]) || s.Value.GetLevel(out level) != 0 || s.Value.GetMute(out muted) != 0) continue;
         apps[s.Key[0]] = new Hashtable { { "id", s.Key[0] }, { "name", s.Key[1] }, { "volume", (int)Math.Round(level * 100) }, { "muted", muted } };
       }
-      return new Hashtable { { "master", Endpoint(Output) }, { "mic", Endpoint(Microphone) }, { "apps", new ArrayList(apps.Values) }, { "outputs", Listed(Output) }, { "mics", Listed(Microphone) } };
+      return new Hashtable { { "master", Endpoint(Output) }, { "mic", Endpoint(Microphone) }, { "apps", new ArrayList(apps.Values) }, { "outputs", Listed(Output) }, { "mics", Listed(Microphone) }, { "player", apps.ContainsKey(OwnBar.App) ? OwnBar.Read() : null } };
     }
     static ArrayList Listed(int flow) {
       var current = Id(Default(flow));
@@ -219,6 +275,7 @@ namespace DeskPilot {
     /// volume: -1 leaves it. mute: 0 no, 1 yes, 2 the opposite of now, -1 leaves it.
     public static bool Set(string kind, string app, int volume, int mute) {
       bool muted;
+      if (kind == "player") return volume >= 0 && OwnBar.Set(volume);
       if (kind != "app") {
         var v = Open<IEndpointVolume>(Default(kind == "mic" ? Microphone : Output));
         if (v == null) return false;
@@ -462,6 +519,197 @@ namespace DeskPilot {
       System.Threading.Thread.Sleep(300);
       try { if (saved != null) System.Windows.Forms.Clipboard.SetText(saved); } catch { }
       return "sent";
+    }
+
+    // ---- Answering a message, by the name Windows gives the app and the first line of its notice ----
+
+    /// "teams", "slack", "whatsapp", "discord" or null; shared/notices.ts chatApp says the same to the panel.
+    public static string AppOf(string name) {
+      var p = Plain(name);
+      if (p == "teams" || p.StartsWith("microsoft teams")) return "teams";
+      if (p == "slack" || p == "discord") return p;
+      return p.StartsWith("whatsapp") ? "whatsapp" : null;
+    }
+    static string Plain(string s) {
+      var b = new System.Text.StringBuilder();
+      foreach (var c in (s ?? "").Normalize(System.Text.NormalizationForm.FormD)) if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark) b.Append(char.ToLowerInvariant(c));
+      return System.Text.RegularExpressions.Regex.Replace(b.ToString(), @"\s+", " ").Trim();
+    }
+    /// What to look for in the app's own search. Discord writes "Name (#channel, Server)" and Slack "Name in #channel": the channel is the chat then.
+    public static string ChatOf(string app, string who) {
+      var w = who.Trim();
+      var m = app == "discord" ? System.Text.RegularExpressions.Regex.Match(w, @"\(#([^,)]+)(?:,[^)]*)?\)\s*$") : app == "slack" ? System.Text.RegularExpressions.Regex.Match(w, @"(?:\bin |^)#([\w-]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase) : null;
+      if (m != null && m.Success) return "#" + m.Groups[1].Value.Trim();
+      return System.Text.RegularExpressions.Regex.Replace(w, @"\s*\([^)]*\)\s*$", "").Trim();
+    }
+    /// The open chat's name has to be in the window's title before anything is sent.
+    public static bool Confirms(string title, string chat) { var c = Plain(chat.TrimStart('#')); return c.Length >= 2 && Plain(title).Contains(c); }
+
+    static readonly Dictionary<string, string[]> programs = new Dictionary<string, string[]> {
+      { "teams", new[] { "ms-teams", "Teams" } }, { "slack", new[] { "slack" } }, { "discord", new[] { "Discord" } }, { "whatsapp", new[] { "WhatsApp", "WhatsApp.Root" } } };
+    static string Start(string aumid) { return System.Text.RegularExpressions.Regex.IsMatch(aumid ?? "", @"^[\w.!{}\\-]+$") ? "shell:AppsFolder\\" + aumid : ""; }
+
+    /// Opens the chat the notice came from and types the answer; it is sent only when the window shows that chat.
+    public static Hashtable Reply(string name, string aumid, string who, string text) {
+      var app = AppOf(name);
+      if (app == null || who.Trim() == "") return new Hashtable { { "result", "gone" } };
+      var chat = ChatOf(app, who);
+      var search = app == "teams" ? new[] { 0x11, 0x45 } : app == "whatsapp" ? new[] { 0x11, 0x46 } : new[] { 0x11, 0x4B };
+      var pick = app == "teams" || app == "whatsapp" ? new[] { 0x28, 0x0D } : new[] { 0x0D };
+      var open = Open(programs[app], Start(aumid), search, pick, app == "teams" ? 1800 : app == "discord" ? 900 : 1200, chat);
+      if ((string)open["result"] != "ok") return new Hashtable { { "result", open["result"] }, { "chat", chat } };
+      return new Hashtable { { "result", Type((long)open["window"], text, Confirms((string)open["title"], chat)) }, { "chat", chat } };
+    }
+
+    /// Brings the app to the front, starting it when it is only in the tray.
+    public static bool Show(string name, string aumid) {
+      var app = AppOf(name);
+      if (app == null) return false;
+      var hwnd = Find(programs[app]);
+      if (hwnd != IntPtr.Zero) return Focus(hwnd);
+      if (Start(aumid) == "") return false;
+      try { Process.Start(new ProcessStartInfo(Start(aumid)) { UseShellExecute = true }); return true; } catch { return false; }
+    }
+  }
+
+  /**
+   * A call that is coming in. Windows has no list of them: what gives one away is a small window of a chat app, or
+   * a notification on screen, with a button to accept beside one to decline. The same buttons answer it.
+   */
+  public static class Ring {
+    delegate bool EnumProc(IntPtr hwnd, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr data);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+
+    const string Shell = "shell";
+    static readonly Dictionary<string, string> programs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
+      { "ms-teams", "Microsoft Teams" }, { "teams", "Microsoft Teams" }, { "whatsapp", "WhatsApp" }, { "whatsapp.root", "WhatsApp" }, { "discord", "Discord" }, { "slack", "Slack" }, { "zoom", "Zoom" }, { "phoneexperiencehost", "Phone Link" },
+      { "shellexperiencehost", Shell }, { "shellhost", Shell } };
+    static System.Text.RegularExpressions.Regex Words(string s) { return new System.Text.RegularExpressions.Regex(s, System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
+    static readonly System.Text.RegularExpressions.Regex yes = Words(@"^(accept|answer|aceptar|contestar|responder|atender)\b"), no = Words(@"^(decline|reject|ignore|rechazar|declinar|ignorar)\b"), sound = Words(@"audio|voice|voz"), camera = Words(@"video|vídeo|camera|cámara"),
+      about = Words(@"\b(incoming|calling|call|llamada|videollamada|llamando|entrante)\b"), known = Words(@"\b(microsoft teams|whatsapp|discord|slack|zoom|phone link|enlace móvil)\b");
+
+    // When each window was first seen: one that has been open for a while is not a call coming in.
+    static readonly Dictionary<IntPtr, DateTime> met = new Dictionary<IntPtr, DateTime>();
+    static readonly object turn = new object();
+    static volatile bool looking;
+    static bool begun;
+    static Hashtable now;
+    static IntPtr ringing;
+    static List<string> hushed;
+
+    /// The call coming in, or null. The looking goes on beside: a slow window never holds the readings.
+    public static Hashtable Now() {
+      if (!looking) {
+        looking = true;
+        var t = new System.Threading.Thread(() => { try { Look(); } catch { } finally { looking = false; } }) { IsBackground = true };
+        t.SetApartmentState(System.Threading.ApartmentState.MTA);
+        t.Start();
+      }
+      lock (turn) return now;
+    }
+
+    static void Look() {
+      var there = new List<KeyValuePair<IntPtr, string>>();
+      var names = new Dictionary<uint, string>();
+      EnumWindows((hwnd, data) => {
+        int cloaked; uint pid; string name;
+        if (!IsWindowVisible(hwnd) || (DwmGetWindowAttribute(hwnd, 14, out cloaked, 4) == 0 && cloaked != 0)) return true;
+        GetWindowThreadProcessId(hwnd, out pid);
+        if (!names.TryGetValue(pid, out name)) { try { using (var p = Process.GetProcessById((int)pid)) name = p.ProcessName; } catch { name = ""; } names[pid] = name; }
+        string app;
+        if (programs.TryGetValue(name, out app)) there.Add(new KeyValuePair<IntPtr, string>(hwnd, app));
+        return true;
+      }, IntPtr.Zero);
+      var at = DateTime.UtcNow;
+      foreach (var gone in new List<IntPtr>(met.Keys)) if (!there.Exists(w => w.Key == gone)) met.Remove(gone);
+      Hashtable found = null;
+      foreach (var w in there) {
+        // What was open before the first look is no news either.
+        if (!met.ContainsKey(w.Key)) met[w.Key] = begun ? at : at.AddHours(-1);
+        if (w.Value != Shell && w.Key != ringing && (at - met[w.Key]).TotalSeconds > 8) continue;
+        try { found = Read(w.Key, w.Value); } catch { }
+        if (found != null) { ringing = w.Key; break; }
+      }
+      begun = true;
+      if (found == null) { ringing = IntPtr.Zero; Loud(); }
+      lock (turn) now = found;
+    }
+
+    /// The call a window shows: only with both buttons, the one to accept and the one to decline.
+    public static Hashtable Read(IntPtr hwnd, string app) {
+      System.Windows.Automation.AutomationElement accept, decline;
+      List<string> texts;
+      if (!Buttons(hwnd, out accept, out decline, out texts)) return null;
+      var all = string.Join("\n", texts.ToArray());
+      if (app == Shell) {
+        // Other notifications have such buttons too: an invitation, a file.
+        if (!about.IsMatch(all)) return null;
+        var m = known.Match(all);
+        app = m.Success ? (m.Value.ToLowerInvariant() == "whatsapp" ? "WhatsApp" : System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(m.Value.ToLowerInvariant())) : "";
+      }
+      var who = texts.Find(s => !about.IsMatch(s) && !known.IsMatch(s) && s.Length > 1 && s.Length < 80) ?? "";
+      return new Hashtable { { "id", hwnd.ToInt64() + "-" + (met.ContainsKey(hwnd) ? met[hwnd].Ticks / 10000000 : 0) }, { "app", app }, { "who", who }, { "video", camera.IsMatch(all) }, { "can", true } };
+    }
+
+    static bool Buttons(IntPtr hwnd, out System.Windows.Automation.AutomationElement accept, out System.Windows.Automation.AutomationElement decline, out List<string> texts) {
+      accept = decline = null; texts = new List<string>();
+      var root = System.Windows.Automation.AutomationElement.FromHandle(hwnd);
+      var kind = System.Windows.Automation.AutomationElement.ControlTypeProperty;
+      var which = new System.Windows.Automation.OrCondition(new System.Windows.Automation.PropertyCondition(kind, System.Windows.Automation.ControlType.Button), new System.Windows.Automation.PropertyCondition(kind, System.Windows.Automation.ControlType.Text));
+      var ask = new System.Windows.Automation.CacheRequest();
+      ask.Add(System.Windows.Automation.AutomationElement.NameProperty); ask.Add(kind);
+      using (ask.Activate()) {
+        foreach (System.Windows.Automation.AutomationElement e in root.FindAll(System.Windows.Automation.TreeScope.Descendants, which)) {
+          var name = (e.Cached.Name ?? "").Trim();
+          if (name == "") continue;
+          if (e.Cached.ControlType != System.Windows.Automation.ControlType.Button) { texts.Add(name); continue; }
+          // By voice when it lets one choose: nobody appears on camera from a tap on the phone.
+          if (yes.IsMatch(name) && (accept == null || (sound.IsMatch(name) && !camera.IsMatch(name)))) accept = e;
+          else if (no.IsMatch(name) && decline == null) decline = e;
+        }
+      }
+      return accept != null && decline != null;
+    }
+
+    /// answer, decline or silence. "ok", "gone" (nobody is calling any more) or "failed".
+    public static string Act(string id, string action) {
+      Hashtable call; IntPtr hwnd;
+      lock (turn) { call = now; hwnd = ringing; }
+      if (call == null || hwnd == IntPtr.Zero || (string)call["id"] != id) return "gone";
+      if (action == "silence") { Hush(); return "ok"; }
+      System.Windows.Automation.AutomationElement accept, decline; List<string> texts;
+      try {
+        if (!Buttons(hwnd, out accept, out decline, out texts)) return "gone";
+        ((System.Windows.Automation.InvokePattern)(action == "answer" ? accept : decline).GetCurrentPattern(System.Windows.Automation.InvokePattern.Pattern)).Invoke();
+        Loud();
+        return "ok";
+      } catch { return "failed"; }
+    }
+
+    // ---- The ringing: only of the apps that call, and as it was once it ends ----
+    static string Saved { get { return Path.Combine(Path.GetTempPath(), "phonedeck-hushed.txt"); } }
+    static void Hush() {
+      lock (turn) {
+        if (hushed == null) hushed = new List<string>();
+        foreach (Hashtable a in (IEnumerable)Native.Read()["apps"]) {
+          var name = (string)a["id"];
+          if ((programs.ContainsKey(name) || name == "msedgewebview2") && !(bool)a["muted"] && !hushed.Contains(name) && Native.Set("app", name, -1, 1)) hushed.Add(name);
+        }
+        try { File.WriteAllLines(Saved, hushed.ToArray()); } catch { }
+      }
+    }
+    /// Also what an earlier window left silent when it was closed in the middle of a call.
+    public static void Loud() {
+      lock (turn) {
+        if (hushed == null) { hushed = new List<string>(); try { if (File.Exists(Saved)) hushed.AddRange(File.ReadAllLines(Saved)); } catch { } }
+        if (hushed.Count == 0) return;
+        foreach (var name in hushed) try { Native.Set("app", name, -1, 0); } catch { }
+        hushed.Clear();
+        try { File.Delete(Saved); } catch { }
+      }
     }
   }
 

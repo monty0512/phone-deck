@@ -49,8 +49,8 @@
 {/if}
 
 <style>
-  ul { list-style: none; padding: 0; margin: 0 0 16px; display: flex; flex-direction: column; gap: 8px; }
-  li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); }
+  ul { list-style: none; padding: 0; margin: 0 0 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: 10px; }
+  li { display: flex; align-items: center; gap: 12px; padding: 13px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
   li b { flex: 1; }
   .own { flex: 1; display: flex; flex-direction: column; } .own span { color: var(--muted); font-size: .88rem; }
   li small { color: var(--accent); }

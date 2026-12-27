@@ -1,17 +1,16 @@
 <script lang="ts">
-  import Blank from '@tabler/icons-svelte/icons/square-plus';
-  import Ready from '@tabler/icons-svelte/icons/layout-grid';
+  import Section from '@tabler/icons-svelte/icons/square-plus';
   import Widget from '@tabler/icons-svelte/icons/layout-dashboard';
   import type { T } from './i18n.ts';
   import Popup from './Popup.svelte';
 
   /** What the + opens, on the phone and on the PC: a widget for the section in view, or another section. */
-  interface Props { t: T; /** The section in view. */ name?: string; widget?: () => void; blank: () => void; ready: () => void; onclose: () => void }
-  let { t, name = '', widget, blank, ready, onclose }: Props = $props();
-  const ways = $derived([...(widget ? [['widget', Widget, t('addWidgetIn', { name }), t('addWidgetHelp'), widget] as const] : []), ['blank', Blank, t('addBlank'), t('addBlankHelp'), blank] as const, ['ready', Ready, t('addReady'), t('addReadyHelp'), ready] as const]);
+  interface Props { t: T; /** The section in view. */ name?: string; widget: () => void; section: () => void; onclose: () => void }
+  let { t, name = '', widget, section, onclose }: Props = $props();
+  const ways = $derived([['widget', Widget, t('addWidgetIn', { name }), t('addWidgetHelp'), widget], ['section', Section, t('addSection'), t('addSectionHelp'), section]] as const);
 </script>
 
-<Popup title={t(widget ? 'editorAdd' : 'pagesAdd')} closeLabel={t('close')} {onclose}>
+<Popup title={t('editorAdd')} closeLabel={t('close')} {onclose}>
   <div class="ways">
     {#each ways as [id, Icon, title, help, go] (id)}
       <button data-way={id} onclick={go}><Icon size="1.5em" /><span><b>{title}</b><small>{help}</small></span></button>

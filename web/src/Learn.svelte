@@ -10,9 +10,10 @@
   import Plug from '@tabler/icons-svelte/icons/plug';
   import Power from '@tabler/icons-svelte/icons/power';
   import Shield from '@tabler/icons-svelte/icons/shield-lock';
+  import Star from '@tabler/icons-svelte/icons/star';
   import Sparkles from '@tabler/icons-svelte/icons/sparkles';
   import { onMount, tick } from 'svelte';
-  import { chapters, lessonsSince, type Move, type Words } from './lessons.ts';
+  import { chapters, essential, lessonsSince, type Lesson, type Move, type Words } from './lessons.ts';
   import type { Practice } from './practice.ts';
 
   /**
@@ -20,19 +21,23 @@
    * up and is the only thing that answers; "Show me" does it with a finger of its own. It lives outside <body>, which it makes shorter:
    * whatever the panel opens, windows included, stays above the guide.
    */
-  interface Props { p: Practice; /** The version there was before; '' for someone new. */ had: string; /** Opened by the app itself, not asked for again. */ first: boolean; leave: (to: 'panel' | 'begin' | 'finder' | 'connect' | 'edit') => void }
-  let { p, had, first, leave }: Props = $props();
+  interface Props { p: Practice; /** The version there was before; '' for someone new. */ had: string; /** Opened by the app itself, not asked for again. */ first: boolean; /** By itself, also in a browser: the essentials first; asked for, the topics. */ fresh: boolean; leave: (to: 'panel' | 'begin' | 'finder' | 'connect' | 'edit') => void }
+  let { p, had, first, fresh, leave }: Props = $props();
   // svelte-ignore state_referenced_locally
   const es = p.lang === 'es', w = (x: Words) => x[es ? 0 : 1];
   const icons = { plug: Plug, grid: Grid, music: Music, work: Briefcase, ai: Sparkles, palette: Palette, shield: Shield };
   // svelte-ignore state_referenced_locally
-  const lessons = lessonsSince(had, !!p.app);
-  const parts = chapters.map((c, i) => ({ ...c, from: lessons.findIndex((l) => l.chapter === i), size: lessons.filter((l) => l.chapter === i).length })).filter((c) => c.size);
+  const every = lessonsSince(had, !!p.app);
+  /** Who updates gets what is new, one after another. Someone new, eight steps; the rest waits by topics, and whoever comes back starts there. */
+  const steps = essential.flatMap(([id, name]) => { const l = every.find((x) => x.id === id); return l ? [{ l, name }] : []; });
+  // svelte-ignore state_referenced_locally
+  let lessons = $state.raw<Lesson[]>(had ? every : steps.map((x) => x.l)), topic = $state(-1), topics = $state(!had && !fresh), learned = $state.raw(p.seen.list());
+  const parts = $derived(chapters.map((c, i) => { const list = every.filter((l) => l.chapter === i); return { ...c, i, list, left: list.filter((l) => !learned.includes(l.id)).length }; }).filter((c) => c.list.length));
 
   let at = $state(-1), step = $state(0), done = $state(false), listing = $state(false), busy = $state(false), showing = $state(false), nudged = $state(0);
   let ring = $state.raw<{ x: number; y: number; w: number; h: number } | null>(null), finger = $state.raw<{ x: number; y: number; down: boolean; slow: number } | null>(null);
   let guide = $state<HTMLElement>(), tall = $state(0);
-  const lesson = $derived(lessons[at]), move = $derived<Move | undefined>(lesson?.moves[step]), over = $derived(at >= lessons.length), part = $derived(lesson && parts.find((c) => at >= c.from && at < c.from + c.size));
+  const lesson = $derived(lessons[at]), move = $derived<Move | undefined>(lesson?.moves[step]), over = $derived(at >= lessons.length), part = $derived(lesson && parts.find((c) => c.i === lesson.chapter));
   const cover = $derived(at < 0 || over || listing);
   const html = document.documentElement, pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -80,6 +85,7 @@
     if (!lesson || done || busy) return;
     if (step + 1 < lesson.moves.length) { step++; begin(); return; }
     done = true; ring = null;
+    p.seen.add(lesson.id); learned = p.seen.list();
   }
   function check() {
     if (!move || done || busy || cover) return;
@@ -115,7 +121,18 @@
     await tick();
     for (let i = 0; i < 12 && document.body.querySelector('[aria-modal="true"]'); i++) { escape(); await pause(30); }
     for (const x of document.body.querySelectorAll<HTMLElement>('.notice .x')) x.click();
+    // Looking for something further along may have moved the page itself, which nobody could put back.
+    scrollTo(0, 0); document.body.scrollTop = 0;
   }
+  /** A topic from the first of it not seen yet; the eight steps from the start. */
+  function begins(i: number) {
+    topic = i; topics = false;
+    lessons = i < 0 ? steps.map((x) => x.l) : parts.find((c) => c.i === i)!.list;
+    void go(i < 0 ? 0 : Math.max(0, lessons.findIndex((l) => !learned.includes(l.id))));
+  }
+  /** What comes after: at the end of a topic, all of them again. */
+  function onward() { if (topic >= 0 && at + 1 >= lessons.length) { topics = true; void go(-1); } else void go(at + 1); }
+  const pending = $derived(parts.find((c) => c.left));
   async function go(to: number) {
     const mine = ++run;
     listing = false; finger = null; showing = false; busy = true; done = false; step = 0; nudged = 0; at = Math.max(-1, Math.min(lessons.length, to));
@@ -124,9 +141,11 @@
     const l = lessons[at];
     // The practice call lasts what its lesson does.
     p.state.call = false;
+    p.wear(null);
     if (l) {
       for (let i = 0; i < 80 && !document.body.querySelector('.pager article.cell'); i++) await pause(50);
       if (l.page && mine === run) {
+        p.have(l.page); await tick();
         dispatchEvent(new CustomEvent('goto', { detail: l.page }));
         for (let i = 0; i < 40 && html.dataset.page !== l.page; i++) await pause(50);
         // The sections turn on their way there: what is asked for is pointed at once they stop.
@@ -196,13 +215,13 @@
         for (let i = 1; i <= 14; i++) { send(on, 'pointermove', x + (tx - x) * i / 14, y + (ty - y) * i / 14); await pause(38); }
         await pause(160); send(on.isConnected ? on : document.body, 'pointerup', tx, ty);
       } else if (m.how === 'hold') { await pause(1050); send(on.isConnected ? on : document.body, 'pointerup', x, y); }
-      else { await pause(110); send(on, 'pointerup', x, y); await pause(20); if (on.isConnected) on.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, detail: 1 })); }
+      else { await pause(110); send(on.isConnected ? on : document.body, 'pointerup', x, y); await pause(20); if (on.isConnected) on.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, detail: 1 })); }
     }
     await pause(260);
     if (mine === run) { finger = null; showing = false; }
   }
 
-  function back(e: Event) { if (closing) return; e.stopImmediatePropagation(); e.preventDefault(); if (listing) listing = false; else if (at >= 0) void go(at - 1); }
+  function back(e: Event) { if (closing) return; e.stopImmediatePropagation(); e.preventDefault(); if (listing) listing = false; else if (at > 0 || (at === 0 && topic < 0)) void go(at - 1); else if (at === 0) { topics = true; void go(-1); } else if (topics && fresh) topics = false; }
   onMount(() => {
     let frame = 0, last = 0;
     const loop = (t: number) => { if (t - last > 30) { last = t; look(); check(); } frame = requestAnimationFrame(loop); };
@@ -215,25 +234,30 @@
   });
   $effect(() => { html.classList.toggle('swiping', move?.how === 'swipe' || done); });
 
-  const told = $derived(at < 0 ? { small: '', title: had ? w(['Lo nuevo de esta versión', 'What is new in this version']) : w(['Aprende usándola', 'Learn by using it']), text: w(['Es un panel de práctica: nada de lo que toques cambia tu PC ni tu diseño.', 'This is a practice panel: nothing you touch changes your PC or your design.']) }
+  const told = $derived(at < 0 ? { small: '', title: had ? w(['Lo nuevo de esta versión', 'What is new in this version']) : topics ? w(['Aprende usándola', 'Learn by using it']) : w(['Aprende usándola', 'Learn by using it']), text: w(['Es un panel de práctica: nada de lo que toques cambia tu PC ni tu diseño.', 'This is a practice panel: nothing you touch changes your PC or your design.']) }
     : over ? { small: '', title: w(['Ya sabes usarla', 'You know how to use it']), text: w(['Puedes repetir el tutorial desde Ajustes cuando quieras.', 'You can repeat the tutorial from Settings whenever you like.']) }
-    : { small: `${w(part!.name)} · ${at - part!.from + 1}/${part!.size}`, title: done ? w(['¡Eso es!', 'That’s it!']) : w(lesson.title), text: w(done ? lesson.ok : move!.say) });
+    : { small: had ? `${w(part!.name)} · ${at + 1}/${lessons.length}` : `${topic < 0 ? w(['Lo esencial', 'The essentials']) : w(part!.name)} · ${at + 1}/${lessons.length}`, title: done ? w(['¡Eso es!', 'That’s it!']) : w(lesson.title), text: w(done ? lesson.ok : move!.say) });
 </script>
 
 <div class="learn">
   {#if cover}
     <div class="sheet-of">
-      {#if at < 0 && !listing}<h1>{had ? `Phone Deck ${__VERSION__.replace(/\.0$/, '')}` : 'Phone Deck'}</h1><p>{had ? w(['Esto es lo que se agregó. Tardas un momento en probarlo.', 'This is what was added. It takes a moment to try.']) : w(['Tu celular o tablet, como panel de control de tu PC. Empieza por el principio o elige un capítulo.', 'Your phone or tablet as a control panel for your PC. Start from the beginning or choose a chapter.'])}</p>{/if}
+      {#if at < 0 && !listing && !topics}<h1>{had ? `Phone Deck ${__VERSION__.replace(/\.0$/, '')}` : w(['Aprende lo esencial', 'Learn the essentials'])}</h1><p>{had ? w(['Esto es lo que se agregó. Tardas un momento en probarlo.', 'This is what was added. It takes a moment to try.']) : w([`${steps.length} pasos cortos. El resto queda por temas para cuando quieras.`, `${steps.length} short steps. The rest waits by topics for whenever you like.`])}</p>{/if}
       {#if over && !listing}
         <h1>{w(['Listo', 'Ready'])}</h1>
         <div class="choices ends">
           {#if first}<button class="main" onclick={() => leave(had ? 'begin' : 'connect')}><Plug size="1.7em" /><b>{w(had ? ['Continuar', 'Continue'] : ['Conectar mi PC', 'Connect my PC'])}</b></button>{#if !had}<button onclick={() => leave('edit')}><Palette size="1.7em" /><b>{w(['Editar mi panel sin PC', 'Edit my panel without a PC'])}</b></button>{/if}
           {:else}<button class="main" onclick={() => leave('panel')}><Grid size="1.7em" /><b>{w(['Ir a mi panel', 'Go to my panel'])}</b></button>{/if}
+          {#if !had}<button data-more onclick={() => { topics = true; void go(-1); }}><List size="1.7em" /><b>{w(['Tutorial por temas', 'Tutorial by topics'])}</b></button>{/if}
         </div>
       {:else if had}
         <ul>{#each lessons as l, i (l.id)}<li><button onclick={() => go(i)}><Bolt size="1.2em" />{w(l.title)}</button></li>{/each}</ul>
+      {:else if topics || listing}
+        <h1>{w(['Tutorial por temas', 'Tutorial by topics'])}</h1><p>{w([`${every.filter((l) => learned.includes(l.id)).length} de ${every.length} vistas`, `${every.filter((l) => learned.includes(l.id)).length} of ${every.length} seen`])}</p>
+        <div class="choices topics"><button data-topic="-1" aria-current={listing && topic < 0 ? 'step' : undefined} onclick={() => begins(-1)}><Star size="1.5em" /><span><b>{w(['Lo esencial', 'The essentials'])}</b><small>{w([`${steps.length} pasos`, `${steps.length} steps`])}</small></span></button>
+          {#each parts as c (c.i)}{@const Icon = icons[c.icon]}<button data-topic={c.i} aria-current={listing && topic === c.i ? 'step' : undefined} onclick={() => begins(c.i)}><Icon size="1.5em" /><span><b>{w(c.name)}</b><small class:all={!c.left}>{c.left ? w([`${c.left} por ver`, `${c.left} to see`]) : w(['Todo visto', 'All seen'])}</small></span></button>{/each}</div>
       {:else}
-        <div class="choices">{#each parts as c (c.from)}{@const Icon = icons[c.icon]}<button aria-current={part === c ? 'step' : undefined} onclick={() => go(c.from)}><Icon size="1.5em" /><b>{w(c.name)}</b></button>{/each}</div>
+        <ol class="steps">{#each steps as x, i (x.l.id)}<li><button onclick={() => { topic = -1; void go(i); }}><i>{i + 1}</i>{w(x.name)}</button></li>{/each}</ol>
       {/if}
     </div>
   {:else if lesson?.card && !busy && !done}
@@ -250,9 +274,10 @@
     {#if at >= 0 && !over}<button class="round" aria-label={w(['Capítulos', 'Chapters'])} aria-pressed={listing} onclick={() => (listing = !listing)}>{#if done && !listing}<Check size="1.5em" stroke={3} />{:else}<List size="1.4em" />{/if}</button>{/if}
     <div class="words" aria-live="polite" aria-atomic="true">{#if told.small}<small>{told.small}</small>{/if}<b>{told.title}</b><span>{told.text}</span></div>
     {#if !over}<div class="acts">
-      <button class="skip" onclick={skip}>{w(['Saltar todo', 'Skip all'])}</button>
-      {#if at < 0}<button class="go" onclick={() => go(0)}>{w(['Empezar', 'Start'])}</button>
-      {:else if done || listing}<button class="go" onclick={() => { if (listing) listing = false; else void go(at + 1); }}>{w(['Seguir', 'Continue'])}</button>
+      <button class="skip" onclick={skip}>{w(!fresh ? ['Salir', 'Leave'] : at < 0 ? ['Saltar', 'Skip'] : ['Saltar todo', 'Skip all'])}</button>
+      {#if at < 0 && topics}<button class="go" disabled={!pending} onclick={() => pending && begins(pending.i)}>{w(['Seguir', 'Continue'])}</button>
+      {:else if at < 0}{#if !had}<button data-topics onclick={() => (topics = true)}>{w(['Ver todos los temas', 'See every topic'])}</button>{/if}<button class="go" onclick={() => go(0)}>{w(['Empezar', 'Start'])}</button>
+      {:else if done || listing}<button class="go" onclick={() => { if (listing) listing = false; else onward(); }}>{w(['Seguir', 'Continue'])}</button>
       {:else}<button class="go" class:calm={!looking} disabled={busy || showing} onclick={show}>{w(looking ? ['Entendido', 'Got it'] : ['Muéstrame', 'Show me'])}</button>{/if}
     </div>{/if}
   </div>
@@ -289,6 +314,9 @@
   h1 { margin: 0; font-size: 1.5em; font-weight: 650; }
   p { margin: 0 0 4px; max-width: 38em; color: var(--muted); line-height: 1.4; }
   .choices { width: 100%; max-width: 46em; display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5em, 1fr)); gap: 8px; }
+  .choices.topics { grid-template-columns: repeat(auto-fit, minmax(12.5em, 1fr)); } .choices span { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; } .choices small { color: var(--accent); font-size: .8em; } .choices small.all { color: var(--muted); }
+  .steps li { display: grid; } .steps { margin: 0; padding: 0; list-style: none; width: 100%; max-width: 46em; display: grid; grid-auto-rows: 1fr; grid-template-columns: repeat(auto-fit, minmax(10.5em, 1fr)); gap: 8px; }
+  .steps i { flex: none; width: 1.7em; height: 1.7em; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--accent); font-style: normal; font-size: .85em; }
   .choices.ends { max-width: 30em; grid-template-columns: repeat(auto-fit, minmax(12em, 1fr)); }
   .choices button { min-height: 58px; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: calc(14px * var(--round)); background: linear-gradient(var(--card), var(--card)), var(--bg); text-align: left; }
   .choices button b { font-weight: 600; font-size: .95em; } .choices button > :global(svg) { flex: none; color: var(--accent); }
@@ -308,7 +336,7 @@
   .finger { position: fixed; z-index: 185; left: -17px; top: -17px; width: 34px; height: 34px; border-radius: 50%; pointer-events: none; background: rgb(255 255 255 / .55); border: 2px solid #fff; box-sizing: border-box; box-shadow: 0 2px 10px rgb(0 0 0 / .5); transition-property: transform; transition-timing-function: ease-in-out; }
   .finger.down { background: color-mix(in srgb, var(--accent) 75%, transparent); }
   @media (max-width: 34em) {
-    .guide { flex-wrap: wrap; } .acts { flex-basis: 100%; justify-content: space-between; }
+    .guide { flex-wrap: wrap; } .acts { flex-basis: 100%; flex-wrap: wrap; justify-content: space-between; }
   }
   @media (prefers-reduced-motion: reduce) { .ring, .ring.nudge { animation: none; } }
 </style>

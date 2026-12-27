@@ -2,18 +2,19 @@ import { leagueOf, teamOf, type Fan } from '../../shared/fans.ts';
 import type { CalendarView } from '../../shared/types.ts';
 import { clocks } from './clocks.svelte.ts';
 import { crestOf } from './crests.ts';
-import { boardUrlOf, crestsIn, dotaGameUrl, followUrls, gamesSummary, gamesUrlOf, hasGames, isEsport, lookUrls, needsKey, numberIn, readDotaGame, readEsport, readLolGames, teamsUrlOf } from './esports.ts';
+import { boardUrlOf, championsUrl, crestsIn, dotaArt, dotaGameUrl, dotaItemsUrl, dotaPersonUrl, heroesUrl, lolArt, lolItemsUrl, noArt, peopleUrlOf, versionsUrl, type Art, followUrls, gamesSummary, gamesUrlOf, hasGames, isEsport, lookUrls, needsKey, numberIn, readDotaGame, readEsport, readLolGames, teamsUrlOf } from './esports.ts';
 import type { T } from './i18n.ts';
+import { putBack, recall } from './keptback.ts';
 import { fetchJson } from './net.ts';
 import { readRoster, rosterUrl } from './teams.ts';
-import { byPerson, leagues, readBoard, readSchedule, readSummary, scoreboardUrl, summaryUrl, type League, type Match, type Summary } from './sports.ts';
+import { byPerson, isFriendly, leagues, otherLeague, readBoard, readComments, readSchedule, readSummary, scoreboardUrl, summaryUrl, type League, type Match, type Summary } from './sports.ts';
 
 /**
  * The matches of whoever is followed, and the scoreboards of the leagues on screen: read once for every widget, the calendar and the
  * warnings. While one is on, its scoreboard is read every half minute; the rest changes slowly.
  */
 const B = 'https://site.api.espn.com/apis/site/v2/sports', DAY = 864e5, MIN = 60_000;
-export const leagueById = (id: string): League | undefined => leagues.find((l) => l.id === id);
+export const leagueById = (id: string): League | undefined => leagues.find((l) => l.id === id) ?? otherLeague(id);
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10).replace(/-/g, '');
 
 // ---- What other places answer, kept a while ----
@@ -27,12 +28,17 @@ function store(url: string, data: unknown) {
     localStorage[keep] = JSON.stringify(Object.fromEntries(all));
   } catch { /* no room, or private browsing */ }
 }
+/** ESPN shuts the door for a while on whoever asks too much: nothing is asked meanwhile, so it opens sooner. */
+let shut = 0;
+const isEspn = (url: string) => /^https:\/\/site(\.web)?\.api\.espn\.com\//.test(url);
 export async function read(url: string, ttl: number, slow = false): Promise<unknown> {
   const had = asked.get(url);
   if (had && Date.now() - had.at < ttl) return had.got;
   const old = slow ? stored(url) : null;
   if (old && Date.now() - old.at < ttl) return old.data;
+  if (isEspn(url) && Date.now() < shut) { if (had) return had.got; throw new Error('resting'); }
   const got = fetchJson<any>(url).then(({ status, data }) => {
+    if (status === 403 && isEspn(url)) shut = Date.now() + 10 * MIN;
     if (status >= 400 || (slow && data?.error)) throw new Error(`answer ${status}`);
     if (slow) store(url, data);
     return data as unknown;
@@ -87,7 +93,7 @@ async function matchesOf(f: Fan, all: Fan[], now: number): Promise<Match[]> {
   }
   if (l.sport === 'mma' || l.sport === 'racing') {
     const list = (await stretch(l, l.sport === 'mma' ? [[-190, -1], [-1, 170]] : [[-120, 200]], now)).flatMap((d) => readBoard(l, d));
-    return l.sport === 'racing' ? list : list.filter((m) => m.home?.id === id || m.away?.id === id);
+    return agenda([l.sport === 'racing' ? list : list.filter((m) => m.home?.id === id || m.away?.id === id)]);
   }
   if (byPerson(l.group)) return (await boardOf(l, now, ttl)).filter((m) => m.home?.id === id || m.away?.id === id);
   const own = l.sport === 'soccer' ? [`${B}/soccer/all/teams/${id}/schedule`, `${B}/soccer/all/teams/${id}/schedule?fixture=true`] : [`${B}/${l.sport}/${l.league}/teams/${id}/schedule`];
@@ -96,18 +102,44 @@ async function matchesOf(f: Fan, all: Fan[], now: number): Promise<Match[]> {
   return got.flatMap((g) => (g.status === 'fulfilled' ? readSchedule(l, g.value) : []));
 }
 
+/** There is a table to look for in it. */
+export const tabled = (l: League) => !isEsport(l) && !isFriendly(l) && !['mma', 'tennis', 'racing'].includes(l.sport);
+/** The same, and the championship of the drivers, where whoever is followed has a place. */
+export const ranks = (l: League) => tabled(l) || l.sport === 'racing';
+/** The last fights of the two who meet, from the nights of the past year. */
+export async function fightsBefore(m: Match): Promise<NonNullable<Summary['last']>> {
+  const list = agenda((await stretch(m.league, [[-370, -190], [-190, -1]], Date.now())).map((d) => readBoard(m.league, d))).filter((x) => x.state === 'post' && !x.off && x.when < m.when && x.id !== m.id).sort((a, b) => b.when - a.when);
+  const of = (id = '') => list.filter((x) => id && (x.home?.id === id || x.away?.id === id)).slice(0, 5).map((x) => { const them = x.home?.id === id ? x.away : x.home; return { id: x.id, result: lastFive([x], id)[0], rival: them?.name ?? '', logo: them?.logo ?? '', score: '', when: x.when }; });
+  return { home: of(m.home?.id), away: of(m.away?.id) };
+}
 /** What there is to tell of a match besides its score. */
-export const tells = (m: Match) => (isEsport(m.league) ? hasGames(m.league) && m.state === 'post' : !m.title && !['mma', 'tennis'].includes(m.league.sport));
+export const tells = (m: Match) => !m.off && (isEsport(m.league) ? hasGames(m.league) && m.state === 'post' : !m.title && !['mma', 'tennis'].includes(m.league.sport));
 export async function summaryOf(m: Match, lang: string, t: T): Promise<Summary> {
-  if (!isEsport(m.league)) return readSummary(m, (await fetchJson<unknown>(summaryUrl(m))).data, lang);
-  const games = m.league.id === 'dota' ? (await Promise.all((m.games ?? []).slice(0, 7).map((id) => read(dotaGameUrl(id), 60 * MIN)))).map((x) => readDotaGame(m, x)) : readLolGames(m, await read(gamesUrlOf(m), 60 * MIN, true));
+  // One that ended does not change: opened again soon, it is not asked for again.
+  if (!isEsport(m.league)) return readSummary(m, await read(summaryUrl(m), m.state === 'in' ? 25_000 : 30 * MIN), lang);
+  const art = await artOf(m.league.id).catch(() => noArt);
+  const games = m.league.id === 'dota' ? (await Promise.all((m.games ?? []).slice(0, 7).map((id) => read(dotaGameUrl(id), 60 * MIN)))).map((x) => readDotaGame(m, x, art)) : readLolGames(m, await read(gamesUrlOf(m), 60 * MIN, true), await read(peopleUrlOf(m), 60 * MIN, true).catch(() => null), art);
   return gamesSummary(games, t, lang);
 }
+/** The pictures of the heroes and of what they carry change with each version of the game: once a day is enough. */
+async function artOf(game: string): Promise<Art> {
+  const slow = 24 * 60 * MIN;
+  if (game === 'dota') { const [heroes, items] = await Promise.all([read(heroesUrl, slow), read(dotaItemsUrl, slow).catch(() => null)]); return dotaArt(heroes, items); }
+  const v = String((await read(versionsUrl, slow) as string[])[0]);
+  if (!/^[\d.]+$/.test(v)) return noArt;
+  const [champions, items] = await Promise.all([read(championsUrl(v), slow), read(lolItemsUrl(v), slow).catch(() => null)]);
+  return lolArt(v, champions, items);
+}
+/** The picture someone put on their Steam profile. */
+export const avatarOf = async (id: string): Promise<string> => { const x = /^\d+$/.test(id) ? await read(dotaPersonUrl(id), 24 * 60 * MIN) as any : null, at = String(x?.profile?.avatarfull ?? ''); return at.startsWith('https://') ? at : ''; };
+/** Told minute by minute, in the language of the panel: asked for only when someone goes to read it. */
+export const commentsOf = async (m: Match, lang: string) => readComments(await read(`${summaryUrl(m)}${lang === 'en' ? '' : '&lang=es&region=co'}`, m.state === 'in' ? 25_000 : 30 * MIN));
 /** The picture of who is followed: those chosen before their crest was known get it too. */
 export const crestFor = (f: Fan) => f.logo || (isEsport(leagueById(leagueOf(f)) ?? leagues[0]) ? crestOf(f.name) : '');
 
 /** Two readings of a match, and what is worth a warning between them. */
 export function happened(was: Match, is: Match): 'goal' | 'end' | '' {
+  if (is.off) return '';
   if (was.state !== 'post' && is.state === 'post' && was.state === 'in') return 'end';
   const sum = (m: Match) => Number(m.home?.score || 0) + Number(m.away?.score || 0);
   return was.state === 'in' && is.state === 'in' && sum(is) > sum(was) ? 'goal' : '';
@@ -119,9 +151,24 @@ export const before = 10 * MIN;
 const code = (s: string) => { let h = 5381; for (const c of s) h = (h * 33 + c.codePointAt(0)!) >>> 0; return h.toString(36); };
 const keyOf = (m: Match) => (m.eventId ? `${m.league.sport}:${m.eventId}` : m.id);
 
+/** `read` is when the list was: it stays when it cannot be read again, also from one day to another. */
+interface Read { list: Match[]; failed: boolean; at: number; read: number }
+const shelf = 'matchesKept';
+function reading(id: string, had: Read | undefined, got: Promise<Match[]>): Promise<Read> {
+  return got.then((list) => {
+    const now = Date.now(), near = list.filter((m) => Math.abs(m.when - now) < 45 * DAY).sort((a, b) => Math.abs(a.when - now) - Math.abs(b.when - now)).slice(0, 16);
+    if (near.length) putBack(shelf, id, near, 14);
+    return { list, failed: false, at: now, read: now };
+  }).catch(() => {
+    const was = had?.list.length ? { at: had.read, data: had.list } : recall<Match[]>(shelf, id), now = Date.now();
+    // What was being played a while ago may have ended: it is no longer said to be on.
+    return { list: (was?.data ?? []).filter((m) => m.state !== 'in' || now - was!.at < 15 * MIN), failed: true, at: now, read: was?.at ?? 0 };
+  });
+}
+
 class Matches {
-  private lists = $state.raw<Record<string, { list: Match[]; failed: boolean; at: number }>>({});
-  private boards = $state.raw<Record<string, { list: Match[]; failed: boolean; at: number }>>({});
+  private lists = $state.raw<Record<string, Read>>({});
+  private boards = $state.raw<Record<string, Read>>({});
   private wanted = new Map<string, number>();
   private busy = new Set<string>();
   /** The panel says it. */
@@ -138,10 +185,10 @@ class Matches {
     for (const f of fans) {
       const had = this.lists[f.id];
       if (!had || now - had.at > (had.failed ? 2 : 10) * MIN) this.job(`f:${f.id}`, async () => {
-        const list = await matchesOf(f, fans, Date.now()).then((x) => ({ list: x, failed: false })).catch(() => ({ list: had?.list ?? [], failed: true }));
-        this.lists = { ...this.lists, [f.id]: { ...list, at: Date.now() } };
+        const list = await reading(`f:${f.id}`, had, matchesOf(f, fans, Date.now()));
+        this.lists = { ...this.lists, [f.id]: list };
       });
-      for (const m of had?.list ?? []) if (m.state !== 'post' && m.when - 3 * MIN < now && now < m.when + 6 * 3600_000) { const l = leagues.find((x) => x.sport === m.league.sport && x.league === m.league.league); going.add(l?.id ?? leagueOf(f)); }
+      for (const m of had?.list ?? []) if (m.state !== 'post' && m.when - 3 * MIN < now && now < m.when + 6 * 3600_000) { going.add(leagueById(m.league.id) ? m.league.id : leagueOf(f)); }
     }
     for (const id of new Set([...this.wanted.keys(), ...going])) {
       const l = leagueById(id), had = this.boards[id];
@@ -149,9 +196,9 @@ class Matches {
       const live = going.has(id) || had?.list.some((m) => m.state === 'in');
       if (had && now - had.at < (live ? 30_000 : had.failed ? 60_000 : 5 * MIN)) continue;
       this.job(`b:${id}`, async () => {
-        const next = await boardOf(l, Date.now(), 20_000).then((list) => ({ list, failed: false })).catch(() => ({ list: had?.list ?? [], failed: true }));
+        const next = await reading(`b:${id}`, had, boardOf(l, Date.now(), 20_000));
         this.warn(had?.list ?? [], next.list, fans);
-        this.boards = { ...this.boards, [id]: { ...next, at: Date.now() } };
+        this.boards = { ...this.boards, [id]: next };
       });
     }
     if (warns) this.remind(fans, now);
@@ -201,7 +248,17 @@ class Matches {
     return m;
   }
   failed(f: Fan): boolean { return !!this.lists[f.id]?.failed; }
-  board(id: string): { list: Match[]; failed: boolean } | null { return this.boards[id] ?? null; }
+  /** When what is shown of someone was read. */
+  read(f: Fan): number { return this.lists[f.id]?.read ?? 0; }
+  /** Asked for by hand: what failed is read again now. */
+  async retry(fans: Fan[]): Promise<void> {
+    shut = 0;
+    const old = (r: Record<string, Read>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.failed ? { ...v, at: 0 } : v]));
+    this.lists = old(this.lists); this.boards = old(this.boards);
+    this.tick(fans, Date.now(), false);
+    for (let i = 0; this.busy.size && i < 80; i++) await new Promise((r) => setTimeout(r, 100));
+  }
+  board(id: string): Read | null { return this.boards[id] ?? null; }
   /** Read again now: the key changed, or someone new. */
   again(league?: string): void { asked.clear(); this.lists = Object.fromEntries(Object.entries(this.lists).filter(([id]) => league && !id.startsWith(`${league}:`))); this.boards = {}; }
 }
@@ -211,14 +268,14 @@ export const matches = new Matches();
 export const agenda = (lists: (Match[] | null)[]): Match[] => [...new Map(lists.flatMap((l) => l ?? []).map((m) => [keyOf(m), m])).values()].sort((a, b) => a.when - b.when);
 /** The one to show large: on now, about to start, just ended (for half a day), the next, or the last. */
 export function chief(list: Match[], now: number): Match | null {
-  const on = list.filter((m) => m.state === 'in'), next = list.filter((m) => m.state === 'pre' && m.when > now - 3 * 3600_000), done = list.filter((m) => m.state === 'post');
+  const on = list.filter((m) => m.state === 'in'), next = list.filter((m) => m.state === 'pre' && m.when > now - 3 * 3600_000), done = list.filter((m) => m.state === 'post' && !m.off);
   const last = done.at(-1);
   if (on.length) return on[0];
   if (last && now - last.when < 12 * 3600_000 && !(next[0] && next[0].when - now < 3 * 3600_000)) return last;
   return next[0] ?? last ?? null;
 }
 /** How the last five went for a side, the last one at the end. */
-export const lastFive = (list: Match[], id: string): ('w' | 'l' | 'd')[] => list.filter((m) => m.state === 'post' && m.home && m.away).slice(-5).map((m) => { const me = m.home!.id === id ? m.home! : m.away!, them = me === m.home ? m.away! : m.home!; return me.winner ? 'w' : them.winner ? 'l' : Number(me.score) === Number(them.score) ? 'd' : Number(me.score) > Number(them.score) ? 'w' : 'l'; });
+export const lastFive = (list: Match[], id: string): ('w' | 'l' | 'd')[] => list.filter((m) => m.state === 'post' && !m.off && m.home && m.away).slice(-5).map((m) => { const me = m.home!.id === id ? m.home! : m.away!, them = me === m.home ? m.away! : m.home!; return me.winner ? 'w' : them.winner ? 'l' : Number(me.score) === Number(them.score) ? 'd' : Number(me.score) > Number(them.score) ? 'w' : 'l'; });
 
 /** The calendar with the matches of whoever was allowed on it. */
 export function withMatches(view: CalendarView | null, fans: Fan[] | undefined): CalendarView | null {

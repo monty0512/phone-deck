@@ -1,3 +1,4 @@
+import type { Quiet } from './quiet.ts';
 import type { Fan } from './fans.ts';
 import type { Alerts } from './alerts.ts';
 import type { AutoPages } from './autopages.ts';
@@ -45,10 +46,18 @@ export interface Settings {
   autoPages: AutoPages;
   /** A short vibration under the finger when a button is pressed. */
   vibrate: boolean;
+  /** The score of whoever is followed, at the top while they play. */
+  score: boolean;
   /** Asks GitHub every few hours whether there is a newer Phone Deck. */
   updates: boolean;
+  /** What the House widget shows, by Home Assistant's own names (shared/house.ts). */
+  house: string[];
+  /** Not to be disturbed (shared/quiet.ts). */
+  quiet: Quiet;
   /** The teams and people the sports widget follows. */
   fans: Fan[];
+  /** The pictures somebody chose for their games, by the name each is kept under (shared/pictures.ts). */
+  gameArt: Record<string, string>;
 }
 
 /** One thing a button does. Only the PC's own settings page can write these. */
@@ -109,6 +118,8 @@ export interface Audio {
   master: Volume | null;
   mic: Volume | null;
   apps: (Volume & { id: string; name: string })[];
+  /** The volume a player has in its own window, apart from the one the system gives it, and which of `apps` it is. */
+  player?: { id: string; volume: number } | null;
   outputs: SoundDevice[];
   /** Missing from a PC that does not tell them. */
   mics?: SoundDevice[];
@@ -232,6 +243,10 @@ export interface Weather {
 }
 
 /** `live` is false while it opens. `cam`: its app is using a camera. */
+/** A call coming in, as a chat app's window or notification shows it. `can` says its buttons can be pressed from here. */
+export interface Ring { id: string; app: string; who: string; video: boolean; can: boolean }
+export const ringActions = ['answer', 'decline', 'silence', 'open'] as const;
+
 export interface Call { app: 'meet' | 'teams' | 'zoom'; live: boolean; since: number; cam: boolean }
 export const callActions = ['mic', 'camera', 'hand', 'leave'] as const;
 export type CallAction = (typeof callActions)[number];
@@ -247,6 +262,8 @@ export interface Snapshot {
   discord?: boolean | null;
   /** The Meet, Teams or Zoom call that is on. Windows only. */
   call?: Call | null;
+  /** The call coming in, before it is answered. Windows only. */
+  ring?: Ring | null;
   /** Sound levels (0..1) since the last reading, about ten a second, for the visualizer and the microphone meter. */
   levels?: Levels | null;
   fps?: FrameRate | null;
@@ -309,6 +326,8 @@ export interface Design {
   here?: boolean;
   /** Connected: the design it shows. */
   shows?: string;
+  /** Of a PC in the phone's list: whether it is connected, and when it last did. */
+  on?: boolean; at?: number;
 }
 
 /** What a device says of its own screen: its size in CSS pixels and the cells it is divided in. */
@@ -336,9 +355,9 @@ export interface AdminState {
   screen?: DeviceScreen;
   /** Set when the settings are kept on a phone and this page reached it from a PC connected by command: that PC's name. */
   phone?: string;
-  /** What this PC runs. */
-  system: System;
-  /** On a phone: the designs of each system and each PC, and the one this PC shows ('' is everyone's). */
+  /** What this PC runs, and what it is called. */
+  system: System; host?: string;
+  /** On a phone: the design of each PC, any left of a system, and the one this PC shows ('' is everyone's, for when there is no PC). */
   designs?: Design[];
   design?: string;
 }

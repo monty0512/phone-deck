@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import { place, type Placed } from '../shared/layout.ts';
 import { leastOf, marginsTo, pulled } from '../web/src/edges.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo, drawn } from './demo.ts';
 
 test('what is held goes with the finger, inside the screen and never too small', () => {
@@ -21,7 +21,7 @@ const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build
 const of = (id: string, type: Placed['type'], w: number, h: number, look: Placed['look'] = '') => ({ ...place(id, type, w, w), h, look });
 async function opened(size: [number, number], list: Placed[], ready: (pc: Awaited<ReturnType<typeof demo>>) => void = () => {}) {
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}"), tablet = size[0] > 1000;
-  const until = async (what: string) => { for (let i = 0; i < 80; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 80 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
   ready(pc);
   pc.show([{ id: 'one', name: 'Uno', fine: true, phone: tablet ? [] : list, tablet: tablet ? list : [] }]);
   await p.size(...size); await p.open(pc.url); await until("document.querySelector('.pager article.cell')"); await p.wait(400);
@@ -30,7 +30,7 @@ async function opened(size: [number, number], list: Placed[], ready: (pc: Awaite
   return { pc, p, until, slide, shot, stop: async () => { await p.stop(); pc.stop(); } };
 }
 
-for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) test(`groups of buttons slide like a carousel, ${size.join(' × ')}`, { skip, timeout: 60_000 }, async () => {
+for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) test(`groups of buttons slide like a carousel, ${size.join(' × ')}`, { skip, timeout: 60_000 * patience }, async () => {
   const { pc, p, slide, until, shot, stop } = await opened(size, [of('b', 'buttons', 4, 4), of('v', 'vitals', 4, 4)]);
   try {
     const now = () => p.run<string>("document.querySelector('.tab[aria-selected=true]').dataset.tab"), all = await p.run<string[]>("[...document.querySelectorAll('.tab')].map(x=>x.dataset.tab)");
@@ -56,7 +56,7 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
   } finally { await stop(); }
 });
 
-test('with only two groups, both are seen while one gives way to the other, to either side', { skip, timeout: 60_000 }, async () => {
+test('with only two groups, both are seen while one gives way to the other, to either side', { skip, timeout: 60_000 * patience }, async () => {
   const { p, slide, stop } = await opened([800, 360], [of('b', 'buttons', 4, 4)], (pc) => pc.groups(2));
   try {
     const [l, t, r, b] = await p.run<number[]>("(()=>{const r=document.querySelector('.wheel-of').getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]})()"), x = (l + r) / 2, y = (t + b) / 2;
@@ -74,7 +74,7 @@ test('with only two groups, both are seen while one gives way to the other, to e
 const stories = ['Una biblioteca abre un taller de robots', 'El puerto estrena un tren', 'Hallan un jardín oculto', 'La feria llega con mil autores', 'Vuelve el festival de cometas'];
 const feed = `<rss><channel><title>Diario Demo</title>${stories.map((x, i) => `<item><title>${x}</title><link>https://example.com/${i}</link><pubDate>${new Date(Date.now() - i * 600_000).toUTCString()}</pubDate><enclosure type="image/png" url="https://example.com/${i}.png"/></item>`).join('')}</channel></rss>`;
 const web = (_: string, image: boolean) => (image ? undefined : { body: feed });
-for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`news in little room show several stories and change topic, ${size.join(' × ')}`, { skip, timeout: 60_000 }, async () => {
+for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`news in little room show several stories and change topic, ${size.join(' × ')}`, { skip, timeout: 60_000 * patience }, async () => {
   const { p, until, shot, stop } = await opened(size, [of('a', 'news', 4, 2), of('c', 'news', 4, 2, 'cards'), of('m', 'news', 4, 2, 'mosaic')], (pc) => pc.online(web));
   try {
     await until("document.querySelectorAll('.news .topic').length>=2"); await p.wait(400); await shot('news-low');
@@ -86,7 +86,7 @@ for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`news in
   } finally { await stop(); }
 });
 
-test('a game without a cover gets the picture of its page, or of the shop when the name is the same', { skip, timeout: 60_000 }, async () => {
+test('a game without a cover gets the picture of its page, or of the shop when the name is the same', { skip, timeout: 60_000 * patience }, async () => {
   const icon = '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#fb0"/></svg>', picture = drawn({ x: 0, y: 0, w: .5, h: .4, px: 300 }), went: string[] = [];
   const playing = (id: string, name: string) => ({ game: { id: `riot:${id}`, store: 'riot', app: id, name, since: Date.now() - 900_000, minutes: 0 } });
   const { pc, p, until, shot, stop } = await opened([800, 360], [of('g', 'game', 4, 4), of('h', 'game', 4, 2), of('i', 'game', 2, 2)], (pc) => {

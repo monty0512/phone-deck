@@ -152,7 +152,7 @@ export class Sampler {
   private async audio() { this.data.audio = await this.desktop.audio(); }
   private async play() {
     const p = this.desktop.play ? await this.desktop.play({ ...watchNeeds(this.settings()), levels: this.hears() }) : null;
-    this.data.game = p?.game ?? null; this.data.discord = p?.discord ?? null; this.data.call = p?.call ?? null; this.data.levels = p?.levels ?? null; this.data.fps = p?.fps ?? null; this.data.watch = p?.watch ?? null;
+    this.data.game = p?.game ?? null; this.data.discord = p?.discord ?? null; this.data.call = p?.call ?? null; this.data.ring = p?.ring ?? null; this.data.levels = p?.levels ?? null; this.data.fps = p?.fps ?? null; this.data.watch = p?.watch ?? null;
   }
 
   private async network() {

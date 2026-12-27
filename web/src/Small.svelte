@@ -63,11 +63,10 @@
   import { pomodoro } from './pomodoro.svelte.ts';
   import { chosenServices, healthOf } from './services.ts';
   import { tap } from './signal.ts';
-  import { longPress } from './sortable.ts';
   import { chosenLeagues } from './sports.ts';
   import { agenda, chief, matches } from './matches.svelte.ts';
 
-  /** A widget in one or two cells: one thing to see or to press. A tap does it, or opens the whole widget; holding it always opens it. */
+  /** A widget in one or two cells: one thing to see or to press. A tap does it, or opens the whole widget; holding it edits the design, like any other. */
   interface Props {
     w: Placed; cols: number; rows: number; live: Live; t: T; now: number; armed: string; /** Another thing to do when pressed. */ press?: () => void; busy?: boolean;
     sure: (key: string) => boolean; act: <R = { ok: boolean }>(path: string, body: object) => Promise<R | null>; say: (text: string) => void; onkill: (p: Proc) => void;
@@ -227,7 +226,7 @@
 
 {#snippet range(o: { value: number; label: string })}<input class="range" type="range" min="0" max="100" value={o.value} aria-label={o.label} style:--done="{o.value}%" oninput={(e) => slide(Number(e.currentTarget.value))} />{/snippet}
 
-<div class="face {face.tone ?? ''}" class:scenic={w.type === 'weather' && !w.plain && s.weather} class:on={face.on} class:wide class:large={rows > 1 && cols > 1} class:busy data-mini={w.type} use:longPress={() => (open = true)}>
+<div class="face {face.tone ?? ''}" class:scenic={w.type === 'weather' && !w.plain && s.weather} class:on={face.on} class:wide class:large={rows > 1 && cols > 1} class:busy data-mini={w.type}>
   {#if w.type === 'weather' && !w.plain && s.weather}<WeatherScene weather={s.weather} {now} />{/if}
   {#if w.type === 'visualizer'}
     <button class="in sound" aria-label={face.name} onclick={pressed}><Visualizer look={w.look} title="" s={s} {t} bare /></button>

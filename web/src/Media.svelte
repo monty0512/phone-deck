@@ -9,24 +9,34 @@
   import Transport from './Transport.svelte';
   import { sourceApp } from './source.ts';
   import type { T } from './i18n.ts';
+  import { lookOf } from './looks.ts';
+  import MediaBig from './MediaBig.svelte';
 
-  interface Props { w: Placed; s: Snapshot; t: T; now: number; wide: boolean; act: (path: string, body: object) => Promise<unknown> }
-  let { w, s, t, now, wide, act }: Props = $props();
+  interface Props { w: Placed; s: Snapshot; t: T; now: number; wide: boolean; lyrics?: boolean; enable?: () => void; act: <R = { ok: boolean }>(path: string, body: object) => Promise<R | null> }
+  let { w, s, t, now, wide, act, lyrics = false, enable = () => {} }: Props = $props();
 
   const m = $derived(s.media);
   const src = $derived(m?.cover ? `/api/cover?v=${m.cover}` : '');
   let colors = $state<Colors | null>(null);
   // The widget's own background, when someone chose one, wins over the cover's.
-  const tint = $derived(!w.background && !w.plain ? colors : null);
+  const tint = $derived(!w.background && !w.plain && src ? colors : null);
+
+  // With room it shows more than the song: how, is its form.
+  let boxW = $state(0), boxH = $state(0), /** Ten letters high: with large text it needs more room. */ ten = $state(160);
+  const upright = $derived(boxH > boxW * 1.1);
+  const big = $derived(upright ? boxW >= 280 && boxH >= Math.max(430, ten * 2.69) : boxW >= 500 && boxH >= 205);
 
   const app = $derived(sourceApp(m?.source, s.audio?.apps ?? []));
   const send = (action: string) => void act('/api/media', { action });
   async function load(e: Event) { colors = await coverColors(e.target as HTMLImageElement); }
 </script>
 
-<div class="media" class:tinted={tint} class:wide class:modes={m?.shuffle != null || m?.repeat != null} style:--accent={tint?.accent} style:--text={tint?.text} style:--muted={tint?.muted} style:--line={tint?.line}>
+<div class="media" class:tinted={tint} class:wide style:--accent={tint?.accent} style:--text={tint?.text} style:--muted={tint?.muted} style:--line={tint?.line}>
   {#if tint}<i class="tint" style:background={tint.bg}></i>{/if}
-  {#if m}
+  <i class="box" bind:clientWidth={boxW} bind:clientHeight={boxH}></i><i class="box ten" bind:clientWidth={ten}></i>
+  {#if m && big}
+    <MediaBig {w} look={lookOf('media', w.look)} {s} {t} {now} {src} {lyrics} {upright} low={boxH < 350} {act} {enable} onload={load} onlost={() => (colors = null)} />
+  {:else if m}
     <div class="now">
       <div class="cover" role="button" tabindex="0" aria-label={t('musicFull')} use:coverSwipe={{ next: () => send('next'), previous: () => send('previous'), tap: () => dispatchEvent(new Event('music-open')) }}>
         {#key src}
@@ -55,8 +65,12 @@
 <style>
   .media { display: contents; color: var(--text); }
   :global(.cell:has(> .media, > .inside > .media)) { justify-content: safe center; gap: 14px; }
-  .media > :not(.tint) { position: relative; }
+  .media > :not(.tint, .box) { position: relative; }
+  /* Rounded by itself too: a chosen card, and Android 11 for a moment, do not cut what goes past their corners. */
+  :global(.cell > .inside:has(> .media)), .media, .tint { border-radius: inherit; }
   .tint { position: absolute; inset: 0; animation: fade .6s ease; }
+  .box { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+  .ten { right: auto; width: 10rem; }
   @keyframes fade { from { opacity: 0; } }
   .now { display: flex; gap: 14px; align-items: center; min-width: 0; }
   .cover { flex: none; position: relative; width: 4.4rem; height: 4.4rem; cursor: pointer; }
@@ -78,23 +92,28 @@
   .media:not(.wide) .cover { width: 3.2rem; height: 3.2rem; }
   .media:not(.wide) .song b { font-size: 1.05rem; }
   .media:not(.wide) :global(.transport) { gap: 6px; }
-  .media:not(.wide) :global(.transport .mode) { display: none; }
   /* A phone widget one row tall: smaller cover and buttons, the song and the controls stay. */
   /* On a phone the cover and the title grow with the widget. */
   @container cell (min-width: 1px) {
-    .cover, .media:not(.wide) .cover { width: clamp(2.8rem, min(44cqh, 38cqw), 13rem); height: clamp(2.8rem, min(44cqh, 38cqw), 13rem); }
     /* Shuffle and repeat send the volume to a line of its own. */
-    .media.modes .cover { width: clamp(2.8rem, min(27cqh, 38cqw), 13rem); height: clamp(2.8rem, min(27cqh, 38cqw), 13rem); }
+    .cover, .media:not(.wide) .cover { width: clamp(2.8rem, min(27cqh, 38cqw), 13rem); height: clamp(2.8rem, min(27cqh, 38cqw), 13rem); }
     .song b, .media:not(.wide) .song b { font-size: clamp(1rem, 7cqmin, 1.7rem); }
     .by { font-size: clamp(.85rem, 5cqmin, 1.2rem); }
   }
   /* Not so tall: with a wider letter the name takes two lines, and the volume still fits. */
   @container cell (max-height: 19rem) {
-    .media.modes:not(.wide) :global(.transport .main) { width: 2.9rem; height: 2.9rem; }
-    .media.modes:not(.wide) .controls { gap: 2px 18px; margin-top: -6px; }
-    .media.modes:not(.wide) .song b { line-height: 1.15; }
+    .media:not(.wide) :global(.transport .main) { width: 2.9rem; height: 2.9rem; }
+    .media:not(.wide) .controls { gap: 2px 18px; margin-top: -6px; }
+    .media:not(.wide) .song b { line-height: 1.15; }
   }
-  @container cell (max-height: 9.5rem) { .cover, .media:not(.wide) .cover { width: 2.8rem; height: 2.8rem; } .media :global(.transport .main) { width: 2.7rem; height: 2.7rem; } .media :global(.volume), .media :global(.transport .mode) { display: none; } .song b { font-size: 1rem; -webkit-line-clamp: 1; line-clamp: 1; } .from { display: none; } }
+  @container cell (max-height: 9.5rem) { .cover, .media:not(.wide) .cover { width: 2.8rem; height: 2.8rem; } .media :global(.transport .main) { width: 2.7rem; height: 2.7rem; } .song b { font-size: 1rem; -webkit-line-clamp: 1; line-clamp: 1; } .from { display: none; } }
+  /* One row tall: beside the buttons, only where it sounds; with more room the volume too. */
+  @container cell (max-height: 9.5rem) and (max-width: 23rem) {
+    .media :global(.volume), .media:not(.wide) :global(.volume) { flex: none; min-width: 0; } .media :global(.volume > :not(.device)) { display: none; } .controls { flex-wrap: nowrap; gap: 4px; } .media :global(.transport) { gap: 8px; }
+  }
+  @container cell (max-height: 9.5rem) and (max-width: 16rem) { .media :global(.volume) { display: none; } }
+  /* Too narrow for the five buttons. */
+  @container cell (max-width: 13.5rem) { .media :global(.transport .mode) { display: none; } }
   /* One column: the volume is a line across, with no number, and its button does not go over the edge. */
   @container cell (max-width: 13rem) { .media :global(.volume) { min-width: 0; gap: 4px; } .media :global(.volume .n) { display: none; } .media :global(.transport) { gap: 0; } .controls { gap: 4px; } .from { display: none; } :global(.cell:has(> .media, > .inside > .media)) { gap: 8px; } }
   .empty { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; color: var(--text); overflow: hidden; }

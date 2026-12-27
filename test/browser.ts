@@ -8,6 +8,8 @@ const { version } = JSON.parse(fs.readFileSync(new URL('../package.json', import
 export const browser = [process.env.CHROME ?? '', 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   '/usr/bin/google-chrome', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((f) => f && fs.existsSync(f));
 
+/** How many times longer to wait on a computer that is shared or slow: what is right there never waits, and what is slow gets there instead of failing. */
+export const patience = process.env.CI ? 4 : process.env.DESKPILOT_SLOW ? 3 : 1;
 /** `first` runs before the page does. How the screen is divided counts as already seen; without "screen" in `localStorage`, it is asked. Nor is the tutorial given, unless `taught` is taken away. */
 /** DESKPILOT_FONT=Verdana looks at everything with another letter: each system has its own, some much wider. */
 const font = process.env.DESKPILOT_FONT;
@@ -24,7 +26,7 @@ export async function openPage(first: string, scale = 1) {
   };
   try {
     let port = '';
-    for (let i = 0; i < 120 && !port; i++) { await wait(250); try { port = fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch { /* not yet */ } }
+    for (let i = 0; i < 120 * patience && !port; i++) { await wait(250); try { port = fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch { /* not yet */ } }
     const tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json() as { type: string; webSocketDebuggerUrl: string }[];
     const ws = new WebSocket(tabs.find((t) => t.type === 'page')!.webSocketDebuggerUrl);
     await new Promise((r) => (ws.onopen = r));

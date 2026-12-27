@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { place, type Page } from '../shared/layout.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`';
@@ -14,7 +14,7 @@ async function editor(pages: Page[], size: [number, number] = [800, 360]) {
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
   pc.show(pages);
   await p.size(...size); await p.open(pc.url);
-  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 60 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
   await until("document.querySelector('.pager article.cell')");
   const middle = (css: string) => p.run<[number, number]>(`(()=>{const r=document.querySelector(${JSON.stringify(css)}).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`);
   const tap = async (css: string) => { const [x, y] = await middle(css); await p.touch('touchStart', x, y); await p.touch('touchEnd'); await p.wait(250); };
@@ -31,7 +31,7 @@ async function editor(pages: Page[], size: [number, number] = [800, 360]) {
   return { pc, p, until, middle, tap, drag, screens, open, stop: async () => { await p.stop(); pc.stop(); } };
 }
 
-test('a widget against the edge grows the other way, into a tab of its own when nobody else fits', { skip, timeout: 60_000 }, async () => {
+test('a widget grows, the one beside it gives it room, and it goes into a tab of its own when nobody else fits', { skip, timeout: 60_000 * patience }, async () => {
   const { p, tap, drag, screens, open, middle, stop } = await editor([{ id: 'one', name: 'Uno', fine: true, tablet: [], phone: [w('a', 'clock', 4, 4), w('b', 'vitals', 4, 4)] }]);
   try {
     await open();
@@ -39,6 +39,13 @@ test('a widget against the edge grows the other way, into a tab of its own when 
     await tap('.editor [data-id=b]');
     const [, y] = await middle('.editor [data-id=b]');
     const left = await p.run<number>("document.querySelector('.editor [data-id=b]').getBoundingClientRect().left");
+    const wide = await p.run<number>("document.querySelector('.editor [data-id=b]').getBoundingClientRect().width");
+    await drag([left + 6, y], left + 6 - wide / 2, y, 'grow-some');
+    assert.deepEqual(await screens(), ['a:2x4 b:6x4']);
+    // Smaller again: the one beside it takes what it leaves.
+    const from = await p.run<number>("document.querySelector('.editor [data-id=b]').getBoundingClientRect().left");
+    await drag([from + 6, y], from + 6 + wide / 2, y, 'grow-less');
+    assert.deepEqual(await screens(), ['a:4x4 b:4x4']);
     await drag([left + 6, y], 20, y, 'grow');
     assert.deepEqual(await screens(), ['a:4x4', 'b:8x4']);
     // It is the one in view, and Undo puts it back.
@@ -47,7 +54,7 @@ test('a widget against the edge grows the other way, into a tab of its own when 
   } finally { await stop(); }
 });
 
-test('a page left empty goes away by itself, and Undo brings it back', { skip, timeout: 60_000 }, async () => {
+test('a page left empty goes away by itself, and Undo brings it back', { skip, timeout: 60_000 * patience }, async () => {
   const { pc, p, until, drag, screens, open, stop } = await editor([
     { id: 'one', name: 'Uno', fine: true, tablet: [], phone: [w('a', 'clock', 4, 4)] },
     { id: 'two', name: 'Dos', fine: true, tablet: [], phone: [w('b', 'vitals', 4, 4)] },
@@ -69,7 +76,7 @@ test('a page left empty goes away by itself, and Undo brings it back', { skip, t
   } finally { await stop(); }
 });
 
-test('the icon beside the volume silences the sound and brings it back', { skip, timeout: 60_000 }, async () => {
+test('the icon beside the volume silences the sound and brings it back', { skip, timeout: 60_000 * patience }, async () => {
   const { p, until, tap, stop } = await editor([{ id: 'one', name: 'Uno', fine: true, tablet: [], phone: [w('m', 'media', 4, 4)] }]);
   const icon = '.media .volume .mute', sent = () => p.run<object[]>('window.sent.splice(0)');
   try {
@@ -86,6 +93,26 @@ test('the icon beside the volume silences the sound and brings it back', { skip,
     await p.wait(300); // It shrinks a little while it is pressed.
     const box = await p.run<number[]>(`(()=>{const r=document.querySelector('${icon}').getBoundingClientRect();return [r.width,r.height]})()`);
     assert.ok(box[0] >= 39, `small: ${box}`);
+    assert.deepEqual(p.errors, []);
+  } finally { await stop(); }
+});
+
+test('with the same widget in two sections, sizing the one of the second stays there', { skip, timeout: 60_000 * patience }, async () => {
+  const { p, until, drag, open, stop } = await editor([
+    { id: 'home', name: 'Inicio', fine: true, tablet: [], phone: [w('clock', 'clock', 4, 4), w('a', 'vitals', 4, 4)] },
+    { id: 'two', name: 'Dos', fine: true, tablet: [], phone: [w('clock', 'clock', 4, 4)] },
+  ]);
+  const second = "[...document.querySelectorAll('.editor .screens > section')].at(-1)", seen = `(()=>{const r=${second}.getBoundingClientRect();return r.left>=-2&&r.right<=innerWidth+2})()`;
+  try {
+    await open();
+    await p.run("document.querySelector('.editor .turn.right').click()"); await until(seen); await p.wait(700);
+    const at = () => p.run<{ x: number; y: number; r: number; w: number }>(`(()=>{const r=${second}.querySelector('[data-id=clock]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,r:r.right,w:r.width}})()`);
+    const was = await at();
+    await p.touch('touchStart', was.x, was.y); await p.touch('touchEnd'); await p.wait(400);
+    await drag([was.r - 6, was.y], was.r - 6 - was.w / 2, was.y, 'grow-same');
+    await p.wait(600);
+    assert.ok(await p.run(seen), 'it went to the other section');
+    assert.ok((await at()).w < was.w * .7);
     assert.deepEqual(p.errors, []);
   } finally { await stop(); }
 });

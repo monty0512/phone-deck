@@ -4,18 +4,22 @@ import os from 'node:os';
 import path from 'node:path';
 import { builtInThemes, restMinutes } from '../shared/types.ts';
 import type { AiSettings, Blur, CalendarSettings, Connection, Control, CustomTheme, DeviceScreen, Lang, Settings, ThemePhoto } from '../shared/types.ts';
-import { pictureId } from '../shared/pictures.ts';
-import { defaultPages, growAi, laterPages, withLater, type Page } from '../shared/layout.ts';
+import { isGameArt, pictureId } from '../shared/pictures.ts';
+import { growAi, laterPages, withLater, type Page } from '../shared/layout.ts';
 import { defaultMarket, isSymbol } from '../shared/market.ts';
 import { areFans } from '../shared/fans.ts';
 import { defaultAlerts, fullAlerts, isAlerts } from '../shared/alerts.ts';
 import { defaultAutoPages, isAutoPages } from '../shared/autopages.ts';
 import { defaultNotify } from '../shared/notices.ts';
+import { areThings } from '../shared/house.ts';
+import { readHouse, type HouseKey } from './house.ts';
+import { defaultQuiet, isQuiet } from '../shared/quiet.ts';
 import type { Note } from '../shared/desk.ts';
 import { readNotes } from './desk.ts';
 import { defaultAi } from './ai.ts';
 import { defaultCalendar, readCalendar } from './calendar.ts';
 import { groupsOf, withGroups } from '../shared/systems.ts';
+import { basePages } from '../shared/designs.ts';
 import { defaultControl, readControl, thisSystem } from './control.ts';
 import { defaultProfiles, readBefore, readProfiles, type Profiles } from '../shared/profiles.ts';
 import type { Before } from '../shared/designs.ts';
@@ -51,6 +55,8 @@ export interface Config {
   profiles: Profiles;
   /** Packages being waited for (the Packages widget). */
   parcels: Parcel[];
+  /** The way into Home Assistant. It never leaves this PC, nor goes in a backup. */
+  houseKey: HouseKey;
   /** Keeps a backup in Downloads by itself (autobackup.ts). */
   autoBackup: boolean;
   /** The designs there were before the last changes, newest first (shared/designs.ts). `whose` is a device's id, or '' for everyone's. */
@@ -73,17 +79,17 @@ export function defaults(): Config {
     settings: {
       lang, theme: 'midnight', themes: [], accent: '', corners: 'round', textSize: 'normal', autoTheme: false, dayTheme: 'light', nightTheme: 'midnight', hiddenThemes: [], rest: 5,
       units: 'C', city: null, ping: false, allowKill: true, market: [...defaultMarket], notify: [...defaultNotify],
-      alerts: defaultAlerts(), autoPages: defaultAutoPages(), vibrate: true, updates: true, fans: [],
+      alerts: defaultAlerts(), autoPages: defaultAutoPages(), vibrate: true, score: true, updates: true, fans: [], quiet: defaultQuiet(), house: [], gameArt: {},
     },
     connection: { wifi: false, remote: false, port: 8766 },
     control: defaultControl(lang),
-    pages: defaultPages(),
+    pages: basePages(thisSystem),
     ai: defaultAi(),
     calendar: defaultCalendar(),
     devices: [],
     added: [...Object.keys(laterPages), 'profiles-v2', 'ai-v2'],
     notes: [],
-    parcels: [],
+    parcels: [], houseKey: { url: '', token: '' },
     autoBackup: false,
     before: [],
     kept: [],
@@ -118,12 +124,16 @@ const settingRules: Rules<Settings> = {
   ping: isBool,
   allowKill: isBool,
   market: (v) => Array.isArray(v) && v.length <= 30 && v.every(isSymbol) && new Set(v).size === v.length,
+  quiet: isQuiet,
+  house: areThings,
   notify: (v) => Array.isArray(v) && v.length <= 40 && v.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 60),
   alerts: isAlerts,
   autoPages: isAutoPages,
   vibrate: isBool,
+  score: isBool,
   updates: isBool,
   fans: areFans,
+  gameArt: isGameArt,
 };
 
 const hex = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
@@ -220,6 +230,7 @@ export class Store {
       this.config.added = added.length ? added : this.config.added;
       this.config.notes = readNotes(saved.notes);
       this.config.parcels = readParcels(saved.parcels) ?? [];
+      this.config.houseKey = readHouse(saved.houseKey);
       this.config.autoBackup = saved.autoBackup === true;
       if (Array.isArray(saved.before)) this.config.before = saved.before.flatMap((b: Before) => { try { return [{ at: Number(b.at) || 0, whose: String(b.whose ?? ''), pages: readPages(b.pages) }]; } catch { return []; } });
       try { this.config.kept = readKept(saved.kept ?? []); } catch { /* none */ }

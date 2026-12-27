@@ -54,7 +54,7 @@
 
 <Popup wide firm tall title={t('galAdd')} closeLabel={t('back')} onclose={onback} {onback}>
   {#snippet lead()}<label class="find"><Lens size="1.15em" /><input type="search" maxlength="80" placeholder={t('galFind')} bind:value={query} /></label>{/snippet}
-  {#snippet tools()}<button class="go" disabled={busy} onclick={done}>{t('done')}{count ? ` · ${count}` : ''}</button>{/snippet}
+  {#snippet tools()}<button class="go" disabled={busy} onclick={done}>{t('save')}{count ? ` · ${count}` : ''}</button>{/snippet}
   {#if !seeking}
     <div class="pills" class:wrap={own}>{#each tabs as [id, name] (id)}<button aria-pressed={tab === id} onclick={() => (tab = id)}>{t(name)}</button>{/each}{#if own}<button class="own" onclick={own}><Plus size="1em" />{t('galOwn')}</button>{/if}</div>
   {/if}

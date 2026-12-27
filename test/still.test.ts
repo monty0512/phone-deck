@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { place } from '../shared/layout.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { demo } from './demo.ts';
 
-for (const [w, h] of [[850, 390], [390, 800]] as const) test(`adding a button changes no window for another, ${w} × ${h}`, { skip: browser ? false : 'needs Chrome or Edge', timeout: 60_000 }, async () => {
+for (const [w, h] of [[850, 390], [390, 800]] as const) test(`adding a button changes no window for another, ${w} × ${h}`, { skip: browser ? false : 'needs Chrome or Edge', timeout: 60_000 * patience }, async () => {
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
-  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 60 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
   const box = (i: number) => p.run<string>(`(r=>[r.x,r.y,r.width,r.height].map(Math.round).join())(document.querySelectorAll('.back .pop')[${i}].getBoundingClientRect())`);
   try {
     pc.show([{ id: 'b', name: 'Botones', fine: true, tablet: [], phone: [{ ...place('b', 'buttons', w > h ? 8 : 4, 8), h: 4 }] }]);

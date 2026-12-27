@@ -6,7 +6,7 @@ import { mergeSettings, defaults } from '../agent/config.ts';
 import { place, type Page } from '../shared/layout.ts';
 import { builtInThemes, type Settings } from '../shared/types.ts';
 import { shownThemes, withoutTheme } from '../web/src/themes.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`';
@@ -28,7 +28,7 @@ async function panel(size: [number, number], first: string) {
   const pc = await demo(), p = await openPage(first);
   pc.show(pages); pc.sets({ theme: 'midnight', hiddenThemes: [], themes: [] });
   await p.size(...size); await p.open(pc.url);
-  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 60 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
   await until("document.querySelector('.pager article.cell')");
   return { pc, p, until, tag: size[0],
     shot: async (name: string) => { if (shots) fs.writeFileSync(`${shots}/${name}-${size[0]}.png`, await p.picture()); },
@@ -38,17 +38,17 @@ async function panel(size: [number, number], first: string) {
     stop: async () => { await p.stop(); pc.stop(); } };
 }
 
-for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`the size grid and the theme bin, ${size.join(' × ')}`, { skip, timeout: 90_000 }, async () => {
+for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`the size grid and the theme bin, ${size.join(' × ')}`, { skip, timeout: 90_000 * patience }, async () => {
   const { pc, p, until, shot, click, open, middle, stop } = await panel(size, "try{localStorage.tips='off'}catch{}");
   try {
     await open('editor'); await until("document.querySelector('.editor [data-id=v]')"); await p.wait(300);
     const [x, y] = await middle('.editor [data-id=v]'); await p.touch('touchStart', x, y); await p.touch('touchEnd'); await until("document.querySelector('.edits')");
-    await click('.edits .act', 'Personalizar'); await click('.pop [data-next]'); await until("document.querySelector('.pop .pull')"); await p.wait(300);
+    await click('.edits .act', 'Personalizar'); await until("document.querySelector('.pop .pull')"); await p.wait(300);
     // The finger pulls it to one cell: the smallest there is.
     const now = () => p.run<string>("document.querySelector('.pop .said .now').textContent"), [w0, h0, a, b] = await p.run<number[]>("(()=>{const r=document.querySelector('.pop .pull').getBoundingClientRect();return [r.width,r.height,r.right-6,r.bottom-6]})()");
     await p.touch('touchStart', a, b); await p.wait(60); for (let i = 1; i <= 8; i++) { await p.touch('touchMove', a - w0 * i / 8, b - h0 * i / 8); await p.wait(20); } await shot('grid'); await p.touch('touchEnd'); await p.wait(100);
     assert.match(await now(), /^1 columna x 1 fila$/); await shot('grid-one');
-    await click('.pop .close'); await until("document.querySelector('.editor [data-id=v] .small, .editor [data-id=v] .in')");
+    await click('.pop [data-done]'); await until("document.querySelector('.editor [data-id=v] .small, .editor [data-id=v] .in')");
     assert.match(await p.run("document.querySelector('.editor [data-id=v]').getAttribute('style')"), /\/ span 1 \/ span 1/);
 
     await open('themes'); await until("document.querySelector('.theme[data-sort=oled]')"); await p.wait(300);
@@ -68,7 +68,7 @@ for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`the siz
   } finally { await stop(); }
 });
 
-test('a window opens at once, whole: nothing of it moves, and the touch leaves no square', { skip, timeout: 60_000 }, async () => {
+test('a window opens at once, whole: nothing of it moves, and the touch leaves no square', { skip, timeout: 60_000 * patience }, async () => {
   const x = await panel([800, 360], "try{localStorage.tips='off'}catch{}");
   try {
     x.pc.show([{ id: 'sky', name: 'Cielo', fine: true, tablet: [], phone: [{ ...place('s', 'weather', 4, 4), h: 2 }] }]);

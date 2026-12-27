@@ -1,5 +1,5 @@
-import { chatApp, chatOf, confirms, type ChatApp, type Notice, type ReplyResult } from '../shared/notices.ts';
-import type { ChatRecipe, Desktop } from './desktop.ts';
+import { chatApp, type Notice, type ReplyResult } from '../shared/notices.ts';
+import type { Desktop } from './desktop.ts';
 import { PowerShell } from './powershell.ts';
 
 /** Windows lets any program of the signed-in person read the notifications, once they allow it in Privacy → Notifications. */
@@ -42,15 +42,6 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
   if ($null -eq $answer) { [Console]::Out.WriteLine('null') } else { [Console]::Out.WriteLine((ConvertTo-Json $answer -Compress -Depth 5)) }
 }
 `;
-
-// Virtual key codes.
-const CTRL = 0x11, ENTER = 0x0d, DOWN = 0x28, E = 0x45, F = 0x46, K = 0x4b;
-const recipes: Record<ChatApp, ChatRecipe> = {
-  teams: { procs: ['ms-teams', 'Teams'], search: [CTRL, E], pick: [DOWN, ENTER], wait: 1800 },
-  slack: { procs: ['slack'], search: [CTRL, K], pick: [ENTER], wait: 1200 },
-  discord: { procs: ['Discord'], search: [CTRL, K], pick: [ENTER], wait: 900 },
-  whatsapp: { procs: ['WhatsApp', 'WhatsApp.Root'], search: [CTRL, F], pick: [DOWN, ENTER], wait: 1200 },
-};
 
 interface Raw { id: string; app: string; aumid: string; time: number; texts: string[] }
 interface Kept extends Notice { aumid: string }
@@ -109,7 +100,7 @@ export class Notices {
         const [who = '', ...rest] = (n.texts ?? []).map((t) => String(t ?? '').trim()).filter(Boolean);
         const notice: Kept = {
           id: n.id, app: n.app.slice(0, 60), aumid: n.aumid, who: who.slice(0, 120), text: rest.join('\n').slice(0, 600), time: n.time || Date.now(),
-          reply: !!this.desktop.openChat && chatApp(n.app) !== null && who !== '',
+          reply: !!this.desktop.replyChat && chatApp(n.app) !== null && who !== '',
         };
         this.kept.unshift(notice);
         this.kept.length = Math.min(this.kept.length, 20);
@@ -133,14 +124,14 @@ export class Notices {
   /** Opens the chat the notice came from and types the answer; sends it only when the window shows that chat. */
   async reply(id: string, text: string): Promise<{ result: ReplyResult; chat?: string }> {
     const n = this.kept.find((k) => k.id === id);
-    const app = n && chatApp(n.app);
-    if (!n || !app || !this.desktop.openChat || !this.desktop.typeChat) return { result: 'gone' };
-    const chat = chatOf(app, n.who);
-    const launch = /^[\w.!{}\\-]+$/.test(n.aumid) ? `shell:AppsFolder\\${n.aumid}` : '';
-    const opened = await this.desktop.openChat(recipes[app], launch, chat);
-    if (!opened || opened.result !== 'ok' || !opened.window) return { result: (opened?.result as ReplyResult) || 'failed', chat };
-    const sure = confirms(opened.title ?? '', chat);
-    const done = await this.desktop.typeChat(opened.window, text, sure);
-    return { result: done === 'sent' || done === 'typed' || done === 'no-focus' ? done : 'failed', chat };
+    if (!n || !this.desktop.replyChat) return { result: 'gone' };
+    const r = await this.desktop.replyChat(n.app, n.aumid, n.who, text);
+    return { result: (r?.result as ReplyResult) || 'failed', chat: r?.chat };
+  }
+
+  /** The app a notice came from, to the front of the PC. */
+  async open(id: string): Promise<boolean> {
+    const n = this.kept.find((k) => k.id === id);
+    return !!n && !!(await this.desktop.showChat?.(n.app, n.aumid));
   }
 }

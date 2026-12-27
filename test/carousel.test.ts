@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { place, type Page } from '../shared/layout.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`', shots = process.env.SHOTS;
 const pg = (id: string, name: string): Page => ({ id, name, fine: true, tablet: [{ ...place(`${id}1`, 'clock', 4, 4), h: 4 }, { ...place(`${id}2`, 'vitals', 4, 4), h: 4 }], phone: [{ ...place(`${id}1`, 'clock', 4, 4), h: 4 }, { ...place(`${id}2`, 'vitals', 4, 4), h: 4 }] });
 
-for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) test(`the sections as a carousel, ${size.join(' × ')}`, { skip, timeout: 60_000 }, async () => {
+for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) test(`the sections as a carousel, ${size.join(' × ')}`, { skip, timeout: 60_000 * patience }, async () => {
   const pc = await demo(), p = await openPage("try{localStorage.guide='1';localStorage.taught='99'}catch{}");
-  const until = async (what: string) => { for (let i = 0; i < 80; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 80 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
   const click = async (css: string) => { await until(`document.querySelector(${JSON.stringify(css)})`); await p.run(`document.querySelector(${JSON.stringify(css)}).click()`); await p.wait(150); };
   const shot = async (name: string) => { if (shots) fs.writeFileSync(`${shots}/car-${name}-${size[0]}.png`, await p.picture()); };
   const names = () => p.run<string[]>("[...document.querySelectorAll('.wheel [data-sort] .who span')].map(x=>x.textContent)");
@@ -48,10 +48,10 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
     // The widgets of one, and a new one from its places.
     pc.show(saved()); await click('[data-edit]'); await click('.wheel .widgets'); await until("document.querySelector('.editor')"); assert.equal(await p.run("document.querySelector('.editor nav [aria-current]').getAttribute('aria-label').replace('Opciones de ','')"), await p.run("''+'" + saved().find((q) => q.id === m)!.name + "'"));
     await p.run("dispatchEvent(new CustomEvent('config-open',{detail:''}))"); await until("!document.querySelector('.editor')");
-    await click('.where'); await click('[data-edit]'); await click('.wheel .new'); await until("document.querySelector('.pop .ways')"); await shot('new'); await click('.pop [data-way=blank]'); await click('.pop [data-done]'); await p.wait(300);
+    await click('.where'); await click('[data-edit]'); await click('.wheel .new'); await until("document.querySelector('.pop .starts')"); await shot('new'); await click('.pop [data-way=blank]'); await click('.pop [data-done]'); await p.wait(300);
     assert.equal(saved().length, 5); pc.show(saved()); await until("document.querySelector('.editor')"); await p.wait(200); await shot('blank');
     // Settings are one tap away.
-    await p.run("dispatchEvent(new CustomEvent('config-open',{detail:''}))"); await click('.where'); await click('.pop .tool:not([data-edit])'); await until("document.querySelector('.pop .doors')"); await click('.pop .step'); await until("document.querySelector('.wheel .mid')"); await click('.pop .tool:not([data-edit])'); await click('[data-door=themes]'); await until("document.querySelector('.sheet')");
+    await p.run("dispatchEvent(new CustomEvent('config-open',{detail:''}))"); await click('.where'); await click('.pop .tool:not([data-edit])'); await until("document.querySelector('.sheet .doors')"); await click('.sheet .step'); await until("document.querySelector('.wheel .mid')"); await click('.pop .tool:not([data-edit])'); await click('[data-door=themes]'); await until("document.querySelector('.sheet')");
     assert.deepEqual(p.errors, []);
   } finally { await p.stop(); pc.stop(); }
 });

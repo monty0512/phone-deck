@@ -176,8 +176,7 @@
 
 <svelte:window onresize={() => (most = 0)} />
 <!-- This window stays while another opens over it, the same size: changing one for the other would blink. -->
-<Popup wide firm tall {dirty} {t} title={t('buttonsSort')} closeLabel={t('close')} {onclose} {onback} both>
-  {#snippet tools()}<button class="soft" onclick={onback ?? onclose}>{t('cancel')}</button><button class="go" disabled={busy} onclick={done}>{t('done')}</button>{/snippet}
+<Popup wide firm tall {dirty} {t} title={t('buttonsSort')} closeLabel={t('close')} {onclose} {onback} save={done} {busy}>
   {#if sample}{@render whose()}{/if}
   {#if naming}
     <!-- svelte-ignore a11y_autofocus -->
@@ -215,9 +214,6 @@
   @keyframes open { to { background-size: 100% 100%, auto; } }
   /* The finger that opened this is still down: Android would select the words that appear under it. */
   :global(.pop:has(.keys [data-sort])) { user-select: none; -webkit-user-select: none; }
-  .soft, .go { flex: none; min-height: 42px; border: 0; border-radius: var(--pill); padding: 6px 18px; font: inherit; font-weight: 600; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
-  .go { background: var(--accent); color: var(--on-accent); }
-  .go:disabled { opacity: .5; }
   .tabs { flex: none; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 3px; }
   .tab { flex: none; display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 16px; border: 1.5px solid transparent; border-radius: var(--pill); background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); font: inherit; white-space: nowrap;
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
@@ -229,8 +225,6 @@
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   /* Lying down, two rows of icons fit with nothing to slide. */
   @media (max-height: 27rem) { .keys { min-height: 8.9rem; gap: 4px 6px; padding-top: 0; --tile: 2.7rem; --name: .75rem; } .hint { min-height: 20px; font-size: .8rem; } }
-  /* The X does the same. */
-  @media (max-width: 34rem) { .soft { display: none; } }
   .more { border: 1.5px dashed var(--line); background: none; color: var(--muted); }
   .pcs { align-items: center; } .pcs small, .note { color: var(--muted); font-size: .85rem; white-space: nowrap; } .note { white-space: normal; }
   .naming { flex: 1; min-width: 0; min-height: 40px; box-sizing: border-box; border: 1.5px solid var(--accent); border-radius: var(--pill); padding: 5px 16px; background: none; color: var(--text); font: inherit; outline: 0; }

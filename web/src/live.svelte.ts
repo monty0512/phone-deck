@@ -3,8 +3,9 @@ import { fitPages } from './cells.ts';
 import { repeats, type AiState, type CalendarView, type PanelGroup, type Settings, type Snapshot } from '../../shared/types.ts';
 import { viewOf, type IcsSource } from '../../shared/ics.ts';
 import { answerWith, api, ApiError } from './api.ts';
-import type { Notice } from '../../shared/notices.ts';
+import { isCall, type Notice } from '../../shared/notices.ts';
 import type { Note, Timer } from '../../shared/desk.ts';
+import { oneEach } from './teams.ts';
 import type { Profiles } from '../../shared/profiles.ts';
 
 /** Video call links of the events shown, when the calendars come from a phone: the phone checks each before the PC opens it. */
@@ -30,10 +31,14 @@ export class Live {
   ai = $state.raw<AiState | null>(null);
   calendar = $state.raw<CalendarView | null>(null);
   snap = $state.raw<Snapshot | null>(null);
-  history = $state.raw<History>({ cpu: [], gpu: [], mem: [], down: [], up: [] });
+  history = $state.raw<History>({ cpu: [], gpu: [], mem: [], down: [], up: [], fps: [] });
   received = $state(0);
   /** Messages from the PC's chat apps, newest first. */
   notices = $state.raw<Notice[]>([]);
+  /** Nothing is to disturb: what the apps announce stays on the PC. */
+  hush = false;
+  /** A call only its notice tells of. */
+  calls = $state.raw<Notice | null>(null);
   timer = $state.raw<Timer | null>(null);
   notes = $state.raw<Note[]>([]);
   profiles = $state.raw<Profiles>({ list: [], active: null, before: null });
@@ -56,7 +61,7 @@ export class Live {
     const real = ['settings', 'pages', 'buttons', 'sample'];
     const on = (name: string, f: (data: any) => void) => es.addEventListener(name, (e) => { if (!this.sample || real.includes(name)) f(JSON.parse(e.data)); });
     on('sample', (v: SampleState) => { const first = !this.sample; this.sample = v; if (first) void this.pretend(); });
-    on('settings', (v) => { this.settings = v; });
+    on('settings', (v) => { this.settings = v.fans ? { ...v, fans: oneEach(v.fans) } : v; });
     on('pages', (v: Page[]) => { this.kept = once(finePages(v)); });
     on('buttons', (v: PanelGroup[]) => { this.groups = once(v).map((g) => ({ ...g, buttons: once(g.buttons) })); });
     on('ai', (v) => { this.ai = v; });
@@ -71,7 +76,7 @@ export class Live {
     on('timer', (v) => { this.timer = v; });
     on('notes', (v) => { this.notes = v; });
     on('profiles', (v) => { this.profiles = v; });
-    on('notice', (n: Notice) => { this.notices = [n, ...this.notices.filter((x) => x.id !== n.id)].slice(0, 5); });
+    on('notice', (n: Notice) => { if (isCall(n)) { this.calls = n; return; } if (this.hush) return; this.notices = [n, ...this.notices.filter((x) => x.id !== n.id)].slice(0, 5); });
     on('snapshot', (s: Snapshot) => this.take(s));
     // The PC is busy with something it was asked for, and still there.
     on('alive', () => { if (this.received) this.received = Date.now(); });
@@ -94,11 +99,13 @@ export class Live {
       if (typeof s.media.shuffle !== 'boolean') s.media.shuffle = null;
       if (!repeats.includes(s.media.repeat!)) s.media.repeat = null;
     }
+    const same = s.game?.id === this.snap?.game?.id;
     this.snap = s;
     this.received = Date.now();
     this.history = {
       cpu: push(h.cpu, s.cpu.pct), mem: push(h.mem, s.mem.total ? (s.mem.used / s.mem.total) * 100 : 0), gpu: s.gpu ? push(h.gpu, s.gpu.pct ?? 0) : h.gpu,
       down: s.net ? push(h.down, s.net.down) : h.down, up: s.net ? push(h.up, s.net.up) : h.up,
+      fps: !s.game ? [] : [...(same ? h.fps : []), ...(s.fps?.value != null ? [s.fps.value] : [])].slice(-180),
     };
   }
 
@@ -127,8 +134,9 @@ export class Live {
     this.ai = null;
     this.timer = null;
     this.notices = [];
+    this.calls = null;
     this.received = 0;
-    this.history = { cpu: [], gpu: [], mem: [], down: [], up: [] };
+    this.history = { cpu: [], gpu: [], mem: [], down: [], up: [], fps: [] };
     this.profiles = { list: [], active: null, before: null };
     this.connect();
   }

@@ -3,7 +3,7 @@ import type { Settings } from '../../shared/types.ts';
 import { api } from './api.ts';
 
 /** The parts of the setup that can be done on the phone itself. */
-export type Tool = 'home' | 'editor' | 'themes' | 'pages' | 'buttons' | 'settings' | 'designs' | 'before' | 'report';
+export type Tool = 'home' | 'editor' | 'themes' | 'pages' | 'buttons' | 'settings' | 'designs' | 'before' | 'copy' | 'report';
 /** `home:pcs` and `home:sections`: with a way back to where it was opened. */
 export const configure = (tool: Tool | 'home:pcs' | 'home:sections') => dispatchEvent(new CustomEvent<string>('config-open', { detail: tool }));
 /** The widgets of one section. */
@@ -18,7 +18,10 @@ export const tidy = (pages: Page[]) => { const rest = pages.filter((p) => !bare(
 export const named = (pages: Page[], fresh: string) => pages.map((p) => (p.name.trim() || builtIn.includes(p.id) ? p : { ...p, name: fresh }));
 
 const did = (r: Promise<{ ok: boolean }>) => r.then((x) => x.ok, () => false);
-export const savePages = (pages: Page[]) => did(api('PUT', '/api/edit/pages', pages));
+/** `whose`: the PC they were changed on, when another one is already on screen. */
+export const savePages = (pages: Page[], whose = '') => did(api('PUT', `/api/edit/pages${whose ? `?pc=${encodeURIComponent(whose)}` : ''}`, pages));
+/** Another PC came on screen while something was being changed: it is told whose the changes are, to keep them there. */
+export const whenLeft = (keep: (whose: string) => void) => { const f = (e: Event) => keep((e as CustomEvent<string>).detail); addEventListener('pc-left', f); return () => removeEventListener('pc-left', f); };
 export const saveSettings = (patch: Partial<Settings>) => did(api('PATCH', '/api/edit/settings', patch));
 
 /** The same change on every widget, those inside stacks included. */

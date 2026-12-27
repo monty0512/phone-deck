@@ -1,6 +1,7 @@
 import type { CustomTheme } from '../../shared/types.ts';
 import { api } from './api.ts';
 import { tonesOf, type Tones } from './palette.ts';
+import { dressOf, type Dress } from './songdress.ts';
 import { drawPictures } from './theme.ts';
 
 /** The pictures behind themes: asked for once, blurred and darkened here, and used as any other background. */
@@ -73,6 +74,10 @@ function read(img: CanvasImageSource): Tones {
   const g = canvas.getContext('2d', { willReadFrequently: true })!;
   g.drawImage(img, 0, 0, 64, 64);
   return tonesOf(g.getImageData(0, 0, 64, 64).data);
+}
+/** The cover of a song as what the panel wears; null when it cannot be read. */
+export async function dressFrom(img: HTMLImageElement): Promise<Dress | null> {
+  try { await img.decode(); const { dark, ...d } = dressOf(read(img)); return { ...d, backdrop: `url(${drawn(img, 100, dark, 480)}) center / cover no-repeat` }; } catch { return null; }
 }
 /** A chosen file made as small as a screen needs, and kept on Phone Deck. The original stays where it is. */
 export async function keepPicture(from: Blob): Promise<string> {

@@ -13,6 +13,9 @@
   import PageView from './PageView.svelte';
   import { accentsFor, behind, fromPicture, type Tones } from './palette.ts';
   import { bareOf, keepData, keepPicture, pictureData, tonesFrom } from './pictures.svelte.ts';
+  import Plain from '@tabler/icons-svelte/icons/square';
+  import Fade from '@tabler/icons-svelte/icons/blur';
+  import TabRow from './TabRow.svelte';
   import Popup from './Popup.svelte';
   import { saveHere } from './savefile.ts';
   import ThemeColors from './ThemeColors.svelte';
@@ -105,7 +108,7 @@
 </script>
 
 <svelte:window onpagehide={quiet} />
-<Popup title={t(known ? 'th_edit' : 'th_create')} closeLabel={t('close')} huge tall firm {dirty} {t} {onclose}>
+<Popup title={t(known ? 'th_edit' : 'th_create')} closeLabel={t('close')} edit tall firm {dirty} {t} {onclose}>
   {#snippet lead()}<input class="title" maxlength="30" aria-label={t('name')} placeholder={t('th_new')} value={theme.name} oninput={(e) => change({ ...theme, name: e.currentTarget.value })} />{/snippet}
   {#snippet tools()}
     {#if known && remove}<button class="gone" class:sure disabled={busy} aria-label={t('remove')} title={t('remove')} onclick={() => { if (sure) remove!(); else sure = true; }}><Trash size="1.15em" />{#if sure}{t('bl_sure')}{/if}</button>{/if}
@@ -114,7 +117,7 @@
   <div class="theme-maker" class:upright={size[1] > size[0]}>
     <div class="seen" data-theme="custom" style={vars}><PageView {page} {shape} {size} {live} {t} {now} /></div>
     <div class="does">
-      <div class="kinds" role="group" aria-label={t('th_bg')}>{#each kinds as [id, key] (id)}<button data-kind={id} aria-pressed={kind === id} onclick={() => turn(id)}>{t(key)}</button>{/each}</div>
+      <TabRow tabs={kinds.map(([id, key]) => [id, t(key)] as const)} icons={{ solid: Plain, blur: Fade, photo: Photo }} at={kind} label={t('th_bg')} pick={turn} />
       {#if problem}<p class="wrong" role="alert">{t(problem)}</p>{/if}
       {#if kind === 'photo'}
         <input type="file" accept="image/*" hidden bind:this={files} onchange={chosen} />
@@ -152,10 +155,12 @@
   .keep { background: var(--accent); color: var(--on-accent); }
   .gone { padding: 6px 13px; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--danger); }
   .gone.sure { background: var(--danger); color: var(--bg); }
-  .theme-maker { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 6fr) minmax(0, 5fr); gap: 16px; }
+  .theme-maker { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) 17.5rem / minmax(0, 1fr); gap: 12px; }
+  @media (max-height: 35rem) { .theme-maker { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } }
   .seen { min-width: 0; min-height: 0; display: flex; font-size: calc(1rem * var(--scale, 1)); color: var(--text); }
-  .does { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; display: flex; flex-direction: column; gap: 10px; padding: 2px 6px 6px 2px; }
+  .does { min-width: 0; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; display: flex; flex-direction: column; gap: 10px; padding: 2px 6px 6px 2px; }
   .does > :global(*) { flex: none; }
+  @media (min-height: 35.01rem) and (min-width: 44rem) { .does { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; align-items: center; gap: 12px 18px; } .does > :global(.tabrow), .does > :global(.tints), .does > .warn, .does > .wrong { grid-column: 1 / -1; } }
   .kinds { display: flex; gap: 4px; padding: 4px; border-radius: var(--pill); background: color-mix(in srgb, var(--text) 8%, transparent); }
   .kinds button { flex: 1; min-height: 38px; border: 0; border-radius: var(--pill); padding: 4px 12px; background: none; color: var(--text); font: inherit; font-size: .92rem; font-weight: 600; }
   @media (max-width: 27rem) { .kinds { gap: 2px; padding: 3px; } .kinds button { flex: 1 1 auto; min-width: 0; padding: 4px; font-size: min(.84rem, 4.2vw); } }
@@ -182,7 +187,7 @@
   /* On a phone lying down all of it is in sight at once. */
   @media (max-height: 30rem) { .does { gap: 7px; } .kinds { padding: 3px; } .kinds button { min-height: 34px; } .use button { min-height: 30px; } .pick.has { min-height: 3.7rem; padding: 8px; } }
   @media (orientation: portrait) and (max-width: 700px) {
-    .theme-maker { grid-template: minmax(0, 5fr) minmax(0, 6fr) / minmax(0, 1fr); gap: 10px; }
+    .theme-maker { grid-template: minmax(0, 5fr) minmax(0, 7fr) / minmax(0, 1fr); gap: 10px; }
     .keep { padding: 6px 16px; }
   }
 </style>

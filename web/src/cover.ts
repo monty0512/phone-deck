@@ -1,5 +1,5 @@
 /** Colours taken from an album cover, so the music widget matches the song. */
-export interface Colors { bg: string; accent: string; text: string; muted: string; line: string }
+export interface Colors { bg: string; accent: string; text: string; muted: string; line: string; card: string }
 
 export async function coverColors(img: HTMLImageElement): Promise<Colors | null> {
   try {
@@ -27,10 +27,12 @@ export function pick(px: Uint8ClampedArray): Colors | null {
   const s = Math.round(Math.min(70, (sat / weight) * 100));
   return {
     bg: `linear-gradient(135deg, hsl(${hue} ${s}% 24%) 0%, hsl(${hue} ${Math.round(s * .7)}% 14%) 55%, hsl(${hue} ${Math.round(s * .4)}% 9%) 100%)`,
-    accent: `hsl(${hue} ${Math.max(s, 55)}% 68%)`,
+    // One in black and white has no hue to make stronger.
+    accent: `hsl(${hue} ${s < 9 ? s : Math.max(s, 55)}% ${s < 9 ? 82 : 68}%)`,
     text: `hsl(${hue} 30% 95%)`,
     muted: `hsl(${hue} ${Math.min(s, 40)}% 72%)`,
     line: `hsl(${hue} ${s}% 28%)`,
+    card: `hsl(${hue} ${Math.round(s * .6)}% 17%)`,
   };
 }
 

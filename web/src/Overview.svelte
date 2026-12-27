@@ -5,7 +5,7 @@
   import Widgets from '@tabler/icons-svelte/icons/layout-dashboard';
   import { onMount, tick } from 'svelte';
   import type { Page, PageIcon } from '../../shared/layout.ts';
-  import AddSheet from './AddSheet.svelte';
+  import NewSection from './NewSection.svelte';
   import { bin } from './bin.svelte.ts';
   import { Carousel } from './carousel.svelte.ts';
   import { blankPage } from './cells.ts';
@@ -31,8 +31,8 @@
   let { pages, live, now, shape, cover, current, arranging, t, pick, move, drop, change, add, edit, arrange, done, onclose, setup }: Props = $props();
 
   const wheel = new Carousel(), at = $derived(wheel.at), centre = (i: number, smooth = true) => wheel.centre(i, smooth);
-  let adding = $state<'' | 'how' | 'ready'>(''), naming = $state(''), fresh = $state<Page | null>(null);
-  const named = $derived(fresh ?? pages.find((p) => p.id === naming));
+  let adding = $state<'' | 'how' | 'ready'>(''), naming = $state('');
+  const named = $derived(pages.find((p) => p.id === naming));
 
   onMount(() => { centre(Math.max(0, pages.findIndex((p) => p.id === current)), false); wheel.look();
     // Chrome forgets that a card just moved is listened to, and would slide the row with it held. Listening on the whole page while this is open, it does not.
@@ -58,11 +58,11 @@
 
 </script>
 
-{#if adding === 'how'}<AddSheet {t} blank={() => { adding = ''; fresh = blankPage(t('newPage'), undefined); }} ready={() => (adding = 'ready')} onclose={() => (adding = '')} />{/if}
+{#if adding === 'how'}<NewSection {pages} {shape} {t} blank={() => blankPage('', undefined)} add={(p, empty) => { adding = ''; if (empty) { add(p); edit(p.id); } else void added(p); }} ready={() => (adding = 'ready')} onclose={() => (adding = '')} />{/if}
 {#if adding === 'ready'}<PageGallery {pages} {live} {now} {shape} size={[innerWidth, Math.max(280, innerHeight - 60)]} door="/api/edit" {t} {cover} add={(p) => void added(p)} {drop} onclose={() => (adding = '')} />{/if}
-{#if named}<SectionSheet {t} page={named} form={shape.form} fresh={!!fresh}
-  rename={(name) => { if (fresh) fresh = { ...fresh, name }; else change(naming, { name }); }} icon={(icon: PageIcon | undefined) => { if (fresh) fresh = { ...fresh, icon }; else change(naming, { icon }); }}
-  onclose={() => { const made = fresh; naming = ''; fresh = null; if (made) { add(made); edit(made.id); } }} />{/if}
+{#if named}<SectionSheet {t} page={named} form={shape.form}
+  rename={(name) => change(naming, { name })} icon={(icon: PageIcon | undefined) => change(naming, { icon })}
+  onclose={() => (naming = '')} />{/if}
 
 <svelte:window onpointermove={wheel.drag} onpointerup={wheel.up} onpointercancel={wheel.up} onresize={wheel.look} />
 <Popup wide title={t('pagesTitle')} closeLabel={t('close')} {onclose}>

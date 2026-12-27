@@ -7,7 +7,7 @@ import { place, type Page } from '../shared/layout.ts';
 import { issueUrl } from '../shared/update.ts';
 import { edgeAt } from '../web/src/edges.ts';
 import { cityMinute, minuteOf, rainAt, uvName } from '../web/src/weather.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`';
@@ -18,7 +18,7 @@ async function panel(pages: Page[], size: [number, number] = [844, 390]) {
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
   pc.show(pages);
   await p.size(...size); await p.open(pc.url);
-  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 60 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
   await until("document.querySelector('.pager article.cell')");
   const box = (css: string) => p.run<[number, number, number, number]>(`(()=>{const r=document.querySelector(${JSON.stringify(css)}).getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]})()`);
   const slide = async (a: [number, number], b: [number, number], ms = 16) => { for (let i = 1; i <= 10; i++) { await p.touch('touchMove', a[0] + (b[0] - a[0]) * i / 10, a[1] + (b[1] - a[1]) * i / 10); await p.wait(ms); } };
@@ -59,7 +59,7 @@ test('the weather service gives everything, and what it leaves empty is left out
   } finally { globalThis.fetch = real; }
 });
 
-test('a notice slides away to either side, and comes back when let go too soon', { skip, timeout: 60_000 }, async () => {
+test('a notice slides away to either side, and comes back when let go too soon', { skip, timeout: 60_000 * patience }, async () => {
   const { pc, p, until, box, slide, shot, stop } = await panel([{ id: 'one', name: 'Uno', fine: true, tablet: [], phone: [w('a', 'clock', 4, 4)] }]);
   const count = () => p.run<number>("document.querySelectorAll('.notice').length");
   try {
@@ -82,7 +82,7 @@ test('a notice slides away to either side, and comes back when let go too soon',
   } finally { await stop(); }
 });
 
-test('the banner of Claude leaves when it is touched, and does not come back', { skip, timeout: 60_000 }, async () => {
+test('the banner of Claude leaves when it is touched, and does not come back', { skip, timeout: 60_000 * patience }, async () => {
   const { pc, p, until, box, shot, stop } = await panel([{ id: 'one', name: 'Uno', fine: true, tablet: [], phone: [w('a', 'clock', 4, 4)] }]);
   const ask = (id: string) => ({ id, session: 'claude:9', project: 'web', tool: 'AskUserQuestion', text: '', cut: false, always: '', since: Date.now(), questions: [{ question: '¿Cuál?', header: 'Color', multi: false, options: [{ label: 'Azul', about: '' }, { label: 'Verde', about: '' }] }] });
   const state = (permissions: object[]) => ({ on: { claude: true, codex: false, copilot: false, github: false, chat: true, tasks: true }, claude: null, sessions: [], permissions });
@@ -100,7 +100,7 @@ test('the banner of Claude leaves when it is touched, and does not come back', {
   } finally { await stop(); }
 });
 
-test('notices and banners fade even with less motion, leave by themselves one by one, and one closed stays closed after opening the panel again', { skip, timeout: 90_000 }, async () => {
+test('notices and banners fade even with less motion, leave by themselves one by one, and one closed stays closed after opening the panel again', { skip, timeout: 90_000 * patience }, async () => {
   const { pc, p, until, box, stop } = await panel([{ id: 'one', name: 'Uno', fine: true, tablet: [], phone: [w('a', 'clock', 4, 4)] }]);
   const less = () => p.run("(()=>{const m=matchMedia.bind(window);window.matchMedia=(q)=>q.includes('reduced-motion')?{matches:true,addEventListener(){},removeEventListener(){}}:m(q)})()");
   const tap = async (css: string) => { const [l, t, , b] = await box(css); await p.touch('touchStart', l + 15, (t + b) / 2); await p.touch('touchEnd'); };
@@ -139,7 +139,7 @@ test('notices and banners fade even with less motion, leave by themselves one by
   } finally { await stop(); }
 });
 
-test('a widget is pulled by any side or corner, moves by its middle, and shows its four corners', { skip, timeout: 60_000 }, async () => {
+test('a widget is pulled by any side or corner, moves by its middle, and shows its four corners', { skip, timeout: 60_000 * patience }, async () => {
   const { p, until, box, slide, shot, stop } = await panel([{ id: 'one', name: 'Uno', fine: true, tablet: [], phone: [w('b', 'vitals', 3, 2, { at: { x: 2, y: 1, s: 0, r: 4 } })] }]);
   const cell = '.editor [data-id=b]', where = () => p.run<string>(`(()=>{const s=document.querySelector('${cell}').style;return s.gridColumn+' '+s.gridRow})()`);
   try {
@@ -168,7 +168,7 @@ test('a widget is pulled by any side or corner, moves by its middle, and shows i
   } finally { await stop(); }
 });
 
-test('held over another group a button goes into it, and is left where it is wanted', { skip, timeout: 60_000 }, async () => {
+test('held over another group a button goes into it, and is left where it is wanted', { skip, timeout: 60_000 * patience }, async () => {
   const { p, until, box, slide, shot, stop } = await panel([{ id: 'one', name: 'Uno', fine: true, tablet: [], phone: [w('a', 'buttons', 8, 4)] }]);
   const names = () => p.run<string[]>("[...document.querySelectorAll('.keys [data-sort]')].map(x=>x.dataset.sort)"), now = () => p.run<string>("document.querySelector('.tabs [aria-pressed=true]').dataset.sort");
   try {
@@ -197,7 +197,7 @@ test('held over another group a button goes into it, and is left where it is wan
   } finally { await stop(); }
 });
 
-test('the music has eight pictures and the weather opens its landscape', { skip, timeout: 60_000 }, async () => {
+test('the music has eight pictures and the weather opens its landscape', { skip, timeout: 60_000 * patience }, async () => {
   const looks = ['', 'columns', 'mirror', 'wave', 'filled', 'round', 'dots', 'cover'] as const;
   const { p, until, box, shot, stop } = await panel([{ id: 'one', name: 'Uno', fine: true, tablet: [], phone: [...looks.map((look, i) => w(`v${i}`, 'visualizer', 2, 2, { look }))] }, { id: 'two', name: 'Dos', fine: true, tablet: [], phone: [w('c', 'weather', 4, 4), w('d', 'weather', 1, 1)] }]);
   try {

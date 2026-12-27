@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import { place, type Page } from '../shared/layout.ts';
 import { onDay } from '../web/src/days.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`';
@@ -18,10 +18,10 @@ test('an event is on every day it touches, and on no other', () => {
 });
 
 const sizes: [string, [number, number], boolean][] = [['phone', [851, 393], false], ['upright', [393, 851], false], ['tablet', [1280, 800], true]];
-for (const [name, size, tablet] of sizes) test(`touching a day opens what it has: ${name}`, { skip, timeout: 90_000 }, async () => {
+for (const [name, size, tablet] of sizes) test(`touching a day opens what it has: ${name}`, { skip, timeout: 90_000 * patience }, async () => {
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
   const shot = async (n: string) => { if (shots) fs.writeFileSync(`${shots}/${name}-${n}.png`, await p.picture()); };
-  const until = async (what: string) => { for (let i = 0; i < 80; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 80 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
   const say = (css: string) => p.run<string>(`document.querySelector(${JSON.stringify(css)})?.textContent.replace(/\\s+/g,' ').trim()??''`);
   const tap = async (css: string) => { const [x, y] = await p.run<[number, number]>(`(()=>{const r=document.querySelector(${JSON.stringify(css)}).getBoundingClientRect();return [(r.left+r.right)/2,(r.top+r.bottom)/2]})()`); await p.touch('touchStart', x, y); await p.touch('touchEnd'); await p.wait(250); };
   const ev = (id: string, cal: string, title: string, start: number, end: number, x: object = {}) => ({ id, cal, title, start, end, allDay: false, join: false, ...x });

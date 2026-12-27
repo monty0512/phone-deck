@@ -11,6 +11,7 @@
   interface Props { title: string; audio: Audio | null; problem?: string | null; t: T; now: number; act: (path: string, body: object) => Promise<{ ok: boolean } | null> }
   let { title, audio, problem = null, t, now, act }: Props = $props();
 
+  let height = $state(0), width = $state(0);
   // What the finger last chose wins for a moment, so an older reading cannot make the slider jump back.
   let mine = $state<Record<string, { volume?: number; muted?: boolean; until: number }>>({});
   const shown = (id: string, v: Volume): Volume => {
@@ -22,14 +23,14 @@
     const { master, mic, apps } = audio;
     return [
       ...(master ? [{ id: 'master', name: t('master'), ...shown('master', master) }] : []),
-      ...(mic ? [{ id: 'mic', name: t('mic'), ...shown('mic', mic) }] : []),
+      ...(mic && !(width && width < 208) ? [{ id: 'mic', name: t('mic'), ...shown('mic', mic) }] : []),
       ...apps.map((a) => ({ name: a.name, ...shown(`app:${a.id}`, a), id: `app:${a.id}` })),
     ];
   });
 
+  // Narrow, the microphone is the sign at the top.
   // One column, whatever the number of apps, so nothing changes place when one opens or closes. Only a strip
   // too short for that has more, and those depend on its width alone. Rows shrink to fit, and slide when too thin.
-  let height = $state(0), width = $state(0);
   const fit = $derived.by(() => {
     const cols = height < 130 ? Math.min(3, Math.max(1, Math.floor(width / 240))) : 1;
     const all = height / Math.max(1, Math.ceil(rows.length / cols));
@@ -63,8 +64,8 @@
 </script>
 
 <span class="label split">
-  <span class="label"><Sliders size="1.1em" />{title || t('mixer')}</span>
-  <span class="out"><Sound kind="input" {audio} {t} {act} brief /><Sound kind="output" {audio} {t} {act} /></span>
+  <span class="label"><Sliders size="1.1em" /><b>{title || t('mixer')}</b></span>
+  <span class="out"><Sound kind="input" {audio} {t} {act} brief /><Sound kind="output" {audio} {t} {act} brief={width > 0 && width < 208} /></span>
 </span>
 <div class="rows" style:--n={rows.length} bind:clientHeight={height} bind:clientWidth={width}>
  <div class="in" class:slides={fit.slides} class:roomy={width / fit.cols >= 300} style:--h="{fit.row}px" style:grid-template-columns="repeat({fit.cols}, minmax(0, 1fr))">
@@ -81,8 +82,10 @@
 </div>
 
 <style>
-  /* Narrow: where it sounds is chosen with the whole widget open. */
-  @container cell (max-width: 13rem) { .out.out { display: none; } .rows .in .row button.row-mute { display: none; } .in .row.row > span { width: 50%; } .muted.muted > span { color: var(--danger); } }
+  @container cell (max-width: 13rem) { .out.out { max-width: none; gap: 0; margin: -10px -8px -8px 0; } .out :global(.device) { width: 36px; border: 0; background: none; } .in .row.row { gap: 6px; } .in .row.row > span { width: 34%; } .rows .in .row button { padding: 0 4px; } }
+  .label b { font-weight: inherit; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @container cell (max-width: 13rem) { .split > .label { min-width: 0; flex: 1 1 0; overflow: hidden; } .out.out { flex: none; margin-right: -5px; } }
+  @container cell (max-width: 10rem) { .split > .label :global(svg) { display: none; } }
   .out { min-width: 0; max-width: 64%; display: flex; gap: 6px; }
   .rows { flex: 1 1 0; position: relative; min-height: calc(var(--n) * 1.7rem); }
   :global(html.phone .split) .rows, :global(.grid.phone) .rows { min-height: 0; }

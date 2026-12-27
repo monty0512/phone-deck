@@ -1,23 +1,33 @@
 <script lang="ts">
+  import Size from '@tabler/icons-svelte/icons/arrows-maximize';
+  import Form from '@tabler/icons-svelte/icons/layout-2';
+  import Photos from '@tabler/icons-svelte/icons/photo';
+  import Topics from '@tabler/icons-svelte/icons/tags';
+  import Outlets from '@tabler/icons-svelte/icons/news';
+  import Colour from '@tabler/icons-svelte/icons/palette';
+  import More from '@tabler/icons-svelte/icons/dots';
+  import Told from '@tabler/icons-svelte/icons/adjustments-horizontal';
+  import { MediaQuery } from 'svelte/reactivity';
   import Pencil from '@tabler/icons-svelte/icons/pencil';
   import { tick, untrack, type Snippet } from 'svelte';
   import type { Look, Placed, WidgetType } from '../../shared/layout.ts';
-  import Cell from './Cell.svelte';
+  import GamePictures from './GamePictures.svelte';
   import type { Key, T } from './i18n.ts';
   import { isMini, spanOf, tallOf, type Shape } from './layout.ts';
   import { widgetName } from './library.ts';
   import type { Live } from './live.svelte.ts';
   import LookPick from './LookPick.svelte';
-  import { looksOf } from './looks.ts';
+  import { lookOf, looksOf, stageLook } from './looks.ts';
   import { outletsOf, readNews } from './newsfeed.ts';
   import Popup from './Popup.svelte';
   import { sideways } from './sideways.ts';
   import SizeStage from './SizeStage.svelte';
-  import { cardStyle } from './theme.ts';
+  import TabRow from './TabRow.svelte';
+  import { cardStyle, themeNow } from './theme.ts';
   import WidgetContent from './WidgetContent.svelte';
   import './widgets.css';
 
-  /** All that can be changed in a widget, one thing at a time: first its form (and what it needs to be told), with its colours, and then its size, seen in its own section. One with nothing to choose goes straight to the size. */
+  /** All that can be changed in a widget: seen in its own section at one side, and in parts at the other its size, its form, its colours and what it shows. Cancel leaves it as it was. */
   interface Props {
     live: Live; now: number; t: T; lang: string; w: Placed; /** Itself, or the one that shows in a stack. */ focus: Placed; shape: Shape; most: number;
     groups: { id: string; name: string; buttons: { id: string; name: string }[] }[]; disks: string[]; onphone?: boolean;
@@ -29,19 +39,24 @@
   }
   let { live, now, t, lang, w, focus, shape, most, groups, disks, onphone = false, edit, look, list, plan, place, places, onclose }: Props = $props();
 
-  const asked: WidgetType[] = ['button', 'buttons', 'disk', 'knob', 'temp', 'clock', 'chat', 'app', 'status', 'sports', 'news', 'home', 'translator', 'frame', 'lyrics', 'player', 'note'];
-  const helped: WidgetType[] = ['discord', 'speed', 'capture', 'parcels'];
-  const formed = $derived(looksOf(focus.type).length > 0), asks = $derived(asked.includes(focus.type)), two = $derived(formed || asks);
-  let step = $state<'form' | 'size'>('form');
-  const now_ = $derived(two ? step : 'one');
-  /** What can be told, one thing in each tab. Its colours have their own. */
+  const asked: WidgetType[] = ['button', 'buttons', 'disk', 'knob', 'temp', 'clock', 'chat', 'app', 'status', 'sports', 'news', 'home', 'translator', 'frame', 'lyrics', 'player', 'note', 'windows'];
+  const helped: WidgetType[] = ['discord', 'speed', 'capture', 'parcels', 'house'];
+  const formed = $derived(looksOf(focus.type).length > 0), asks = $derived(asked.includes(focus.type) || helped.includes(focus.type));
+  /** What can be told, one thing in each part. */
   const tabs = $derived.by((): [string, string][] => {
-    if (focus.type === 'news') { const c = readNews(focus); return [['topics', `${t('tabTopics')} · ${c.sections.filter((x) => x !== 'mine').length}`], ['outlets', `${t('tabOutlets')} · ${outletsOf(lang).filter((o) => !c.off.includes(o.id)).length}`], ['color', t('tabColor')], ['more', t('tabMore')]]; }
-    return asks ? [['told', t('widgetOptions')], ['color', t('tabColor')]] : [['color', t('tabColor')]];
+    const form: [string, string][] = formed ? [['form', t('look')]] : [], size: [string, string] = ['size', t('editSize')], color: [string, string] = ['color', t('tabColor')];
+    if (focus.type === 'news') { const c = readNews(focus); return [size, ...form, ['topics', `${t('tabTopics')} · ${c.sections.filter((x) => x !== 'mine').length}`], ['outlets', `${t('tabOutlets')} · ${outletsOf(lang).filter((o) => !c.off.includes(o.id)).length}`], color, ['more', t('tabMore')]]; }
+    if ((focus.type === 'games' || focus.type === 'game') && !live.sample) return [size, ...form, color, ['art', t('tabArt')]];
+    return [size, ...form, color, ...(asks ? [['told', t('widgetOptions')] as [string, string]] : [])];
   });
-  let picked = $state('');
-  const tab = $derived(tabs.some(([id]) => id === picked) ? picked : tabs[0][0]);
-  const rowed = $derived(looksOf(focus.type).length < 5);
+  /** One that shows nothing until it is told what opens there. */
+  const empty = untrack(() => ['button', 'frame'].includes(focus.type) && !focus.source);
+  let picked = $state(empty ? 'told' : 'size');
+  const tab = $derived(tabs.some(([id]) => id === picked) ? picked : 'size');
+  const icons = { size: Size, form: Form, topics: Topics, outlets: Outlets, color: Colour, art: Photos, more: More, told: Told };
+  /** On a screen lying down there is only room for it at one side. */
+  const low = new MediaQuery('(max-height: 35rem)');
+  const rowed = $derived(low.current && looksOf(focus.type).length < 4);
   const name = $derived(focus.title || widgetName(focus.type, t));
   let naming = $state(false), field = $state<HTMLInputElement>();
   async function rename() { naming = true; await tick(); field?.focus(); field?.select(); }
@@ -70,11 +85,9 @@
     return fit.filter((x, i) => !fit.some((y, j) => j > i && y[2] === x[2] && y[3] === x[3]));
   });
 
-  // ---- The widget alone, while what it shows is chosen ----
-  let boxW = $state(0), boxH = $state(0);
-  const cell = { w: 92, h: 66, gap: 12 };
-  const width = $derived(cols * (cell.w + cell.gap) - cell.gap), height = $derived(rows * (cell.h + cell.gap) - cell.gap), scale = $derived(Math.min(1.2, boxW / width, boxH / height));
-  const seen = $derived<Placed>({ ...focus, w: cols, h: rows, narrow: 0, up: undefined, at: undefined });
+  // ---- Cancel: all as it was ----
+  const dirty = $derived(!!trying || JSON.stringify(list) !== JSON.stringify(base));
+  function cancel() { trying = null; if (dirty) place(base); onclose(); }
 
   const backs = ['', '#111318', '#23262e', '#16324a', '#143d33', '#4a1f2d', '#3a2458', '#5a3412', '#f4eee3', '#ffffff'];
   const accents = ['', '#5b8cff', '#38c6d9', '#3ecf8e', '#f5a524', '#ff6b6b', '#ff4fae', '#a98bff'];
@@ -97,99 +110,73 @@
 {/snippet}
 {#snippet said()}<p class="said" role="status"><b class="now">{cols} {t(cols === 1 ? 'colOne' : 'colMany')} x {rows} {t(rows === 1 ? 'rowOne' : 'rowMany')}</b> <span>{t(trying?.alone ?? alone ? 'sizeAlone' : formed && isMini({ ...focus, w: me.w, h: me.h, narrow: me.narrow, up: me.up }, shape) ? 'sizeNoForm' : 'sizePull')}</span></p>{/snippet}
 
-<Popup wide tall title={t('customOf', { name })} closeLabel={t('close')} {onclose}>
+<Popup edit tall title={t('customOf', { name })} closeLabel={t('close')} {t} {dirty} onclose={cancel} save={onclose}>
   {#snippet lead()}
     {#if naming}<input class="name" bind:this={field} maxlength="40" aria-label={t('title')} value={focus.title} placeholder={widgetName(focus.type, t)} oninput={(e) => edit({ title: e.currentTarget.value }, 'title')} onblur={() => (naming = false)} onkeydown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.stopPropagation(); naming = false; } }} />
-    {:else}<div class="titled"><button type="button" class="named" aria-label="{t('sizeRename')}: {name}" title={t('sizeRename')} onclick={rename}><b>{name}</b><Pencil size="1.05em" /></button>
-      {#if two}<span class="which">{t(step === 'size' ? 'stepTwo' : 'stepOne')} · {t(step === 'size' ? 'stepSize' : formed ? 'stepForm' : 'stepOwn')}</span>{/if}</div>{/if}
+    {:else}<button type="button" class="named" aria-label="{t('sizeRename')}: {name}" title={t('sizeRename')} onclick={rename}><b>{name}</b><Pencil size="1.05em" /></button>{/if}
   {/snippet}
-  <div class="custom" data-step={now_}>
-    {#if now_ === 'form'}
-      <div class="top halves">
-        {#if formed}<div class="forms" class:few={rowed} style={cardStyle(focus)}><LookPick w={focus} {t} onpick={look} {live} {now} {rowed} shape={{ form: shape.form, columns: 8 }} /></div>
-        {:else}<div class="view" bind:clientWidth={boxW} bind:clientHeight={boxH}>
-          {#if scale > 0}<div class="fit" style="width:{width * scale}px;height:{height * scale}px"><div class="screen" style="width:{width}px;height:{height}px;transform:scale({scale})" inert>
-            <section class="grid split"><article class="cell" class:plain={focus.plain} data-type={focus.type} style={cardStyle(focus)}><Cell w={seen} shape={{ form: shape.form, columns: 8 }} {live} {t} {now} armed="" sure={() => false} act={async () => null} say={() => {}} onkill={() => {}} /></article></section>
-          </div></div>{/if}
-        </div>{/if}
-        <div class="side">
-          {#if tabs.length > 1}<div class="kinds" role="tablist" aria-label={t('widgetOptions')}>{#each tabs as [id, word] (id)}<button type="button" role="tab" data-kind={id} aria-selected={tab === id} onclick={() => (picked = id)}>{word}</button>{/each}</div>{/if}
-          {#key tab}<div class="told" role={tabs.length > 1 ? 'tabpanel' : undefined}>{#if tab === 'color'}{@render colours()}{:else}<WidgetContent w={focus} {t} {lang} {groups} {disks} sounds={live.snap?.audio?.apps ?? []} {onphone} part={tab} {edit} />{/if}</div>{/key}
-          <div class="low"><button type="button" class="act go" data-next onclick={() => (step = 'size')}>{t('stepNext')}</button></div>
-        </div>
-      </div>
-    {:else if now_ === 'size'}
-      {@render stage()}{@render said()}
-      {#if places}<div class="places">{@render places()}</div>{/if}
-      <div class="low"><button type="button" class="act" data-before onclick={() => (step = 'form')}>{t('stepBefore')}</button>{@render choices()}<button type="button" class="act go" data-done onclick={onclose}>{t('done')}</button></div>
-    {:else}
-      <div class="top halves">
-        {@render stage()}
-        <div class="told">{@render choices()}{@render said()}{@render colours()}{#if places}<div class="places">{@render places()}</div>{/if}{#if helped.includes(focus.type)}<WidgetContent w={focus} {t} {lang} {groups} {disks} {onphone} {edit} />{/if}</div>
-      </div>
-    {/if}
+  <div class="custom">
+    <div class="seen">{@render stage()}</div>
+    <div class="side">
+      <TabRow {tabs} {icons} at={tab} label={t('widgetOptions')} pick={(id) => (picked = id)} />
+      {#key tab}<div class="told" role="tabpanel" data-part={tab}>
+        {#if tab === 'size'}{@render choices()}<div class="under">{@render said()}{#if places}<div class="places">{@render places()}</div>{/if}</div>
+        {:else if tab === 'form'}<div class="forms" class:few={rowed} class:four={looksOf(focus.type).length === 4} style={cardStyle(focus)}><LookPick w={focus} {t} onpick={look} {live} {now} {rowed} shape={{ form: shape.form, columns: 8 }} /></div>{#if focus.type === 'media'}
+          {#if lookOf('media', focus.look) === 'stage'}<b class="sub">{t('mdBehind')}</b><div class="forms bars" data-behind style={cardStyle(focus)}><LookPick w={{ ...focus, type: 'visualizer', look: stageLook(focus) }} {t} onpick={(x) => edit({ source: `eq:${x}` })} /></div>{/if}
+          <p class="said">{t('mdRoom')}</p>{/if}
+        {:else if tab === 'color'}{@render colours()}{#if live.settings && themeNow(live.settings) === 'cover'}<p class="said">{t('songRules')}</p>{/if}
+        {:else if tab === 'art'}<GamePictures {t} running={live.snap?.game?.id} />
+        {:else}<WidgetContent w={focus} {t} {lang} {groups} {disks} sounds={live.snap?.audio?.apps ?? []} {onphone} part={tab} {edit} />{/if}
+      </div>{/key}
+    </div>
   </div>
 </Popup>
 
 <style>
-  .custom { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
-  .top { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-  .halves { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 16px; }
-  .top > :global(*) { min-width: 0; min-height: 0; }
+  .custom { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) 17rem / minmax(0, 1fr); gap: 12px; }
+  @media (max-height: 35rem) { .custom { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } }
+  .custom > * { min-width: 0; min-height: 0; }
+  .seen { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+  .seen > :global(*) { min-width: 0; min-height: 0; }
   .told { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; display: flex; flex-direction: column; gap: 10px; padding: 2px; }
   .side { display: flex; flex-direction: column; gap: 10px; }
   .side > .told { flex: 1; min-height: 0; }
-  .side > .low { justify-content: flex-end; }
-  .kinds { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 3px; padding: 3px; border-radius: calc(14px * var(--round)); background: color-mix(in srgb, var(--text) 8%, transparent); overflow-x: auto; scrollbar-width: none; }
-  .kinds button { min-height: 40px; border: 0; border-radius: calc(11px * var(--round)); padding: 4px 8px; background: none; color: var(--text); font: inherit; font-size: .9rem; white-space: nowrap; }
-  .kinds button:not(:focus-visible) { outline: 0; }
-  .kinds [aria-selected='true'] { background: color-mix(in srgb, var(--accent) 30%, transparent); font-weight: 600; }
-  @media (min-height: 31rem) { .told .tones { flex-wrap: wrap; } .told .what { flex: 1 0 100%; } }
-  .forms { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(74px, 1fr); gap: 8px; border-radius: calc(14px * var(--round)); }
+  .told .tones { flex-wrap: wrap; } .told .what { flex: 1 0 100%; }
+  .under { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; } .under .said { flex: 1 1 15rem; }
+  .forms { flex: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(8.6rem, 1fr)); grid-auto-rows: minmax(92px, auto); gap: 8px; border-radius: calc(14px * var(--round)); }
+  @media (max-height: 35rem) { .forms { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(74px, 1fr); } }
+  .forms.bars { flex: none; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-auto-rows: 78px; }
+  @media (max-height: 35rem), (max-width: 48rem) { .forms.bars { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 70px; } }
+  .sub { flex: none; font-size: .9rem; font-weight: 600; }
+  @media (max-height: 35rem) { .forms.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   .forms.few { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(60px, 1fr); }
-  .low { flex: none; display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .low > .sizes { flex: 1; min-width: 0; }
   .tones, .sizes { flex: none; display: flex; align-items: center; gap: 7px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 3px; }
-  .low .sizes { justify-content: safe center; }
-  .told .sizes { flex-wrap: wrap; }
+  .told .sizes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); overflow: visible; container-type: inline-size; }
   .what { flex: none; min-width: 3.4rem; color: var(--muted); font-size: .88rem; }
   .said { flex: none; margin: 0; color: var(--muted); font-size: .88rem; }
-  .custom > .said { text-align: center; }
   .now { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; margin-right: 4px; }
-  .places { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .places :global(.chips) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .places :global(button) { min-height: 36px; border: 0; border-radius: var(--pill); padding: 5px 14px; display: inline-flex; align-items: center; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; font-size: .88rem; }
+  .places { flex: 1 1 20rem; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .places :global(.chips) { display: flex; align-items: center; gap: 3px; padding: 4px; border-radius: var(--pill); background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .places :global(.chips .muted) { flex: none; padding: 0 8px 0 12px; font-size: .88rem; }
+  .places :global(small) { font-size: .82rem; }
+  .places :global(button) { flex: 1 1 auto; min-width: 0; min-height: 36px; border: 0; border-radius: var(--pill); padding: 4px 10px; display: inline-flex; align-items: center; justify-content: center; background: none; color: var(--text); font: inherit; font-size: .88rem; }
   .places :global(button:not(:focus-visible)) { outline: 0; }
   .places :global(button[aria-pressed='true']) { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--accent); font-weight: 600; }
-  .view { display: grid; place-items: center; overflow: hidden; }
-  .fit { position: relative; }
-  .screen { position: absolute; left: 0; top: 0; display: flex; transform-origin: 0 0; pointer-events: none; }
-  .screen .grid.grid { flex: 1; min-width: 0; padding: 0; overflow: visible; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-  .screen .cell.cell { min-height: 0; min-width: 0; animation: none; container: cell / size; background-color: color-mix(in srgb, var(--text) 7%, var(--card)); }
   .act { flex: none; min-height: 40px; border: 0; border-radius: var(--pill); padding: 5px 16px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; font-size: .94rem; font-weight: 600; white-space: nowrap; }
   .act small { color: var(--muted); font-size: .8rem; font-weight: 400; font-variant-numeric: tabular-nums; }
   .act:not(:focus-visible) { outline: 0; }
   .act[aria-pressed='true'], .act[aria-pressed='true'] small { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--accent); }
   .act[aria-pressed='true'] small { background: none; }
-  .act.go { background: var(--accent); color: var(--on-accent); padding: 5px 24px; }
-  .act.size { flex-direction: column; gap: 0; min-width: 4.4rem; min-height: 44px; padding: 3px 12px; line-height: 1.25; }
+  .act.size { flex-direction: column; gap: 0; min-width: 0; min-height: 52px; padding: 4px 3px; border-radius: calc(12px * var(--round)); line-height: 1.3; font-size: clamp(.68rem, 3.4cqi, .9rem); border: 2px solid transparent; }
+  .act.size[aria-pressed='true'] { border-color: var(--accent); color: var(--text); }
   .tones .act { min-height: 34px; padding: 3px 14px; }
   .dot { flex: none; position: relative; width: 34px; height: 34px; min-height: 0; box-sizing: border-box; padding: 0; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; color: var(--muted); }
   .dot.auto, .dot.mine { border-style: dashed; }
   .dot[aria-pressed='true'] { outline: 2.5px solid var(--accent); outline-offset: 0; }
   .mine input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-  .titled { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
   .named { min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 8px; border: 0; padding: 0; background: none; color: var(--text); font: inherit; }
   .named b { min-width: 0; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .named > :global(svg) { flex: none; color: var(--muted); }
-  .which { flex: none; color: var(--muted); font-size: .88rem; }
   .name { flex: 1; min-width: 0; min-height: 42px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--pill); background: none; color: var(--text); font: inherit; }
-  @media (orientation: portrait) and (max-width: 640px) {
-    .halves { grid-template: minmax(0, 5fr) minmax(0, 6fr) / minmax(0, 1fr); }
-    .titled { flex-direction: column; align-items: flex-start; gap: 0; } .named { min-height: 34px; max-width: 100%; }
-    .low > .go { margin-left: auto; }
-    .low { flex-wrap: wrap; justify-content: space-between; }
-    .low > .sizes { flex: 1 1 100%; order: -1; }
-    .low .sizes { flex-wrap: wrap; }
-  }
+  @media (orientation: portrait) and (max-width: 640px) and (min-height: 35.01rem) { .custom { grid-template: minmax(0, 5fr) minmax(0, 6fr) / minmax(0, 1fr); } }
 </style>

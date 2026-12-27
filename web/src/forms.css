@@ -1,5 +1,6 @@
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; display: flex; flex-direction: column; gap: 16px; }
 h2 { font-size: 1rem; font-weight: 500; }
+.part h3 { margin: 0; font-size: .95rem; font-weight: 500; }
 b { font-weight: 500; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .row small { display: block; color: var(--muted); font-size: .82rem; }

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { place, type Look, type Page } from '../shared/layout.ts';
 import { restyled } from '../web/src/looks.ts';
 import { mix, outletsOf, readNews, sections, switchNews, writeNews, type Item } from '../web/src/newsfeed.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`';
@@ -39,9 +39,9 @@ test('several outlets mix newest first, with no story twice and none alone', () 
   assert.ok(!got.includes('a0') && !got.includes('B2') && got.includes('B4'));
 });
 
-test('stories show with their pictures, and with the outlet when there is none', { skip, timeout: 60_000 }, async () => {
+test('stories show with their pictures, and with the outlet when there is none', { skip, timeout: 60_000 * patience }, async () => {
   const pc = await demo(), p = await openPage("localStorage.tips='off'");
-  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 60 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
   const story = (n: number) => `<item><title>Historia ${n}</title><link>https://ejemplo.com/${n}</link><pubDate>${new Date(Date.now() - n * 6e5).toUTCString()}</pubDate>${n % 3 ? `<enclosure url="https://ejemplo.com/${n}.jpg" type="image/jpeg"/>` : ''}</item>`;
   const read: string[] = [];
   pc.online((url, image) => { if (!image) read.push(url); return image ? undefined : { body: `<rss><channel>${Array.from({ length: 9 }, (_, i) => story(i)).join('')}</channel></rss>` }; });

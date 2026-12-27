@@ -17,4 +17,4 @@ export const isMini = (w: Placed, s: Shape) => !!minis[w.type] && (onlyMini.incl
 export const pageName = (p: Page, t: T) => p.name || (builtIn.includes(p.id) ? t(p.id as Key) : '');
 
 /** The last 60 readings, for the charts. */
-export interface History { cpu: number[]; gpu: number[]; mem: number[]; down: number[]; up: number[] }
+export interface History { cpu: number[]; gpu: number[]; mem: number[]; down: number[]; up: number[]; /** Of the game being played, up to three minutes. */ fps: number[] }

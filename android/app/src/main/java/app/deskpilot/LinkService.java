@@ -47,6 +47,9 @@ public class LinkService extends Service implements Link.Listener {
     /** That PC did not answer, or is not trusted any more. */
     static void leavePc(Context c, Pc pc) { if (watchers.containsKey(idOf(pc))) c.startService(new Intent(c, LinkService.class).setAction(LEAVE).putExtra("address", pc.address())); }
 
+    /** Nothing connected and nobody listened to. */
+    static void stopAll(Context c) { try { c.startService(new Intent(c, LinkService.class).setAction(STOP)); } catch (IllegalStateException ignored) { } }
+
     static String idOf(Pc pc) { return "pc:" + pc.address(); }
     static Watcher watcher(String id) { return watchers.get(id); }
     /** With more than one PC, what is told says which. */

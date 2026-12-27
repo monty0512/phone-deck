@@ -7,10 +7,10 @@
   import { isChart, lookOf, looksOf, restyled, tips } from './looks.ts';
 
   /** The forms a widget can have, large: the charts drawn, and those that are more than a chart as the widget itself. */
-  let { w, t, onpick, live, now: clock, shape, rowed = false }: { w: Placed; t: T; onpick: (look: Look) => void; live: Live; now: number; shape: Shape; /** One under another, each with what it is like. */ rowed?: boolean } = $props();
+  let { w, t, onpick, live, now: clock = 0, shape = undefined, rowed = false }: { w: Placed; t: T; onpick: (look: Look) => void; live?: Live; now?: number; shape?: Shape; /** One under another, each with what it is like. */ rowed?: boolean } = $props();
   let boxW = $state<number[]>([]), boxH = $state<number[]>([]);
   /** Of a size where they are told apart. */
-  const cols = 4, rows = $derived(w.type === 'calendar' ? 4 : 2), width = cols * 104 - 12, height = $derived(rows * 78 - 12), scale = $derived(Math.min((boxW[0] ?? 0) / width, (boxH[0] ?? 0) / height));
+  const big = $derived(w.type === 'media' || w.type === 'games' || w.type === 'game'), cols = $derived(big ? 7 : 4), rows = $derived(w.type === 'calendar' || big ? 4 : 2), width = $derived(cols * 104 - 12), height = $derived(rows * 78 - 12), scale = $derived(Math.min((boxW[0] ?? 0) / width, (boxH[0] ?? 0) / height));
   const now = $derived(lookOf(w.type, w.look));
   const wave = '4,28 16,20 28,24 40,11 52,17 64,8 76,18 88,12';
   const squares = [2, 4, 3, 6, 5, 8, 6, 9, 4, 7, 3, 5, 8, 6, 4, 2, 5, 7, 9, 6, 3];
@@ -38,7 +38,7 @@
         {:else}{#each squares as v, i}<rect class="fill" x={5 + (i % 7) * 12} y={1 + Math.floor(i / 7) * 12} width="10" height="10" rx="2" opacity={v / 10} />{/each}{/if}
       </svg>
     {:else}<span class="shot" bind:clientWidth={boxW[i]} bind:clientHeight={boxH[i]}>{#if scale > 0}<span class="fit" style="width:{width * scale}px;height:{height * scale}px"><span class="screen" style="width:{width}px;height:{height}px;transform:scale({scale})" inert>
-      <span class="grid split"><span class="cell" data-type={w.type}><Cell w={{ ...restyled(w, look), id: `f-${look}`, w: cols, h: rows, narrow: 0, at: undefined, up: undefined }} {shape} {live} {t} now={clock} armed="" sure={() => false} act={async () => null} say={() => {}} onkill={() => {}} /></span></span>
+      <span class="grid split"><span class="cell" data-type={w.type}><Cell w={{ ...restyled(w, look), id: `f-${look}`, w: cols, h: rows, narrow: 0, at: undefined, up: undefined }} shape={shape!} live={live!} {t} now={clock} armed="" sure={() => false} act={async () => null} say={() => {}} onkill={() => {}} /></span></span>
     </span></span>{/if}</span>{/if}
     <span class="word">{t(name)}{#if rowed && tips[name]}<small>{t(tips[name]!)}</small>{/if}</span>
   </button>

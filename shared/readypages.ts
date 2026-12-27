@@ -25,7 +25,10 @@ const mic = { source: 'mic' }, light = { source: 'light' };
 const anApp = { source: 'app:' };
 export const withApp = (p: Page, source: string): Page => { const put = (l: Placed[]) => l.map((w) => (w.source === anApp.source ? { ...w, source } : w)); return { ...p, phone: put(p.phone), tablet: put(p.tablet) }; };
 
+/** What is open, the time to do it and what is left to do. */
+export const workPage = () => made('pg_work', [['windows', 4, 4, 0, 0], ['pomodoro', 4, 2, 4, 0], ['notes', 4, 2, 4, 2]]);
 const ready: [PageKind, () => Page][] = [
+  ['work', workPage],
   ['work', () => made('pg_study', [['pomodoro', 4, 2, 0, 0], ['notes', 4, 2, 0, 2], ['calendar', 4, 4, 4, 0]])],
   ['work', () => made('pg_code', [['agents', 4, 4, 0, 0], ['github', 4, 2, 4, 0], ['usage', 2, 2, 4, 2], ['windows', 2, 2, 6, 2]])],
   ['work', () => made('pg_share', [['files', 4, 2, 0, 0], ['clipboard', 4, 2, 0, 2], ['notes', 4, 4, 4, 0]])],
@@ -41,7 +44,7 @@ const ready: [PageKind, () => Page][] = [
 ];
 const kindOf: Record<string, PageKind> = {
   desk: 'work', tasks: 'pc', meetings: 'work', calendar: 'work', games: 'games', music: 'music', news: 'day', market: 'day',
-  home: 'day', control: 'pc', system: 'pc', ai: 'work', liveApp: 'pc', config: 'pc',
+  home: 'day', control: 'pc', system: 'pc', ai: 'work', liveApp: 'pc', config: 'pc', myday: 'day', catchup: 'day', mypc: 'pc',
 };
 
 export interface ReadyPage { kind: PageKind; page: Page }

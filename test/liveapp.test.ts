@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { place, type Page } from '../shared/layout.ts';
 import { readTouch } from '../shared/desk.ts';
 import { carryView, findWindow, fitView, heightOf, isWhole, least, sourceOf, wholeView, zoomView } from '../web/src/appview.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo, drawn } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`';
@@ -47,15 +47,15 @@ test('a widget finds its window again', () => {
   assert.equal(findWindow(list, 'other|Other', {}), null);
 });
 
-test('chosen, framed, moved with the finger, seen whole, closed and open again', { skip, timeout: 90_000 }, async () => {
+test('chosen, framed, moved with the finger, seen whole, closed and open again', { skip, timeout: 90_000 * patience }, async () => {
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
   const win = (id: string, app: string, exe: string, min = false) => ({ id, pid: 5, app, exe, title: `${app} de ejemplo`, min, max: false, front: false, screen: '', icon: '' });
   const list = [win('11', 'Correo', 'mail'), win('12', 'Mapas', 'maps')];
   let status = 0, looked = 0, video = false;
   pc.shows(list, (q) => { looked++; return status || (!video && q.seen ? 204 : 0) || { body: drawn(q), about: `1600,900,${String(looked).padStart(32, '0')}` }; });
-  const cell = place('v', 'app', 4, 4), pages = (source: string): Page[] => [{ id: 'p1', name: 'Uno', icon: '', phone: [{ ...cell, h: 4, source }, { ...place('n', 'note', 4, 4), h: 4 }], tablet: [] } as unknown as Page, { id: 'p2', name: 'Dos', icon: '', phone: [{ ...place('c', 'clock', 8, 4), h: 4 }], tablet: [] } as unknown as Page];
+  const cell = place('v', 'windows', 4, 4), pages = (source: string): Page[] => [{ id: 'p1', name: 'Uno', icon: '', phone: [{ ...cell, h: 4, source }, { ...place('n', 'note', 4, 4), h: 4 }], tablet: [] } as unknown as Page, { id: 'p2', name: 'Dos', icon: '', phone: [{ ...place('c', 'clock', 8, 4), h: 4 }], tablet: [] } as unknown as Page];
   pc.show(pages(''));
-  const until = async (what: string) => { for (let i = 0; i < 80; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 80 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
   const shot = async (name: string) => { if (shots) fs.writeFileSync(`${shots}/${name}.png`, await p.picture()); };
   /** Which place of the window is in the middle of what is seen. */
   const middle = (where: string) => p.run<[number, number]>(`(()=>{const c=document.querySelector('${where} canvas'),d=c.getContext('2d').getImageData(c.width/2|0,c.height/2|0,1,1).data;return [d[0]/255,d[1]/255]})()`);
@@ -64,18 +64,22 @@ test('chosen, framed, moved with the finger, seen whole, closed and open again',
   const click = (css: string, text = '') => p.run(`[...document.querySelectorAll(${JSON.stringify(css)})].find((b)=>b.textContent.includes(${JSON.stringify(text)})).click()`);
   try {
     await p.size(844, 390); await p.open(pc.url);
-    await until("document.querySelector('[data-type=app] .ask')");
-    await click('[data-type=app] .ask');
-    await until("document.querySelectorAll('.back .wins button').length===2");
+    // All the windows; a touch on the one in the middle opens it, and the pin keeps it in the widget.
+    await until("document.querySelectorAll('[data-type=windows] .card').length===2");
     await shot('app-pick');
-    await click('.wins button', 'Mapas');
-    await until("document.querySelector('.back .frame')");
+    await click('[data-type=windows] .card'); await until("document.querySelector('.whole canvas')");
+    assert.equal(pc.asked.filter((a) => a.startsWith('POST /api/windows')).length, 0, 'seen here, not brought to the front there');
+    await click('.whole button.close'); await until("!document.querySelector('.whole')");
+    await click('[data-type=windows] .card:nth-of-type(2)'); await until("document.querySelector('[data-type=windows] .top b').textContent==='Mapas'");
+    await click('[data-type=windows] .pin');
+    await until("document.querySelector('[data-type=windows] .on')");
     const saved = pc.asked.find((a) => a.startsWith('PUT /api/edit/pages'))!;
     assert.ok(saved.includes('maps|Mapas'), saved.slice(0, 200)); assert.ok(!saved.includes('de ejemplo'), 'a title is not kept in the design');
     pc.show(pages('maps|Mapas'));
     await p.wait(500);
+    await click('[data-type=windows] .crop'); await until("document.querySelector('.back .frame')");
     const all = await box('.back .all'), before = await box('.back .frame');
-    const own = await p.run<number>("(()=>{const r=document.querySelector('[data-type=app] .place').getBoundingClientRect();return r.width/r.height})()");
+    const own = await p.run<number>("(()=>{const r=document.querySelector('[data-type=windows] .place').getBoundingClientRect();return r.width/r.height})()");
     near(before.w / before.h, own, .08);
     await slide(before.x + before.w / 2, before.y + before.h / 2, -400, -300);
     await slide(...await box('.back .frame').then((f): [number, number, number, number] => [f.x + f.w, f.y + f.h, -before.w * .3, -before.h * .3]));
@@ -84,28 +88,28 @@ test('chosen, framed, moved with the finger, seen whole, closed and open again',
     await shot('app-zone');
     await click('.back button', 'Listo');
     await until("!document.querySelector('.back')");
-    await until("document.querySelector('[data-type=app] .on')");
+    await until("document.querySelector('[data-type=windows] .on')");
     await p.wait(600);
-    const at = await middle('[data-type=app]');
+    const at = await middle('[data-type=windows]');
     assert.ok(at[0] < .45 && at[1] < .45, `${at}`);
     await shot('app-widget');
 
     // The finger goes all over the window without leaving the page.
-    const place1 = await box('[data-type=app] .place'), start = await p.run<number>("Math.round(document.querySelector('.pager').scrollLeft)");
+    const place1 = await box('[data-type=windows] .place'), start = await p.run<number>("Math.round(document.querySelector('.pager').scrollLeft)");
     for (let i = 0; i < 5; i++) await slide(place1.x + place1.w * .5, place1.y + place1.h * .9, 0, -place1.h * .8);
     for (let i = 0; i < 2; i++) await slide(place1.x + place1.w * .9, place1.y + place1.h * .5, -place1.w * .7, 0);
-    const end = await middle('[data-type=app]');
+    const end = await middle('[data-type=windows]');
     assert.ok(end[0] > .6 && end[1] > .6 && end[0] > at[0], `${at} -> ${end}`);
     assert.equal(await p.run("Math.round(document.querySelector('.pager').scrollLeft)"), start, 'the panel stays');
-    assert.equal(await p.run("getComputedStyle(document.querySelector('[data-type=app] .live')).touchAction"), 'pan-right');
+    assert.equal(await p.run("getComputedStyle(document.querySelector('[data-type=windows] .live')).touchAction"), 'pan-right');
     await p.wait(300);
     // Drawn again, it is where it was left.
-    await p.open(pc.url); await until("document.querySelector('[data-type=app] .on')"); await p.wait(600);
-    const again = await middle('[data-type=app]');
+    await p.open(pc.url); await until("document.querySelector('[data-type=windows] .on')"); await p.wait(600);
+    const again = await middle('[data-type=windows]');
     near(again[0], end[0], .03); near(again[1], end[1], .03);
 
     // A touch shows it whole on the screen, several times a second.
-    const p2 = await box('[data-type=app] .place');
+    const p2 = await box('[data-type=windows] .place');
     await p.touch('touchStart', p2.x + 60, p2.y + 60); await p.touch('touchEnd');
     await until("document.querySelector('.whole canvas')");
     const full = await box('.whole .live');
@@ -126,9 +130,9 @@ test('chosen, framed, moved with the finger, seen whole, closed and open again',
     const tapAt = async (x: number, y: number) => { await p.touch('touchStart', x, y); await p.touch('touchEnd'); };
     assert.equal(touches().length, 0);
     await p.touch('touchStart', p2.x + 60, p2.y + 60); await p.touch('touchEnd'); await until("document.querySelector('.whole canvas')"); await p.wait(400);
-    await click('.whole button', 'Toda'); await click('.whole button', 'Tocar'); await until("document.querySelector('.whole.touching .hint')"); await p.wait(300);
+    await click('.whole button', 'Todo'); await click('.whole button', 'Tocar'); await until("document.querySelector('.whole.touching .hint')"); await p.wait(300);
     const pic = await box('.whole .live'), bar = await box('.whole .bar');
-    assert.ok(pic.y >= bar.h - 1 && pic.y + pic.h <= 391, 'the bar does not lie over the picture: ' + JSON.stringify({ pic, bar }));
+    assert.ok(pic.x + pic.w <= bar.x + 1 && pic.y + pic.h <= 391, 'the bar does not lie over the picture: ' + JSON.stringify({ pic, bar }));
     await tapAt(pic.x + pic.w / 2, pic.y + pic.h * .25); await until("document.querySelector('.whole .mark')"); await shot('app-touch'); await p.wait(500);
     assert.equal(touches().length, 1); const one = touches()[0]; assert.equal(one.id, '12'); assert.equal(one.kind, 'click'); near(one.x, .5, .01); near(one.y, .25, .01);
     // Two quick taps nearby are a double click: at the very same point.
@@ -158,21 +162,23 @@ test('chosen, framed, moved with the finger, seen whole, closed and open again',
     await p.run("document.querySelector('.pager').scrollBy({left:-1*document.querySelector('.pager').clientWidth,behavior:'instant'})");
 
     // Stopped, nothing more is asked for, not even after opening the panel again; until it is wanted.
-    await click('[data-type=app] .stop'); await until("document.querySelector('[data-type=app] .see')"); await p.wait(400); await shot('app-stopped');
+    await click('[data-type=windows] .stop'); await until("document.querySelector('[data-type=windows] .see')"); await p.wait(400); await shot('app-stopped');
     looked = 0; await p.wait(1500); assert.equal(looked, 0);
-    await p.open(pc.url); await until("document.querySelector('[data-type=app] .see')"); await p.wait(1500); assert.equal(looked, 0);
-    await click('[data-type=app] .see'); await until("document.querySelector('[data-type=app] .on')");
-    const p3 = await box('[data-type=app] .place');
+    await p.open(pc.url); await until("document.querySelector('[data-type=windows] .see')"); await p.wait(1500); assert.equal(looked, 0);
+    await click('[data-type=windows] .see'); await until("document.querySelector('[data-type=windows] .on')");
+    const p3 = await box('[data-type=windows] .place');
     await p.touch('touchStart', p3.x + 60, p3.y + 60); await p.touch('touchEnd'); await until("document.querySelector('.whole canvas')"); await p.wait(400);
-    await p.run("document.querySelector('.whole [aria-label=Detener]').click()"); await until("!document.querySelector('.whole') && document.querySelector('[data-type=app] .see')");
-    looked = 0; await p.wait(1200); assert.equal(looked, 0);
-    await click('[data-type=app] .see'); await until("document.querySelector('[data-type=app] .on')");
+    await click('.whole button.close'); await until("!document.querySelector('.whole')"); await until("document.querySelector('[data-type=windows] .on')");
 
-    status = 409; await until("document.querySelector('[data-type=app] .note')?.textContent.includes('Minimizada')"); await shot('app-min');
+    status = 409; await until("document.querySelector('[data-type=windows] .note')?.textContent.includes('Minimizada')"); await shot('app-min');
     const gone = list.splice(1, 1)[0]; status = 404;
-    await until("document.querySelector('[data-type=app] .note')?.textContent.includes('cerrada')");
+    await until("document.querySelector('[data-type=windows] .note')?.textContent.includes('cerrada')");
     list.push({ ...gone, id: '77' }); status = 0;
-    await until("document.querySelector('[data-type=app] .on') && !document.querySelector('[data-type=app] .note')");
+    await until("document.querySelector('[data-type=windows] .on') && !document.querySelector('[data-type=windows] .note')");
+    // A widget of before 0.8, that only showed an app, is this one with its window pinned; without the pin, all of them again.
+    pc.show(pages('maps|Mapas').map((x) => ({ ...x, phone: x.phone.map((w) => (w.type === 'windows' ? { ...w, type: 'app' } : w)) })));
+    await until("document.querySelector('[data-type=app] .on')");
+    await click('[data-type=app] .pin'); await until("document.querySelectorAll('[data-type=app] .card').length===2");
     assert.deepEqual(p.errors, []);
   } finally { await p.stop(); pc.stop(); }
 });

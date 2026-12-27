@@ -264,6 +264,8 @@ export function moveTo<T>(list: T[], idOf: (x: T) => string, from: string, to: s
 
 /** Calls `fire` when the pointer is held still for a moment. The click that ends the hold does nothing. */
 type Hold = ((e: PointerEvent) => void) | { fire: (e: PointerEvent) => void; on: (target: HTMLElement) => boolean };
+/** Touches that something inside already waits on: what is around it leaves them alone. */
+const waited = new WeakSet<Event>();
 export function longPress(node: HTMLElement, hold: Hold) {
   let f = hold;
   /** `on` says where holding counts; elsewhere everything stays as it was. */
@@ -272,7 +274,10 @@ export function longPress(node: HTMLElement, hold: Hold) {
   let start: { x: number; y: number } | null = null;
   const cancel = () => { clearTimeout(timer); start = null; };
   function down(e: PointerEvent) {
-    if (e.button > 0 || !counts(e)) return;
+    if (e.button > 0 || waited.has(e) || !counts(e)) return;
+    waited.add(e);
+    // Another finger: the one before stops counting, or nothing would ever stop it.
+    clearTimeout(timer);
     start = { x: e.clientX, y: e.clientY };
     timer = setTimeout(() => {
       start = null;
@@ -280,24 +285,28 @@ export function longPress(node: HTMLElement, hold: Hold) {
       const swallow = (c: Event) => { c.stopPropagation(); c.preventDefault(); };
       window.addEventListener('click', swallow, { capture: true, once: true });
       setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 600);
+      // Whatever was following this finger, like a cover or a knob, lets it go: lifting it is not a tap.
+      e.target?.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: e.pointerId, pointerType: e.pointerType, clientX: e.clientX, clientY: e.clientY }));
       if (typeof f === 'function') f(e); else f.fire(e);
     }, 450);     // before Android's own long press, at 500
   }
   const moved = (e: PointerEvent) => { if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) cancel(); };
   const menu = (e: Event) => { if (counts(e)) e.preventDefault(); };
+  // Lifted, it is seen on the window: what was touched may be gone by then, and its end would never pass through here.
+  const ends = { capture: true };
   node.addEventListener('pointerdown', down);
-  node.addEventListener('pointermove', moved);
-  node.addEventListener('pointerup', cancel);
-  node.addEventListener('pointercancel', cancel);
+  window.addEventListener('pointermove', moved, ends);
+  window.addEventListener('pointerup', cancel, ends);
+  window.addEventListener('pointercancel', cancel, ends);
   node.addEventListener('contextmenu', menu);
   return {
     update(next: Hold) { f = next; },
     destroy() {
       cancel();
       node.removeEventListener('pointerdown', down);
-      node.removeEventListener('pointermove', moved);
-      node.removeEventListener('pointerup', cancel);
-      node.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('pointermove', moved, ends);
+      window.removeEventListener('pointerup', cancel, ends);
+      window.removeEventListener('pointercancel', cancel, ends);
       node.removeEventListener('contextmenu', menu);
     },
   };

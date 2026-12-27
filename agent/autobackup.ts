@@ -51,7 +51,7 @@ export class AutoBackup {
     const c = this.store.config;
     if (!c.autoBackup) return;
     try {
-      const text = JSON.stringify(makeBackup(c, c.profiles.list, c.parcels, '', Date.now(), Object.fromEntries(picturesOf(c.settings.themes).flatMap((id) => { const data = this.pictures?.get(id); return data ? [[id, data]] : []; }))), null, 1);
+      const text = JSON.stringify(makeBackup(c, c.profiles.list, c.parcels, '', Date.now(), Object.fromEntries(picturesOf(c.settings).flatMap((id) => { const data = this.pictures?.get(id); return data ? [[id, data]] : []; }))), null, 1);
       let before = '';
       try { before = fs.readFileSync(this.file, 'utf8'); } catch { /* none yet */ }
       if (content(before) !== content(text)) {

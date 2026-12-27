@@ -29,19 +29,6 @@ export function chatApp(app: string): ChatApp | null {
   return null;
 }
 
-/**
- * What to type in the app's own search to reach the chat, from the notification's first line.
- * Discord writes "Name (#channel, Server)" and Slack "Name in #channel" for channel messages: the channel is the chat then.
- */
-export function chatOf(app: ChatApp, who: string): string {
-  const w = who.trim();
-  if (app === 'discord') { const m = /\(#([^,)]+)(?:,[^)]*)?\)\s*$/.exec(w); if (m) return '#' + m[1].trim(); }
-  if (app === 'slack') { const m = /\bin #([\w-]+)/i.exec(w) ?? /^#([\w-]+)/.exec(w); if (m) return '#' + m[1]; }
-  return w.replace(/\s*\([^)]*\)\s*$/, '').trim();
-}
-
-/** The open chat's name has to be in the window's title before anything is sent. */
-export function confirms(title: string, chat: string): boolean {
-  const c = plain(chat.replace(/^#/, ''));
-  return c.length >= 2 && plain(title).includes(c);
-}
+/** What an app writes when someone is calling. */
+const calls = /\b(incoming (voice |video |audio )?call|is calling|calling you|llamada (de voz |de video |de vídeo )?entrante|videollamada entrante|te está llamando|está llamando)\b/i;
+export const isCall = (n: Pick<Notice, 'app' | 'who' | 'text'>) => !!chatApp(n.app) && calls.test(`${n.who}\n${n.text}`);

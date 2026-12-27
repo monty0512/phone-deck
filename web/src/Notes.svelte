@@ -12,13 +12,20 @@
   import type { T } from './i18n.ts';
   import './desk.css';
 
-  interface Props { title: string; notes: Note[]; lang: Lang; t: T; act: <R>(path: string, body: object) => Promise<R | null>; say: (text: string) => void }
-  let { title, notes, lang, t, act, say }: Props = $props();
+  interface Props { title: string; notes: Note[]; lang: Lang; t: T; act: <R>(path: string, body: object) => Promise<R | null>; say: (text: string) => void; /** With little room: opens it whole. */ more?: () => void }
+  let { title, notes, lang, t, act, say, more }: Props = $props();
+
+  // Small: what is left to do, as much as fits, and how many more there are.
+  let width = $state(0), tall = $state(0), height = $state(0);
+  const little = $derived(!!more && width > 0 && (width < 208 || tall < 170));
+  const row = 27;
+  const fits = $derived(Math.max(1, Math.floor(height / row)));
 
   let text = $state('');
   let listening = $state(false);
   // Done ones sink to the bottom, the most recent first in each half.
   const sorted = $derived([...notes].sort((a, b) => Number(a.done) - Number(b.done) || b.at - a.at));
+  const shown = $derived(!little || sorted.length <= fits ? sorted : sorted.slice(0, Math.max(1, fits - 1)));
   const done = $derived(notes.filter((n) => n.done).length);
 
   async function add() {
@@ -34,27 +41,35 @@
   }
 </script>
 
-<div class="desk">
-  <span class="label split"><span class="label"><Checklist size="1.1em" />{title || t('notes')}</span>{#if done}<button class="chip" aria-label={t('clearDone', { n: String(done) })} onclick={() => change({ op: 'clear' })}><span class="word">{t('clearDone', { n: String(done) })}</span><span class="sign"><Broom size="1.2em" /></span></button>{/if}</span>
-  <form class="add" onsubmit={(e) => { e.preventDefault(); void add(); }}>
+<div class="desk" class:little bind:clientWidth={width} bind:clientHeight={tall}>
+  <span class="label split"><span class="label"><Checklist size="1.1em" />{title || t('notes')}{#if fits === 1 && shown.length < sorted.length} · {sorted.length}{/if}</span>{#if little}<button class="ghost plus" aria-label={t('addNote')} onclick={more}><Plus size="1.35em" /></button>{:else if done}<button class="chip" aria-label={t('clearDone', { n: String(done) })} onclick={() => change({ op: 'clear' })}><span class="word">{t('clearDone', { n: String(done) })}</span><span class="sign"><Broom size="1.2em" /></span></button>{/if}</span>
+  {#if !little}<form class="add" onsubmit={(e) => { e.preventDefault(); void add(); }}>
     <input bind:value={text} maxlength="500" placeholder={t('addNote')} aria-label={t('addNote')} />
     {#if canListen}<button type="button" class="ghost" class:on={listening} aria-label={t('dictate')} onclick={dictate}><Mic size="1.2em" /></button>{/if}
     <button class="ghost" aria-label={t('add')} disabled={!text.trim()}><Plus size="1.2em" /></button>
-  </form>
-  <div class="list">
-    {#each sorted as n (n.id)}
+  </form>{/if}
+  <div class="list" bind:clientHeight={height}>
+    {#each shown as n (n.id)}
       <div class="item" class:done={n.done}>
         <button class="ghost check" aria-pressed={n.done} aria-label={n.text} onclick={() => change({ op: 'toggle', id: n.id })}>{#if n.done}<Checked size="1.2em" />{:else}<Square size="1.2em" />{/if}</button>
         <span class="grow">{n.text}{#if n.from}<small class="from">{n.from}</small>{/if}</span>
         <button class="ghost" aria-label={t('remove')} onclick={() => change({ op: 'remove', id: n.id })}><X size="1em" /></button>
       </div>
     {:else}<span class="note">{t('notesEmpty')}</span>{/each}
+    {#if shown.length < sorted.length && fits > 1}<button class="rest" onclick={more}>{t('nMore', { n: String(sorted.length - shown.length) })}</button>{/if}
   </div>
 </div>
 
 <style>
   .sign { display: none; }
-  @container cell (max-width: 13rem) { .word { display: none; } .sign { display: grid; } .chip.chip { padding: 0; min-width: 40px; justify-content: center; } .add { padding-left: 6px; } .item .ghost.ghost { min-width: 34px; padding: 2px; } .item .ghost:last-child { display: none; } .grow.grow { font-size: .82rem; } }
+  @container cell (max-width: 13rem) { .word { display: none; } .sign { display: grid; } .chip.chip { padding: 0; min-width: 40px; justify-content: center; } .add { padding-left: 6px; } }
+  .little { gap: 2px; }
+  .little .plus.plus { margin: -10px -10px -8px 0; width: 44px; height: 44px; min-height: 0; color: var(--accent); }
+  .little .list.list { overflow: hidden; gap: 0; }
+  .little .item.item.item { min-height: 0; height: 27px; border: 0; box-sizing: border-box; padding: 0; gap: 6px; }
+  .little .item .ghost.ghost { min-height: 0; height: 27px; min-width: 28px; padding: 2px; } .little .item .ghost:last-child, .little .from { display: none; }
+  .little .grow.grow { font-size: .84rem; white-space: nowrap; }
+  .rest.rest.rest.rest { flex: none; height: 27px; min-height: 0; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: .8rem; text-align: left; }
   .from { display: block; color: var(--muted); font-size: .76rem; overflow: hidden; text-overflow: ellipsis; }
   .add { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); padding: 0 4px 0 10px; background: color-mix(in srgb, var(--text) 4%, transparent); }
   .add input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); padding: 9px 0; font: inherit; outline: none; }

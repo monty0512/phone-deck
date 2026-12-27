@@ -5,8 +5,10 @@
   import Copy from '@tabler/icons-svelte/icons/copy';
   import Eye from '@tabler/icons-svelte/icons/eye';
   import Gear from '@tabler/icons-svelte/icons/settings';
+  import Dots from '@tabler/icons-svelte/icons/dots';
   import Lens from '@tabler/icons-svelte/icons/search';
   import Loader from '@tabler/icons-svelte/icons/loader-2';
+  import Moon from '@tabler/icons-svelte/icons/moon';
   import Pencil from '@tabler/icons-svelte/icons/pencil';
   import Pin from '@tabler/icons-svelte/icons/bookmark';
   import Plug from '@tabler/icons-svelte/icons/plug-connected';
@@ -16,6 +18,7 @@
   import Shield from '@tabler/icons-svelte/icons/shield-question';
   import Trash from '@tabler/icons-svelte/icons/trash';
   import Unplug from '@tabler/icons-svelte/icons/plug-connected-x';
+  import Exit from '@tabler/icons-svelte/icons/logout';
   import X from '@tabler/icons-svelte/icons/x';
   import { onDestroy, onMount, tick } from 'svelte';
   import { Carousel } from './carousel.svelte.ts';
@@ -29,6 +32,9 @@
   interface Props { t: T; now: number; say: (text: string) => void; /** Starts with the command for one more. */ adding?: boolean; onclose: () => void }
   let { t, now, say, adding: start = false, onclose }: Props = $props();
 
+  /** Closing the app disconnects what is connected: it asks once. */
+  let leaving = $state(false);
+  const on = $derived((pcs.now?.list ?? []).filter((p) => p.state === 'on').length);
   // ---- One more ----
   let adding = $state(false), wrong = $state(''), back = $state('');
   const systems = [['windows', 'Windows', Windows], ['mac', 'Mac', Apple], ['linux', 'Linux', Terminal]] as const;
@@ -116,7 +122,6 @@
 
 <svelte:window onpointermove={wheel.drag} onpointerup={wheel.up} onpointercancel={wheel.up} onresize={wheel.look} />
 <Popup wide title={adding ? back || t('pcAdd') : t('pcs')} closeLabel={t('close')} {onclose} onback={adding ? cancel : undefined}>
-  {#snippet tools()}{#if !adding}<button class="tool" onclick={() => { onclose(); configure('home:pcs'); }}><Gear size="1.15em" />{t('config')}</button>{/if}{/snippet}
   {#if adding}
     <div class="new-pc">
       {#if wrong}<p class="warn">{t(wrong === 'wifi' ? 'pcWifi' : 'pcBusy')}</p>
@@ -128,6 +133,7 @@
         <div class="until"><span>{t('pcLeft', { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` })}</span>
           <button class="act-pc go" onclick={() => { native?.copy?.(command); say(t('pcCopied')); }}><Copy size="1.1em" />{t('pcCopy')}</button></div>
       {:else}<p>{t('pcExpired')}</p><button class="act-pc go" onclick={() => (wrong = pcs.add())}>{t('pcNewCode')}</button>{/if}
+      {#if phone}<button class="act-pc else" data-act="finder" onclick={() => { onclose(); pcs.finder(); }}><Lens size="1.15em" />{t('optFinder')}</button>{/if}
     </div>
   {:else}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
@@ -138,7 +144,8 @@
         {@const Icon = p.system === 'mac' ? Apple : p.system === 'linux' ? Terminal : p.system === 'windows' ? Windows : Screen}
         <div class="card" class:mid={i === wheel.at} role="listitem" data-pc={p.id} data-way={way}>
           <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div class="face pc-card" onclick={() => tapped(p, i)}>
+          <div class="face pc-card" class:asked={what === 'menu'} onclick={() => tapped(p, i)}>
+            {#if i === wheel.at && !what}<button class="dots" data-dots aria-label={t('pcMore', { name: p.name })} onclick={(e) => { e.stopPropagation(); tapped(p, i); }}><Dots size="1.3em" /></button>{/if}
             {#if what === 'name'}
               <label for="called-pc">{t('pcName')}</label>
               <input id="called-pc" class="called-pc" maxlength="24" autocomplete="off" bind:value={name} onclick={(e) => e.stopPropagation()} onkeydown={(e) => { if (e.key === 'Enter') renamed(p); else if (e.key === 'Escape') { e.stopPropagation(); asks = null; } }} />
@@ -154,7 +161,8 @@
                 <span class="acts-pc">{@render press(t('cancel'), X, '', 'no', () => (asks = null), i)}{@render press(t('pcDropYes'), Unplug, 'drop', 'yes', () => drop(p), i)}</span>
               {:else if what === 'menu'}
                 <small>{t('pcOutside')}</small>
-                <span class="acts-pc">{#if pcs.whole}{@render press(t('pageEdit'), Pencil, '', 'edit', () => void rename(p), i)}{/if}{@render press(t('pcForgetYes'), Trash, 'drop', 'delete', () => { design = false; ask(p, 'delete'); }, i)}</span>
+                <span class="acts-pc">{#if pcs.whole}{@render press(t('pageEdit'), Pencil, '', 'edit', () => void rename(p), i)}{/if}{@render press(t('pcForgetYes'), Trash, 'drop', 'delete', () => { design = false; ask(p, 'delete'); }, i)}
+                  {#if phone?.linked && way === 'here'}{@render press(t('pcSettings'), Screen, '', 'on-pc', () => { onclose(); pcs.settings(); }, i)}{/if}</span>
               {:else}
                 <small class:good={way === 'here' || way === 'on' || way === 'ready'} class:warn={way === 'waking' || way === 'calling' || p.silent || (p.asks && way !== 'here')} role="status">
                   {#if way === 'waking' || way === 'calling'}<span class="spins"><Loader size="1.1em" /></span>{:else if p.asks && way !== 'here'}<Shield size="1.1em" />{/if}
@@ -167,9 +175,13 @@
       {/each}
       <div class="card" class:mid={wheel.at === list.length} role="listitem"><div class="face"><button class="pc-card more-pc" onclick={() => { if (!wheel.slid) add(); }}><Plus size="1.8em" /><b>{t('pcAdd')}</b></button></div></div>
     </div>
-    <div class="under-pcs">
-      {#if phone?.linked && list.some((p) => p.state === 'on')}<button class="act-pc" onclick={() => { onclose(); pcs.settings(); }}><Screen size="1.15em" />{t('pcSettings')}</button>{/if}
-      {#if phone}<button class="act-pc" onclick={() => { onclose(); pcs.finder(); }}><Lens size="1.15em" />{t('optFinder')}</button>{/if}
+    <div class="under-pcs" class:asks={leaving}>
+      {#if leaving}<span class="sure-exit">{t('exitAsk')}</span><button class="act-pc" onclick={() => (leaving = false)}>{t('cancel')}</button><button class="act-pc drop" data-act="exit-yes" onclick={() => pcs.quit()}><Exit size="1.15em" />{t('exit')}</button>
+      {:else}
+        <button data-act="config" onclick={() => { onclose(); configure('home:pcs'); }}><Gear size="1.25em" /><span>{t('config')}</span></button>
+        <button data-act="quiet" onclick={() => { onclose(); dispatchEvent(new Event('quiet-open')); }}><Moon size="1.25em" /><span>{t('quiet')}</span></button>
+        {#if pcs.quits}<button class="leaves" data-act="exit" onclick={() => { if (on) leaving = true; else pcs.quit(); }}><Exit size="1.25em" /><span>{t('exitApp')}</span></button>{/if}
+      {/if}
     </div>
   {/if}
 </Popup>
@@ -179,7 +191,7 @@
   .pc-card { box-sizing: border-box; width: 100%; height: min(12.5rem, 100dvh - 190px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px; border: 2px solid var(--line); border-radius: calc(18px * var(--round)); background: var(--bg); color: var(--text); text-align: center; }
   .mid .pc-card { border-color: var(--accent); }
   /* On a phone lying down two buttons go in one line, whatever the letter. */
-  @media (max-height: 420px) { .pc-card .acts-pc { gap: 6px; } .pc-card .act-pc { gap: 5px; padding: 6px 10px; font-size: .84rem; } }
+  @media (max-height: 420px) { .pc-card .acts-pc { gap: 6px; } .pc-card .act-pc { gap: 5px; padding: 6px 10px; font-size: .84rem; } .asked .who-pc > :global(svg), .asked > small { display: none; } }
   /* With the keyboard open on a phone lying down there is only room for the name and its buttons. */
   @media (max-height: 260px) {
     :global(.pop:has(.called-pc) .head), .pcs-wheel:has(.called-pc) ~ .under-pcs, .pc-card:has(.called-pc) label { display: none; }
@@ -205,7 +217,12 @@
   label { font-size: .86rem; color: var(--muted); }
   .own { display: flex; align-items: center; gap: 8px; min-height: 32px; } .own input { width: 20px; height: 20px; accent-color: var(--accent); }
   .called-pc { box-sizing: border-box; width: 100%; min-height: 44px; padding: 6px 12px; border: 1px solid var(--accent); border-radius: calc(12px * var(--round)); background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); font: inherit; font-size: 1.05rem; text-align: center; user-select: text; -webkit-user-select: text; }
-  .under-pcs { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .under-pcs { flex: none; display: flex; border-radius: var(--pill); background: color-mix(in srgb, var(--text) 9%, transparent); overflow: hidden; } .under-pcs.asks { flex-wrap: wrap; justify-content: center; gap: 8px; background: none; border-radius: 0; }
+  .under-pcs:not(.asks) > button { flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 8px; border: 0; background: none; font-size: .94rem; font-weight: 600; touch-action: manipulation; } .under-pcs:not(.asks) > button + button { border-left: 1px solid var(--line); } .under-pcs button > :global(svg) { flex: none; } .under-pcs > button:not(.leaves):not(.act-pc) > :global(svg) { color: var(--accent); } .leaves { color: var(--danger); }
+  @media (max-width: 30rem) { .under-pcs { border-radius: calc(18px * var(--round)); } .under-pcs:not(.asks) > button { flex-direction: column; gap: 3px; min-height: 58px; font-size: .84rem; } }
+  .face { position: relative; } .dots { position: absolute; top: 5px; right: 5px; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--text) 10%, transparent); touch-action: manipulation; }
+  .else { align-self: center; }
+  .sure-exit { flex: 1 1 14rem; align-self: center; font-size: .9rem; color: var(--warn); }
   .new-pc { display: flex; flex-direction: column; gap: 8px; }
   p { margin: 0; font-size: .92rem; color: var(--muted); }
   code { padding: 14px 8px; border-radius: calc(10px * var(--round)); background: #000; color: #7bd88f; text-align: center; font-size: .95rem; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }

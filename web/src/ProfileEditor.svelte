@@ -1,11 +1,16 @@
 <script lang="ts">
   import { sure } from './sure.ts';
+  import Trash from '@tabler/icons-svelte/icons/trash';
   import X from '@tabler/icons-svelte/icons/x';
   import { onMount, untrack } from 'svelte';
   import { displayModes } from '../../shared/desk.ts';
   import type { Profile, Profiles } from '../../shared/profiles.ts';
   import type { Page } from '../../shared/layout.ts';
   import { builtInThemes, type Settings } from '../../shared/types.ts';
+  import Look from '@tabler/icons-svelte/icons/palette';
+  import Sets from '@tabler/icons-svelte/icons/adjustments-horizontal';
+  import Apps from '@tabler/icons-svelte/icons/apps';
+  import TabRow from './TabRow.svelte';
   import Popup from './Popup.svelte';
   import { api } from './api.ts';
   import type { Key, T } from './i18n.ts';
@@ -22,6 +27,7 @@
   let closing = $state('');
   let problem = $state('');
   let saving = $state(false);
+  let tab = $state<'look' | 'sets' | 'apps'>('look');
   const isNew = untrack(() => !list.some((x) => x.id === profile.id));
 
   onMount(() => { void api<Options>('GET', '/api/profiles/options').then((o) => (options = o), () => (options = { apps: [], procs: [], outputs: [] })); });
@@ -50,17 +56,21 @@
   async function remove() { if (!(await sure(t, t('profileRemoveSure', { name: profile.name })))) return; saving = true; await off?.(); await save(list.filter((x) => x.id !== profile.id)); }
 </script>
 
-<Popup wide title={t(isNew ? 'newProfile' : 'editProfile')} closeLabel={t('close')} {t} {dirty} {onclose}>
+<Popup wide title={t(isNew ? 'newProfile' : 'editProfile')} closeLabel={t('close')} tall save={done} busy={saving} {t} {dirty} {onclose}>
     <div class="body">
       <div class="who">
         {#snippet glyph()}{@const Icon = iconOf(p.icon)}<span class="glyph" style:background={gradient(p.color)} style:color={glyphOn(p.color)}><Icon size="1.5em" /></span>{/snippet}
         {@render glyph()}
         <input bind:value={p.name} maxlength="40" placeholder={t('profileName')} aria-label={t('profileName')} oninput={() => (problem = '')} />
       </div>
+      {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+      <TabRow tabs={[['look', t('look')], ['sets', t('profileChanges')], ['apps', t('profileApps')]] as const} icons={{ look: Look, sets: Sets, apps: Apps }} at={tab} label={t('editProfile')} pick={(id) => (tab = id)} />
+      <div class="told" data-part={tab}>
+      {#if tab === 'look'}
+      <div class="pick dots">{#each tileChoices as c}<button class="dot" aria-label={c} aria-pressed={p.color === c} style:background={gradient(c)} onclick={() => (p.color = c)}></button>{/each}</div>
       <div class="pick">{#each Object.entries(icons) as [name, Icon]}<button class="ic" aria-label={name} aria-pressed={p.icon === name} onclick={() => (p.icon = name)}><Icon size="1.2em" /></button>{/each}</div>
-      <div class="pick">{#each tileChoices as c}<button class="dot" aria-label={c} aria-pressed={p.color === c} style:background={gradient(c)} onclick={() => (p.color = c)}></button>{/each}</div>
 
-      <h4>{t('profileChanges')}</h4>
+      {:else if tab === 'sets'}<div class="rows">
       <div class="row"><label><input type="checkbox" role="switch" checked={p.brightness !== null} onchange={() => flip('brightness', 80)} />{t('brightness')}</label>
         {#if p.brightness !== null}<input type="range" min="0" max="100" bind:value={p.brightness} style:--p="{p.brightness}%" /><span class="num">{p.brightness}</span>{/if}</div>
       <div class="row"><label><input type="checkbox" role="switch" checked={p.volume !== null} onchange={() => flip('volume', 50)} />{t('masterVolume')}</label>
@@ -76,6 +86,8 @@
       <div class="row"><label><input type="checkbox" role="switch" checked={p.theme !== null} onchange={() => flip('theme', settings.theme)} />{t('step_theme')}</label>
         {#if p.theme}<select bind:value={p.theme}>{#each themes as th}<option value={th.id}>{th.name}</option>{/each}</select>{/if}</div>
 
+      </div><p class="small">{t('profileRestoreHelp')}</p>
+      {:else}
       <h4>{t('profileOpen')}</h4>
       <div class="chips">{#each p.open as a, i}<button class="chip" onclick={() => p.open.splice(i, 1)}>{a.name} <X size=".9em" /></button>{/each}</div>
       {#if p.open.length < 8}
@@ -93,28 +105,27 @@
         </form>
       {/if}
       {#if p.open.length}<label class="row"><input type="checkbox" role="switch" bind:checked={p.closeOnOff} />{t('profileCloseOnOff')}</label>{/if}
-      <p class="small">{t('profileRestoreHelp')}</p>
-      {#if problem}<p class="problem">{problem}</p>{/if}
+      {/if}
+      </div>
     </div>
-  {#snippet foot()}
-      {#if !isNew}<button class="chip danger" onclick={remove}>{t('profileDelete')}</button>{/if}
-      <span class="gap"></span>
-      <button class="primary" disabled={saving} onclick={done}>{t('save')}</button>
-  {/snippet}
+  {#snippet foot()}{#if !isNew}<button class="chip danger" onclick={remove}><Trash size="1.2em" />{t('profileDelete')}</button>{/if}{/snippet}
 </Popup>
 
 <style>
-  .gap { flex: 1; }
-  .body { display: flex; flex-direction: column; gap: 10px; }
+  .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  .body > .told { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; display: flex; flex-direction: column; gap: 10px; }
+  .told > * { flex: none; }
+  .rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 0 20px; }
   .body > * { flex: none; }
   h4 { margin: 8px 0 0; font-size: .8rem; color: var(--muted); font-weight: 600; text-transform: none; }
-  .who { display: flex; gap: 10px; align-items: center; }
-  .glyph { width: 2.8rem; height: 2.8rem; border-radius: var(--icon); display: grid; place-items: center; flex: none; }
-  input:not([type]), .find, .add input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: calc(10px * var(--round)); background: var(--bg); color: var(--text); padding: 9px 10px; font: inherit; }
-  .pick { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
-  .ic { flex: none; width: 2.3rem; height: 2.3rem; border-radius: calc(10px * var(--round)); border: 1px solid var(--line); background: none; color: var(--text); display: grid; place-items: center; }
+  .who { display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: calc(14px * var(--round)); background: color-mix(in srgb, var(--text) 5%, transparent); }
+  .glyph { width: 56px; height: 56px; font-size: 1.2rem; border-radius: var(--icon); display: grid; place-items: center; flex: none; }
+  input:not([type]), .add input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: calc(10px * var(--round)); background: var(--bg); color: var(--text); padding: 9px 10px; font: inherit; }
+  .find { flex: none; min-height: 44px; box-sizing: border-box; border: 1px solid var(--line); border-radius: calc(10px * var(--round)); background: var(--bg); color: var(--text); padding: 9px 12px; font: inherit; }
+  .pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 7px; padding: 2px; }
+  .ic { height: 44px; padding: 0; border-radius: calc(10px * var(--round)); border: 1px solid var(--line); background: none; color: var(--text); display: grid; place-items: center; }
   .ic[aria-pressed='true'] { border: 2px solid var(--accent); color: var(--accent); }
-  .dot { flex: none; width: 1.9rem; height: 1.9rem; border-radius: 50%; border: 2px solid transparent; }
+  .dot { justify-self: center; width: 36px; height: 36px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid transparent; }
   .dot[aria-pressed='true'] { border-color: var(--text); }
   .row { display: flex; align-items: center; gap: 10px; min-height: 2.6rem; border-bottom: 1px solid var(--line); }
   .row label, label.row { display: flex; align-items: center; gap: 10px; flex: none; min-width: 9rem; font-size: .92rem; }
@@ -137,5 +148,4 @@
   .add { display: flex; gap: 6px; }
   .small { color: var(--muted); font-size: .78rem; margin: 4px 0 0; }
   .problem { color: var(--danger); font-size: .85rem; margin: 0; }
-  .primary { border: 0; border-radius: calc(12px * var(--round)); padding: 10px 18px; background: var(--accent); color: #fff; font-weight: 600; }
 </style>

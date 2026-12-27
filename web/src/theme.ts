@@ -1,6 +1,6 @@
 import type { Placed } from '../../shared/layout.ts';
 import { blurred, blurVars, mix } from './blur.ts';
-import type { Colors } from './cover.ts';
+import type { Dress } from './songdress.ts';
 import { behind } from './palette.ts';
 import { builtInThemes, type CustomTheme, type Settings } from '../../shared/types.ts';
 
@@ -58,14 +58,15 @@ export function themeNow(s: Settings, hour = new Date().getHours()): string {
   return s.autoTheme ? (hour >= 7 && hour < 19 ? s.dayTheme : s.nightTheme) : s.theme;
 }
 
-/** The colours of what is playing, for the theme that takes them. Null puts back its own. */
-let song: Colors | null = null;
-export function dressAs(colors: Colors | null): void { song = colors; paintSong(); }
-const songVars = { '--backdrop': 'bg', '--accent': 'accent', '--text': 'text', '--muted': 'muted' } as const;
+/** What is playing, for the theme that wears it. Null puts back its own colours. */
+let song: Dress | null = null;
+const worn = ['--s-bg', '--s-card', '--s-glass', '--s-line', '--s-text', '--s-muted', '--s-accent', '--s-accent2', '--s-accent3', '--s-on', '--backdrop'];
+export function dressAs(dress: Dress | null): void { song = dress; paintSong(); }
 function paintSong(): void {
   const root = document.documentElement;
-  if (root.dataset.theme !== 'cover') return;
-  for (const [k, from] of Object.entries(songVars)) if (song) root.style.setProperty(k, song[from]); else root.style.removeProperty(k);
+  if (root.dataset.theme !== 'cover') { for (const k of worn) if (k !== '--backdrop') root.style.removeProperty(k); return; }
+  const d = song, vals = d && [d.bg, d.card, d.glass, d.line, d.text, d.muted, ...d.accents, d.on, d.backdrop];
+  worn.forEach((k, i) => (vals ? root.style.setProperty(k, vals[i]) : root.style.removeProperty(k)));
 }
 
 export function applyTheme(s: Settings): void {
@@ -80,7 +81,7 @@ export function applyTheme(s: Settings): void {
   if (custom) {
     for (const [k, v] of Object.entries(themeVars(custom))) root.style.setProperty(k, v);
   } else {
-    if (s.accent) { root.style.setProperty('--accent', s.accent); root.style.setProperty('--on-accent', textOn(s.accent)); }
+    if (s.accent && root.dataset.theme !== 'cover') { root.style.setProperty('--accent', s.accent); root.style.setProperty('--on-accent', textOn(s.accent)); }
   }
   root.style.setProperty('--scale', custom && custom.scale !== 100 ? String(custom.scale / 100) : s.textSize === 'large' ? '1.18' : '1');
   // Straight ones are for every theme, also for one that has a curve of its own.

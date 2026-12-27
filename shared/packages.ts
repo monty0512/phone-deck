@@ -1,5 +1,9 @@
 /** Packages being waited for: a name, who carries it and its tracking number. Tapping one opens its tracking page. */
-export interface Parcel { id: string; name: string; carrier: Carrier; number: string }
+export interface Parcel {
+  id: string; name: string; carrier: Carrier; number: string;
+  /** Since when it is waited for, the day it should come (2026-12-31), what is worth keeping in mind, and when it came. */
+  added?: number; due?: string; note?: string; arrived?: number;
+}
 
 export const carriers = ['servientrega', 'coordinadora', 'interrapidisimo', 'envia', 'tcc', 'deprisa', 'c472', 'dhl', 'fedex', 'ups', 'usps', 'amazon', 'other'] as const;
 export type Carrier = (typeof carriers)[number];
@@ -60,7 +64,21 @@ export function readParcels(x: unknown): Parcel[] | null {
     if (!carriers.includes(carrier as Carrier)) return null;
     if (typeof number !== 'string' || !/^[A-Za-z0-9-]{4,40}$/.test(number.trim())) return null;
     ids.add(id);
-    out.push({ id, name: name.trim(), carrier: carrier as Carrier, number: number.trim() });
+    const { added, due, note, arrived } = p as Record<string, unknown>, when = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
+    out.push({ id, name: name.trim(), carrier: carrier as Carrier, number: number.trim(), ...(when(added) && { added }), ...(typeof due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(due) && { due }),
+      ...(typeof note === 'string' && note.trim() && { note: note.trim().slice(0, 120) }), ...(when(arrived) && { arrived }) });
   }
   return out;
 }
+
+const day = 24 * 3600_000;
+/** One that came stays a week, in case it is asked about. */
+export const parcelStay = 7 * day;
+export const stillKept = (p: Parcel, now: number) => !p.arrived || now - p.arrived < parcelStay;
+/** Those on their way first, the soonest to come before; then the ones that came, the last one first. */
+export const inOrder = (list: Parcel[]): Parcel[] => [...list].sort((a, b) => Number(!!a.arrived) - Number(!!b.arrived) || (a.arrived && b.arrived ? b.arrived - a.arrived : (a.due ?? '9').localeCompare(b.due ?? '9')));
+/** How many days from today to that one: 0 today, less than 0 when it went by. */
+export function daysTo(due: string, now: number): number { const [y, m, d] = due.split('-').map(Number), n = new Date(now); return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())) / day); }
+/** Whole days gone by since then. */
+export const daysSince = (at: number, now: number) => -daysTo(dayOf(at), now);
+export const dayOf = (at: number) => { const d = new Date(at); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };

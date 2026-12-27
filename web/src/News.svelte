@@ -9,6 +9,8 @@
   import Check from '@tabler/icons-svelte/icons/check';
   import Down from '@tabler/icons-svelte/icons/chevron-down';
   import Popup from './Popup.svelte';
+  import { putBack, recall } from './keptback.ts';
+  import Offline from './Offline.svelte';
 
   /**
    * News with their pictures, by sections: a front page with the top story large and the rest in a column (''),
@@ -25,7 +27,7 @@
   });
   let tab = $state<Section | null>(null);
   const current = $derived(tab && tabs.includes(tab) ? tab : tabs[0]);
-  let stories = $state.raw<Record<string, { items: Item[]; at: number; failed: boolean }>>({});
+  let stories = $state.raw<Record<string, { items: Item[]; at: number; failed: boolean; /** When these stories were read. */ read: number }>>({});
   let broken = $state<Record<string, boolean>>({});
   const off = $derived(choice.off.join(' '));
   const keyOf = (section: Section) => `${section}:${lang}:${section === 'mine' ? feedList.join(' ') : off}`;
@@ -37,7 +39,9 @@
     try { items = await loadSection(section, lang, feedList, off ? off.split(' ') : []); } catch { failed = true; }
     // Nothing (or an error) is asked again in 30 s instead of waiting for the next refresh.
     const empty = failed || !items.length;
-    stories = { ...stories, [key]: { items: items.length ? items : had?.items ?? [], at: empty ? Date.now() - 14.5 * 60_000 : Date.now(), failed } };
+    const old = items.length ? null : recall<Item[]>('newsKept', key);
+    if (items.length) putBack('newsKept', key, items.slice(0, 20));
+    stories = { ...stories, [key]: { items: items.length ? items : had?.items.length ? had.items : failed && old ? old.data : [], at: empty ? Date.now() - 14.5 * 60_000 : Date.now(), failed, read: items.length ? Date.now() : had?.read || old?.at || 0 } };
     if (empty) setTimeout(() => { if (current === section) void load(section); }, 31_000);
   }
   $effect(() => {
@@ -83,8 +87,9 @@
       </div>
     </div>
     {#if !shown}<span class="note">{t('loading')}</span>
-    {:else if !shown.items.length || !lead}<span class="note">{shown.failed ? t('newsFailed') : t('newsEmpty')}</span>
+    {:else if !shown.items.length || !lead}{#if shown.failed}<Offline {now} {lang} {t} again={() => load(current, true)} />{:else}<span class="note">{t('newsEmpty')}</span>{/if}
     {:else}
+      {#if shown.failed}<Offline at={shown.read} {now} {lang} {t} again={() => load(current, true)} />{/if}
       <div class="one" bind:this={single}>{#each [lead, ...rest].slice(0, 12) as i (i.link)}{@render over(i, true)}{/each}</div>
       {#if tabs.length > 1}<button class="topic" aria-haspopup="dialog" aria-label="{t('newsTopic')}: {t(`news_${current}` as Key)}" onclick={() => (choosing = true)}><span>{t(`news_${current}` as Key)}</span><Down size="1em" /></button>{/if}
       {#if look === 'cards'}

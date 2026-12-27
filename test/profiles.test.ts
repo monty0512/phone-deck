@@ -6,7 +6,7 @@ import { runAll } from '../agent/control.ts';
 import { place } from '../shared/layout.ts';
 import { defaultProfiles, readBefore, readProfiles } from '../shared/profiles.ts';
 import { builtInThemes } from '../shared/types.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`';
@@ -24,12 +24,12 @@ test('a profile takes every theme there is', () => {
   for (const theme of [...builtInThemes, 'auto', 'c-mine']) { assert.ok(readProfiles([{ ...work, theme }]), theme); assert.ok(readBefore({ ...before, theme }), theme); }
 });
 
-test('Default is on when no other profile is, and tapping it puts the PC back', { skip, timeout: 60_000 }, async () => {
+test('Default is on when no other profile is, and tapping it puts the PC back', { skip, timeout: 60_000 * patience }, async () => {
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
   try {
     pc.show([{ id: 'one', name: 'Uno', fine: true, tablet: [], phone: [{ ...place('p', 'profiles', 8, 4), h: 4 }] }]);
     await p.size(800, 360); await p.open(pc.url);
-    const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
+    const until = async (what: string) => { for (let i = 0; i < 60 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
     await until("document.querySelector('.tiles .tile')");
     const [work, game, night] = defaultProfiles(true);
     const tiles = () => p.run<string[]>("[...document.querySelectorAll('.tiles .tile:not(.add)')].map(x=>x.querySelector('b').textContent+(x.getAttribute('aria-pressed')==='true'?'*':''))");

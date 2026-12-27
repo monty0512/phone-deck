@@ -1,6 +1,8 @@
 import Steam from '@tabler/icons-svelte/icons/brand-steam';
 import Xbox from '@tabler/icons-svelte/icons/brand-xbox';
-import { stores, type Game, type Store } from '../../shared/types.ts';
+import { stores, type Game, type Settings, type Store } from '../../shared/types.ts';
+import { api } from './api.ts';
+import { saveSettings } from './edits.ts';
 import { artOf } from './gameart.svelte.ts';
 import { proxied } from './net.ts';
 
@@ -28,25 +30,66 @@ export function pictures(g: Which, wide = false): { src: string; icon?: boolean 
 }
 
 const read = (key: string) => { try { return localStorage[key] ?? ''; } catch { return ''; } };
-/** The pictures somebody chose for a game, kept on this device. */
-const mine = $state<Record<string, string>>({});
-export const ownPicture = (id: string): string => mine[id] ?? read(`game:${id}`);
-/** False when it does not fit any more. */
-export function setPicture(id: string, src: string): boolean {
-  try { if (src) localStorage[`game:${id}`] = src; else delete localStorage[`game:${id}`]; } catch { return false; }
-  mine[id] = src;
-  return true;
+/** The pictures somebody chose for their games: which, as the settings say, and those already here. */
+const chosen = $state<{ map: Record<string, string> }>({ map: {} }), here = $state<Record<string, string>>({}), asked = new Set<string>();
+function bring(name: string): void {
+  if (asked.has(name)) return;
+  asked.add(name);
+  // It may be there the next time it is asked for.
+  api<{ data: string }>('GET', `/api/pictures?id=${name}`).then(({ data }) => (here[name] = data), () => setTimeout(() => asked.delete(name), 10_000));
 }
-/** Made tall like a cover and small, whatever it was. */
+/** '' without one. Until 0.8 they were kept on each device. */
+export function ownPicture(id: string): string {
+  const name = chosen.map[id];
+  if (!name) return read(`game:${id}`);
+  if (!here[name]) bring(name);
+  return here[name] ?? '';
+}
+let save: (patch: Partial<Settings>) => Promise<unknown> = saveSettings, line: Promise<unknown> = Promise.resolve();
+/** The settings page of the PC saves in its own way. */
+export const saveArtWith = (f: typeof save): void => { save = f; };
+const forget = (id: string) => { try { delete localStorage[`game:${id}`]; } catch { /* private browsing */ } };
+/** For every panel; '' takes it away. False when it could not be saved. One at a time, so that none is lost. */
+export function setPicture(id: string, src: string): Promise<boolean> {
+  const next = line.then(async () => {
+    try {
+      const map = { ...chosen.map };
+      if (src) { const { id: name } = await api<{ id: string }>('POST', '/api/pictures', { data: src }); here[name] = src; map[id] = name; } else delete map[id];
+      if (!(await save({ gameArt: map }))) return false;
+      chosen.map = map; forget(id);
+      return true;
+    } catch { return false; }
+  });
+  line = next;
+  return next;
+}
+let moved = false;
+/** What the settings say. `move`: the ones this device kept by itself go with the rest, once. */
+export function useArt(map: Record<string, string> | undefined, move = false): void {
+  if (!map) return;
+  if (JSON.stringify(map) !== JSON.stringify(chosen.map)) chosen.map = { ...map };
+  if (!move || moved) return;
+  moved = true;
+  let old: string[] = [];
+  try { old = Object.keys(localStorage).filter((k) => k.startsWith('game:')); } catch { /* private browsing */ }
+  for (const k of old) {
+    const id = k.slice(5), img = new Image();
+    if (map[id]) { forget(id); continue; }
+    img.src = read(k);
+    void img.decode().then(() => setPicture(id, drawn(img, img.naturalWidth, img.naturalHeight))).catch(() => { /* it stays where it was */ });
+  }
+}
+/** Tall like a cover, and no larger than a phone shows. */
+function drawn(from: CanvasImageSource, w: number, h: number): string {
+  const c = document.createElement('canvas'), k = Math.max((c.width = 400) / w, (c.height = 600) / h), g = c.getContext('2d')!;
+  g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+  g.imageSmoothingQuality = 'high'; g.drawImage(from, (c.width - w * k) / 2, (c.height - h * k) / 2, w * k, h * k);
+  return c.toDataURL('image/jpeg', .84);
+}
 export async function asCover(file: Blob): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const i = new Image(); i.src = url; await i.decode();
-    const c = document.createElement('canvas'), w = c.width = 300, h = c.height = 450, k = Math.max(w / i.naturalWidth, h / i.naturalHeight), g = c.getContext('2d')!;
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(i, (w - i.naturalWidth * k) / 2, (h - i.naturalHeight * k) / 2, i.naturalWidth * k, i.naturalHeight * k);
-    return c.toDataURL('image/webp', .85);
-  } finally { URL.revokeObjectURL(url); }
+  // Read straight from the file: the page may not show an address of its own making (its Content-Security-Policy).
+  const i = await createImageBitmap(file);
+  try { return drawn(i, i.width, i.height); } finally { i.close(); }
 }
 
 /** When each game was last opened or seen running from here: most stores do not say when somebody played. */
@@ -56,7 +99,8 @@ export function played(id: string): void {
   opened[id] = Date.now();
   try { localStorage.gamesOpened = JSON.stringify(opened); } catch { /* private browsing */ }
 }
-export const recent = (list: Game[]) => { const at = (g: Game) => Math.max(g.played, opened[g.id] ?? 0); return [...list].sort((a, b) => at(b) - at(a)); };
+export const lastPlayed = (g: Game) => Math.max(g.played, opened[g.id] ?? 0);
+export const recent = (list: Game[]) => [...list].sort((a, b) => lastPlayed(b) - lastPlayed(a));
 
 const kept = read('gamesStore');
 /** The store chosen, the same for every widget of games. */

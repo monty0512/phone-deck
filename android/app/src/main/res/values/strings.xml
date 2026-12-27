@@ -184,6 +184,7 @@
     <string name="clock_done">Done</string>
     <string name="clock_more">10 more min</string>
     <string name="clock_rang">It rang at %1$s</string>
-    <string name="clock_matches">Your teams’ matches</string>
+    <string name="clock_matches">Your favourites’ matches</string>
     <string name="clock_soon">It starts in 10 minutes</string>
+    <string name="exit">Exit</string>
 </resources>

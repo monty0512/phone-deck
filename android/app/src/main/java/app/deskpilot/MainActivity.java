@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
     // ---- The tutorial ----
 
     /** The version of the last lessons there are: web/src/lessons.ts. */
-    private static final String LESSONS = "0.7.0";
+    private static final String LESSONS = "0.8.0";
     /** Decides, before anything is kept, what this phone still has to be taught: "all" without anything of ours on it, or what came after the version it had. */
     private void dueLessons() {
         if (prefs.contains("teach")) return;
@@ -361,6 +361,14 @@ public class MainActivity extends Activity {
         silent.remove(id);
         if (called.equals(id)) called = "";
         link.uncall(id);
+    }
+
+    /** Says goodbye to every PC and closes; the alarms are Android's own, so they still ring. */
+    void quit() {
+        if (pinned()) pin(false);
+        LinkService.stopAll(this);
+        link.disconnect();
+        finishAndRemoveTask();
     }
 
     /** Disconnects one, from that list. */
@@ -738,6 +746,11 @@ public class MainActivity extends Activity {
         manual.setPadding(0, dp(14), 0, dp(14));
         manual.setOnClickListener(v -> askAddress());
         list.addView(manual, gap(6));
+        TextView quit = text(getString(R.string.exit), 14, MUTED, false);
+        quit.setGravity(Gravity.CENTER);
+        quit.setPadding(0, dp(14), 0, dp(14));
+        quit.setOnClickListener(v -> quit());
+        list.addView(quit, gap(0));
 
         int run = ++searchRun;
         List<String> hosts = Finder.neighbours(this);
@@ -1365,6 +1378,8 @@ public class MainActivity extends Activity {
             @android.webkit.JavascriptInterface
             public void leavePc() { if (linked) main.post(() -> link.disconnect(link.viewing())); }
             @android.webkit.JavascriptInterface
+            public void quit() { main.post(() -> MainActivity.this.quit()); }
+            @android.webkit.JavascriptInterface
             public void finder() { main.post(() -> showFinder()); }
             // The tutorial is over: where to go now. Somebody who already had the app goes back to where they were.
             @android.webkit.JavascriptInterface
@@ -1413,6 +1428,16 @@ public class MainActivity extends Activity {
                 try { seen = cert == null ? null : Finder.sha256(cert.getEncoded()); } catch (Exception ignored) { }
                 if (showing != null && showing.fingerprint.equals(seen) && error.getUrl().startsWith(showing.url())) handler.proceed();
                 else { handler.cancel(); if (showing != null) { LinkService.leavePc(MainActivity.this, showing); showProblem(showing, true); } }
+            }
+
+            /** Android closed the page, short of memory: it opens again, instead of the whole app closing with it. */
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                if (web == view) web = null;
+                if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+                view.destroy();
+                if (!isFinishing()) recreate();
+                return true;
             }
 
             @Override

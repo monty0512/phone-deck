@@ -5,7 +5,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { Store } from '../agent/config.ts';
 import { canAnswer, readPages } from '../agent/pages.ts';
-import { defaultPages, inside, laterPages, maxStack, oldPages, place } from '../shared/layout.ts';
+import { drawn, freeCells } from '../web/src/screens.ts';
+import { allPages, defaultPages, inside, laterPages, livePage, maxStack, oldPages, place, sevenPages } from '../shared/layout.ts';
 
 const page = (patch: object = {}) => ({ id: 'p', name: 'Mine', phone: [place('a', 'cpu')], tablet: [], fine: true, ...patch });
 const bad = (widget: object) => () => readPages([page({ phone: [{ ...place('a', 'cpu'), ...widget }] })]);
@@ -59,15 +60,27 @@ test('pages added later (Tasks, Market) are offered once to a design made before
 
 test('the live app page comes to the designs there were, and only once', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskpilot-pages-')), ids = (list: { id: string }[] | null) => list?.map((p) => p.id);
-  const were = defaultPages().filter((p) => p.id !== 'liveApp'), added = ['tasks', 'market', 'desk', 'meetings'];
+  const were = sevenPages().filter((p) => p.id !== 'liveApp'), after = [...were, livePage()], added = ['tasks', 'market', 'desk', 'meetings'];
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ pages: were, added, devices: [{ id: 'd1', name: 'x', pages: were, theme: '' }, { id: 'd2', name: 'y', pages: null, theme: '' }] }));
   const store = new Store(dir);
-  assert.deepEqual(ids(store.config.pages), ids(defaultPages()));
-  assert.deepEqual(ids(store.config.devices[0].pages), ids(defaultPages()));
+  assert.deepEqual(ids(store.config.pages), ids(after));
+  assert.deepEqual(ids(store.config.devices[0].pages), ids(after));
   assert.equal(store.config.devices[1].pages, null);
   store.config.pages = were; store.config.devices[0].pages = were; store.save();
   const again = new Store(dir);
   assert.deepEqual([ids(again.config.pages), ids(again.config.devices[0].pages)], [ids(were), ids(were)]);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the sections someone starts with, and that nobody who had others gets them', () => {
+  assert.deepEqual(defaultPages().map((p) => p.id), ['home', 'control', 'music', 'games', 'myday', 'catchup', 'mypc']);
+  const of = (id: string) => inside(defaultPages().find((p) => p.id === id)!.phone).map((w) => w.type);
+  assert.deepEqual([of('control'), of('games'), of('myday'), of('catchup'), of('mypc')], [['buttons', 'knob', 'knob', 'mixer'], ['games'], ['calendar', 'calendar', 'notes'], ['news', 'sports'], ['windows', 'mixer', 'clipboard', 'system']]);
+  // Those of before can still be added, and each section is there once.
+  const all = allPages().map((p) => p.id); assert.equal(new Set(all).size, all.length); for (const p of sevenPages()) assert.ok(all.includes(p.id), p.id);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskpilot-pages-'));
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ pages: sevenPages(), added: [...Object.keys(laterPages), 'ai-v2', 'profiles-v2'] }));
+  assert.deepEqual(new Store(dir).config.pages, readPages(sevenPages()));
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -85,7 +98,7 @@ test('the settings are no longer a section: it goes from every design, and one w
 test('a layout is kept, and a damaged one does not cost the other settings', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskpilot-pages-'));
   const store = new Store(dir);
-  assert.equal(store.config.pages.length, 7);
+  const first = store.config.pages.length; assert.ok(first >= 6);
   store.config.settings.theme = 'amber';
   store.config.pages = [page()];
   store.save();
@@ -96,7 +109,7 @@ test('a layout is kept, and a damaged one does not cost the other settings', () 
   console.error = () => {};
   const { config } = new Store(dir);
   console.error = error;
-  assert.deepEqual([config.settings.theme, config.pages.length], ['amber', 7]);
+  assert.deepEqual([config.settings.theme, config.pages.length], ['amber', first]);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -114,19 +127,14 @@ test('market prices are read from Yahoo’s answers, and bad symbols are refused
   assert.ok(isSymbol('USDCOP=X') && isSymbol('^GSPC') && !isSymbol('a/b') && !isSymbol(''));
 });
 
-test('a notification leads to the right chat, and only a window showing that chat gets the message sent', async () => {
-  const { chatApp, chatOf, confirms } = await import('../shared/notices.ts');
+test('a notification says which app wrote, and whether someone is calling', async () => {
+  const { chatApp, isCall } = await import('../shared/notices.ts');
   assert.equal(chatApp('Microsoft Teams'), 'teams');
   assert.equal(chatApp('WhatsApp'), 'whatsapp');
   assert.equal(chatApp('NVIDIA App'), null);
-  assert.equal(chatOf('discord', 'Ana (#general, Amigos)'), '#general');
-  assert.equal(chatOf('discord', 'Ana'), 'Ana');
-  assert.equal(chatOf('slack', 'Luis in #equipo'), '#equipo');
-  assert.equal(chatOf('teams', 'José Pérez (Externo)'), 'José Pérez');
-  assert.ok(confirms('Chat | Jose Perez | Microsoft Teams', 'José Pérez'));
-  assert.ok(confirms('#general | Amigos - Discord', '#general'));
-  assert.ok(!confirms('Chat | José Gómez | Microsoft Teams', 'José Pérez'));
-  assert.ok(!confirms('WhatsApp', 'Ana'));
+  // Which chat it leads to is worked out on the PC: test/notices.test.ts.
+  assert.ok(isCall({ app: 'WhatsApp', who: 'Ana', text: 'Llamada de voz entrante' })); assert.ok(isCall({ app: 'Microsoft Teams', who: 'Ana is calling you', text: '' }));
+  assert.ok(!isCall({ app: 'WhatsApp', who: 'Ana', text: 'Te llamo luego por la llamada de ayer' })); assert.ok(!isCall({ app: 'Correo', who: 'Ana', text: 'Incoming call' }));
 });
 
 test('notes change only in ways that make sense, and file names from a phone are made safe', async () => {
@@ -262,7 +270,15 @@ test('there can be as many pages as wanted', () => {
 });
 
 test('a design for what it is used for: one, several, everything or nothing', async () => {
-  const { compose, focuses, keptBefore, remember } = await import('../shared/designs.ts');
+  const { basePages, compose, focuses, keptBefore, remember } = await import('../shared/designs.ts');
+  // The base of each system: its sections, each on one screen with nothing left over, and no widget in two of them.
+  for (const [system, ids] of [['windows', 'home games perf music catchup myday mypc'], ['mac', 'home pg_work music catchup myday mypc'], ['linux', 'home system tasks music catchup myday mypc']] as const) {
+    const base = basePages(system); assert.equal(base.map((p) => p.id).join(' '), ids); assert.deepEqual(readPages(structuredClone(base)), base);
+    const types = base.flatMap((p) => [...new Set(p.phone.map((w) => w.type))]); assert.equal(new Set(types).size, types.length, `${system}: ${types}`);
+    for (const p of base) for (const [list, shape, rows] of [[p.phone, { form: 'phone', columns: 8 }, 4], [p.tablet, { form: 'tablet', columns: 12 }, 8]] as const) {
+      const all = drawn(list, shape, rows); assert.equal(all.length, 1, `${system} ${p.id} ${shape.form}`); assert.deepEqual(freeCells(all[0], shape.columns), [], `${system} ${p.id} ${shape.form}`);
+    }
+  }
   // Any mix is valid, has no page twice and can be changed from the phone.
   for (let mix = 0; mix < 2 ** focuses.length; mix++) {
     const chosen = focuses.filter((_, i) => mix & (1 << i)), pages = compose(chosen);
@@ -271,11 +287,11 @@ test('a design for what it is used for: one, several, everything or nothing', as
     assert.equal(new Set(pages.map((p) => p.id)).size, pages.length);
   }
   assert.deepEqual(compose([]).map((p) => p.id), ['home']);
-  assert.deepEqual(compose([...focuses]), defaultPages());
+  assert.deepEqual(compose([...focuses]), basePages('windows'));
   // The first one chosen comes first.
   assert.equal(compose(['games', 'music'])[1].id, 'games');
   assert.equal(compose(['music', 'games'])[1].id, 'music');
-  // The last five of each, never the same one twice.
+  // The last three of each, never the same one twice.
   let list: any[] = [];
   const design = (n: number) => [{ ...defaultPages()[0], name: `d${n}` }];
   for (let n = 0; n < 9; n++) list = remember(list, 'a', design(n), design(n + 1), n);

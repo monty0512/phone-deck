@@ -51,10 +51,40 @@ img, a { -webkit-user-drag: none; }
   --bg: #141c3f; --card: #262c52; --line: rgb(255 255 255 / .17); --text: #f4f6ff; --muted: #bcc4e2;
   --accent: #7ce0c3; --on-accent: #04251c; --backdrop: linear-gradient(125deg, #101d42, #3b2060 52%, #0f4d50); --glass: rgb(255 255 255 / .1);
 }
+/* What is playing dresses the panel, with its cover behind everything: the colours are declared, so they go from one song to the next little by little. */
+@property --s1 { syntax: '<color>'; inherits: true; initial-value: #552040; }
+@property --s-bg { syntax: '<color>'; inherits: true; initial-value: #6b3140; }
+@property --s3 { syntax: '<color>'; inherits: true; initial-value: #392a66; }
+@property --s-card { syntax: '<color>'; inherits: true; initial-value: #3b2840; }
+@property --s-glass { syntax: '<color>'; inherits: true; initial-value: rgb(20 10 24 / .42); }
+@property --s-line { syntax: '<color>'; inherits: true; initial-value: rgb(255 255 255 / .16); }
+@property --s-text { syntax: '<color>'; inherits: true; initial-value: #fff4ec; }
+@property --s-muted { syntax: '<color>'; inherits: true; initial-value: #dcbfc0; }
+@property --s-accent { syntax: '<color>'; inherits: true; initial-value: #ffc27a; }
+@property --s-accent2 { syntax: '<color>'; inherits: true; initial-value: #f08aa6; }
+@property --s-accent3 { syntax: '<color>'; inherits: true; initial-value: #b9a6f2; }
+@property --s-on { syntax: '<color>'; inherits: true; initial-value: #17101a; }
 [data-theme='cover'] {
-  --bg: #2a1a30; --card: #3b2840; --line: rgb(255 255 255 / .16); --text: #fff4ec; --muted: #dcbfc0;
-  --accent: #ffc27a; --on-accent: #2b1500; --backdrop: linear-gradient(125deg, #552040, #92453d 58%, #392a66); --glass: rgb(20 10 24 / .42);
+  --bg: var(--s-bg); --card: var(--s-card); --line: var(--s-line); --text: var(--s-text); --muted: var(--s-muted);
+  --accent: var(--s-accent); --on-accent: var(--s-on); --backdrop: linear-gradient(135deg, var(--s1), var(--s-bg) 55%, var(--s3)); --glass: var(--s-glass);
 }
+:root[data-theme='cover'] { transition: --s-bg .9s, --s-card .9s, --s-glass .9s, --s-line .9s, --s-text .9s, --s-muted .9s, --s-accent .9s, --s-accent2 .9s, --s-accent3 .9s, --s-on .9s; }
+:root[data-theme='cover'] body { transition: background-image .9s; }
+/* While it is worn, the colours chosen for each widget wait: the cover gives them, a different one of its own to each. */
+:root[data-theme='cover'] .pager .cell { --card: var(--s-card) !important; --glass: var(--s-glass) !important; --text: var(--s-text) !important; --muted: var(--s-muted) !important; --line: var(--s-line) !important; --accent: var(--s-accent) !important; --on-accent: var(--s-on) !important; }
+:root[data-theme='cover'] .pager .grid > .cell:nth-child(3n + 2) { --accent: var(--s-accent2) !important; }
+:root[data-theme='cover'] .pager .grid > .cell:nth-child(3n) { --accent: var(--s-accent3) !important; }
+:root[data-theme='cover'] .pager .media { --accent: var(--s-accent) !important; --text: var(--s-text) !important; --muted: var(--s-muted) !important; --line: var(--s-line) !important; }
+:root[data-theme='cover'] .pager .media > .tint { display: none; }
+/* Its buttons too, but not the pictures of the apps. */
+:root[data-theme='cover'] .pager .cell[data-type='buttons'] .tile .square:not(:has(img)) { background: var(--s-accent) !important; color: var(--s-on) !important; }
+:root[data-theme='cover'] .pager .cell[data-type='buttons'] .tile:nth-child(3n + 2) .square:not(:has(img)) { background: var(--s-accent2) !important; }
+:root[data-theme='cover'] .pager .cell[data-type='buttons'] .tile:nth-child(3n) .square:not(:has(img)) { background: var(--s-accent3) !important; }
+@media (prefers-reduced-motion: reduce) { :root[data-theme='cover'], :root[data-theme='cover'] body { transition: none; } }
+/* The music on a whole screen: with its cover behind everything, no card and no colours of its own. */
+.pager .cell.bare { background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.pager .cell.bare .media { --accent: inherit !important; --text: inherit !important; --muted: inherit !important; --line: inherit !important; }
+.pager .cell.bare .media > .tint { display: none; }
 * { box-sizing: border-box; }
 /* Without the browser's blue square over what is touched: it stayed painted over the window that opened. */
 html { -webkit-tap-highlight-color: transparent; font-size: calc(16px * var(--scale)); -webkit-text-size-adjust: 100%; touch-action: pan-x pan-y; }

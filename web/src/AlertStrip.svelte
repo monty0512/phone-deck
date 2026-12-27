@@ -22,8 +22,8 @@
   import { buzz, chime } from './signal.ts';
 
   /** What is wrong with the PC, over the top of the page: it covers a little instead of moving every widget. */
-  interface Props { snap: Snapshot; ai: AiState | null; calendar: CalendarView | null; settings: Settings; now: number; t: T; act: (path: string, body: object) => Promise<unknown>; say: (text: string) => void }
-  let { snap, ai, calendar, settings, now, t, act, say }: Props = $props();
+  interface Props { snap: Snapshot; ai: AiState | null; calendar: CalendarView | null; settings: Settings; /** Not to be disturbed. */ hush?: boolean; now: number; t: T; act: (path: string, body: object) => Promise<unknown>; say: (text: string) => void }
+  let { snap, ai, calendar, settings, hush = false, now, t, act, say }: Props = $props();
 
   const watch = new AlertWatch();
   let all = $state.raw<Alert[]>([]);
@@ -42,7 +42,7 @@
   const hour = 3600_000;
   /** For how long one that was closed stays closed. */
   const rest = (a: Alert) => (a.kind === 'gpuTemp' || a.kind === 'cpuTemp' || a.kind === 'mem' ? hour / 2 : a.kind === 'aiLimit' && a.text === 'session' ? 5 * hour : 24 * hour);
-  const silent = (a: Alert, at: number) => [a.kind, nameOf(a)].some((k) => (quiet[k] ?? 0) > at) || (left[nameOf(a)] ?? 0) > at;
+  const silent = (a: Alert, at: number) => hush || [a.kind, nameOf(a)].some((k) => (quiet[k] ?? 0) > at) || (left[nameOf(a)] ?? 0) > at;
 
   const rules = $derived(fullAlerts(settings.alerts));
   $effect(() => {

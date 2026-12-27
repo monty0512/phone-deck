@@ -1,6 +1,8 @@
 <script lang="ts">
   import Gamepad from '@tabler/icons-svelte/icons/device-gamepad-2';
+  import type { Look } from '../../shared/layout.ts';
   import type { Snapshot } from '../../shared/types.ts';
+  import GameBig from './GameBig.svelte';
   import GameCover from './GameCover.svelte';
   import type { T } from './i18n.ts';
 
@@ -8,8 +10,8 @@
    * The game being played: FPS, GPU temperature, CPU and GPU use, and in bigger sizes its cover and time.
    * Like the weather, the layout changes with the size; the numbers are always there.
    */
-  interface Props { title: string; s: Snapshot; now: number; t: T; act: <R = { ok: boolean }>(path: string, body: object) => Promise<R | null>; say: (text: string) => void }
-  let { title, s, now, t, act, say }: Props = $props();
+  interface Props { title: string; look?: Look; /** Its FPS so far. */ past?: number[]; s: Snapshot; now: number; t: T; act: <R = { ok: boolean }>(path: string, body: object) => Promise<R | null>; say: (text: string) => void }
+  let { title, look = '', past = [], s, now, t, act, say }: Props = $props();
   const g = $derived(s.game ?? null);
   const span = (ms: number) => { const m = Math.max(0, Math.floor(ms / 60_000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
   const n = (v: number | null | undefined, unit = '') => (v == null ? '—' : `${Math.round(v)}${unit}`);
@@ -18,13 +20,21 @@
   // Smooth enough to read, green when it's good.
   const tone = $derived(fps == null ? '' : fps >= 55 ? 'good' : fps >= 30 ? 'fair' : 'poor');
 
+  const total = $derived(g?.minutes ? t('gmTotal', { n: `${Math.round(g.minutes / 60)} h` }) : '');
+  // A style that would not be read at this size leaves its place to the usual one.
+  let boxW = $state(0), boxH = $state(0);
+  const as = $derived<Look>(!g || (boxW && ((look === 'board' && (boxW < 210 || boxH < 95)) || (look === 'poster' && (boxW < 150 || boxH < 95 || (boxW < 250 && boxH < 250))))) ? '' : look);
+
   async function allow() {
     const r = await act('/api/fps/allow', {});
     say(r?.ok ? t('fpsAsked') : t('fpsFailed'));
   }
 </script>
 
-<div class="box">
+{#snippet turnOn()}{#if s.fps?.waiting}<span class="allow">{t('fpsWaiting')}</span>{:else}<button class="allow" onclick={allow}>{t('fpsAllow')}</button>{/if}{/snippet}
+
+<div class="box" bind:clientWidth={boxW} bind:clientHeight={boxH}>
+  {#if as && g}<GameBig look={as} {g} {s} {title} span={span(now - g.since)} {total} {tone} {denied} {past} allow={turnOn} {t} />{:else}
   <div class="game" class:idle={!g} class:off={denied}>
     {#if g}
       <div class="art"><GameCover game={g} bare wide /></div>
@@ -45,8 +55,9 @@
       <span><b>{n(s.cpu.pct, '%')}</b><small>CPU</small></span>
       <span><b>{n(s.gpu?.pct, '%')}</b><small>GPU</small></span>
     </div>
-    {#if g && denied}{#if s.fps?.waiting}<span class="allow">{t('fpsWaiting')}</span>{:else}<button class="allow" onclick={allow}>{t('fpsAllow')}</button>{/if}{/if}
+    {#if g && denied}{@render turnOn()}{/if}
   </div>
+  {/if}
 </div>
 
 <style>

@@ -223,6 +223,8 @@
   .v-agenda .big { grid-template-columns: auto auto; justify-content: start; }
   .v-agenda .big .wd { grid-column: auto; }
   .v-agenda .n { grid-column: auto; font-size: clamp(1rem, 8cqmin, 2rem); }
+  /* Its number is small: short, there is still room for one event of each day, or two without their buttons. */
+  @container cal (max-height: 8rem) { .v-agenda .today-list { display: block; } .v-agenda .events .join { display: none; } .v-agenda .events li { padding: 3px 8px; } .v-agenda .today-list li:nth-child(2) { display: flex; } }
 
   /* The date alone, centred: "Lun Dic" over a big number. */
   .v-date .day { justify-content: center; align-items: center; }

@@ -8,5 +8,5 @@ void (async () => {
   document.documentElement.classList.add('learning');
   Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => document.body.clientHeight || document.documentElement.clientHeight });
   const p = (await import('./practice.ts')).practice(params);
-  (await import('./open.ts')).open(p, /^\d+(\.\d+){1,2}$/.test(learn) ? learn : '', params.has('first'));
+  (await import('./open.ts')).open(p, /^\d+(\.\d+){1,2}$/.test(learn) ? learn : '', params.has('first'), params.has('first') || params.has('new'));
 })();

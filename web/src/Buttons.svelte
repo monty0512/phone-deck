@@ -101,7 +101,7 @@
   {#if tabs}
     {#if title}<span class="label"><Grid size="1.1em" />{title}</span>{/if}
     <GroupWheel {groups} current={group.id} {t} pick={choose} open={() => (folders = true)} hold={pin}>
-      {#snippet mark(g)}{#if pinned && g.id === group.id}<Pinned size=".95em" />{:else if g.apps?.length}<Bolt size=".95em" />{/if}{/snippet}
+      {#snippet mark(g)}{#if pinned && g.id === group.id}<Pinned size=".95em" />{/if}{/snippet}
       {#snippet children(g)}{@render keys(g)}{/snippet}
     </GroupWheel>
   {:else}

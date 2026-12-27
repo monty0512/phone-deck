@@ -1,5 +1,5 @@
-import type { Fan } from '../../shared/fans.ts';
-import { crest, type League } from './sports.ts';
+import { leagueOf, teamOf, type Fan } from '../../shared/fans.ts';
+import { crest, leagues, type League } from './sports.ts';
 
 /** Who can be followed in a league: its teams, or its people by weight or ranking. */
 export interface Team { id: string; name: string; short: string; logo: string; color: string }
@@ -36,6 +36,31 @@ export function readRoster(l: League, data: any, lang: string): TeamGroup[] {
   }).filter((g: TeamGroup) => g.teams.length);
   const teams = (data?.sports?.[0]?.leagues?.[0]?.teams ?? []).map((x: any): Team => ({ id: String(x.team.id), name: x.team.displayName, short: x.team.shortDisplayName ?? x.team.displayName, logo: crest(x.team.logos?.[0]?.href, 96), color: hex(x.team.color) }));
   return [{ name: '', teams: teams.sort((a: Team, b: Team) => a.name.localeCompare(b.name)) }];
+}
+/** ESPN's own search: one request for every league, instead of the list of each. */
+export const findUrl = (text: string) => `https://site.web.api.espn.com/apis/search/v2?limit=20&query=${encodeURIComponent(text)}`;
+/** The teams it found, and the people of the sports where one follows people. */
+export function readFound(data: any): { l: League; x: Team; where: string }[] {
+  const out = new Map<string, { l: League; x: Team; where: string }>();
+  for (const r of data?.results ?? []) for (const c of r?.contents ?? []) {
+    const id = /~([ta]):(\d+)$/.exec(String(c?.uid ?? '')), alone = ['mma', 'tennis', 'racing'].includes(c?.sport);
+    if (!id || !c.displayName || (id[1] === 'a') !== alone) continue;
+    // Any soccer team can be followed, also from a league that is not among those to choose.
+    const l = leagues.find((x) => x.sport === c.sport && x.league === c.defaultLeagueSlug) ?? (c.sport === 'soccer' || c.sport === 'mma' ? leagues.find((x) => x.sport === c.sport) : undefined);
+    if (!l) continue;
+    const name = String(c.displayName).trim(), logo = alone ? face(c.sport === 'racing' ? 'rpm' : c.sport, id[2]) : crest(c.image?.default, 96), key = `${c.sport}:${id[2]}`;
+    if (!out.has(key)) out.set(key, { l, x: { id: id[2], name, short: name, logo, color: '' }, where: l.league === c.defaultLeagueSlug ? l.name : String(c.subtitle ?? '') });
+  }
+  return [...out.values()];
+}
+/** A soccer team is the same one in every competition it plays; in the other sports each league numbers its own. */
+const whole = (id: string) => (leagues.some((l) => l.sport === 'soccer' && l.id === leagueOf({ id })) ? `soccer:${teamOf({ id })}` : id);
+export const sameFan = (a: { id: string }, b: { id: string }) => whole(a.id) === whole(b.id);
+/** Each team once: one followed from several of its competitions keeps every warning it had. */
+export function oneEach(fans: Fan[]): Fan[] {
+  const out: Fan[] = [];
+  for (const f of fans) { const i = out.findIndex((x) => sameFan(x, f)); if (i < 0) out.push(f); else { const x = out[i]; out[i] = { ...x, logo: x.logo || f.logo, start: x.start || f.start, goals: x.goals || f.goals, end: x.end || f.end, cal: x.cal || f.cal }; } }
+  return out.length === fans.length ? fans : out;
 }
 export const fanOf = (l: League, x: Team): Fan => ({ id: `${l.id}:${x.id}`.slice(0, 120), name: x.name.slice(0, 80), short: x.short.slice(0, 80), logo: x.logo.startsWith('https://') && x.logo.length <= 400 ? x.logo : '', color: x.color, start: false, goals: false, end: false, cal: false });
 /** One or two letters for who has no picture. */

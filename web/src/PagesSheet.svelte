@@ -1,6 +1,6 @@
 <script lang="ts">
   import Pencil from '@tabler/icons-svelte/icons/pencil';
-  import History from '@tabler/icons-svelte/icons/history';
+  import Copies from '@tabler/icons-svelte/icons/copy';
   import Plus from '@tabler/icons-svelte/icons/plus';
   import Trash from '@tabler/icons-svelte/icons/trash';
   import Wand from '@tabler/icons-svelte/icons/wand';
@@ -9,17 +9,22 @@
   import { flip } from 'svelte/animate';
   import type { Page } from '../../shared/layout.ts';
   import { bin, clearUndo, hideBin, offerUndo, overBin, showBin } from './bin.svelte.ts';
-  import { blankPage } from './cells.ts';
-  import { bare, configure, savePages, tidy } from './edits.ts';
+  import Restore from '@tabler/icons-svelte/icons/restore';
+  import type { System } from '../../shared/systems.ts';
+  import { api } from './api.ts';
+  import RestoreSheet from './RestoreSheet.svelte';
+  import { blankPage, fitPage } from './cells.ts';
+  import { bare, configure, savePages, tidy, whenLeft } from './edits.ts';
   import { keepPage } from './kept.ts';
   import type { Live } from './live.svelte.ts';
-  import AddSheet from './AddSheet.svelte';
+  import NewSection from './NewSection.svelte';
   import SectionSheet from './SectionSheet.svelte';
   import PageGallery from './PageGallery.svelte';
   import type { T } from './i18n.ts';
   import { isUpright, pageName, type Shape } from './layout.ts';
   import Mini from './Mini.svelte';
   import { pageIcon } from './pageicons.ts';
+  import { pcs } from './pcs.svelte.ts';
   import Sheet from './Sheet.svelte';
   import { tap } from './signal.ts';
   import { dragArea, ownTouch } from './sortable.ts';
@@ -35,24 +40,34 @@
     return all;
   };
   let pages = $state.raw(first);
-  let busy = $state(false), chosen = $state(''), adding = $state<'' | 'how' | 'ready'>(''), looking = $state<'' | 'new' | 'icon'>('');
+  let busy = $state(false), chosen = $state(''), adding = $state<'' | 'how' | 'ready'>(''), looking = $state(false);
   const dirty = $derived(pages !== first && JSON.stringify(pages) !== JSON.stringify(first));
   const page = $derived(pages.find((p) => p.id === chosen));
   const rename = (id: string, name: string) => { clearUndo(); pages = pages.map((p) => (p.id === id ? { ...p, name } : p)); };
   const restyle = (id: string, icon: Page['icon']) => { clearUndo(); pages = pages.map((p) => (p.id === id ? { ...p, icon } : p)); };
   /** An empty page is only kept while it is being filled. */
-  async function store(fill = '') {
+  async function store(fill = '', whose = '') {
     busy = true;
     const next = whole(pages), kept = tidy(next.filter((p) => p.id !== fill));
     // A page someone left without a name keeps a usable one.
-    const ok = await savePages(next.filter((p) => p.id === fill || kept.includes(p)).map((p) => ({ ...p, name: p.name.trim() || (pageName({ ...p, name: '' }, t) ? '' : t('newPage')) })));
+    const ok = await savePages(next.filter((p) => p.id === fill || kept.includes(p)).map((p) => ({ ...p, name: p.name.trim() || (pageName({ ...p, name: '' }, t) ? '' : t('newPage')) })), whose);
     busy = false;
     say(ok ? `✓ ${t('editorSaved')}` : t('actionFailed'));
     return ok;
   }
+  $effect(() => whenLeft((whose) => { if (dirty && whose) void store('', whose); }));
   async function open(id: string) { const was = dirty ? saved : null; if (!was || await store(id)) edit(id, was); }
+  let basing = $state(false), system = $state<System | ''>('');
+  $effect(() => { void api<{ system: System }>('GET', '/api/pc-system').then((r) => (system = r.system), () => { /* the usual one */ }); });
+  async function based(next: Page[]) {
+    busy = true;
+    const ok = (!dirty || await store()) && await savePages(next.map((p) => (shape.cells ? fitPage(p, shape.form, shape.cells) : p)));
+    busy = false; basing = false;
+    say(ok ? `✓ ${t('baseDone')}` : t('actionFailed'));
+    if (ok) onclose();
+  }
   /** Another window of the settings, that comes back here: what was changed is kept first. */
-  async function away(to: 'designs' | 'before') { if (!dirty || await store()) configure(to); }
+  async function away(to: 'designs' | 'copy') { if (!dirty || await store()) configure(to); }
   async function add(p: Page) {
     clearUndo();
     pages = [...pages, p];
@@ -149,15 +164,13 @@
   }
 </script>
 
-{#if adding === 'how'}<AddSheet {t} blank={() => { adding = ''; void add(blankPage(t('newPage'), undefined)); looking = 'new'; }} ready={() => (adding = 'ready')} onclose={() => (adding = '')} />{/if}
-{#if looking && page}<SectionSheet {t} {page} form={shape.form} rename={(name) => rename(page.id, name)} icon={(icon) => restyle(page.id, icon)} fresh={looking === 'new'}
-  onclose={() => { const made = looking === 'new'; looking = ''; if (made) void open(page.id); }} />{/if}
+{#if adding === 'how'}<NewSection {pages} {shape} {t} blank={() => blankPage('', undefined)} add={(p, empty) => { adding = ''; void add(p); if (empty) void open(p.id); }} ready={() => (adding = 'ready')} onclose={() => (adding = '')} />{/if}
+{#if looking && page}<SectionSheet {t} {page} form={shape.form} rename={(name) => rename(page.id, name)} icon={(icon) => restyle(page.id, icon)}
+  onclose={() => (looking = false)} />{/if}
 {#if adding === 'ready'}<PageGallery {pages} {live} {now} {shape} size={[innerWidth, Math.max(280, innerHeight - 60)]} door="/api/edit" {t} {cover} add={(p) => void add(p)} drop={(id) => { pages = pages.filter((x) => x.id !== id); if (chosen === id) chosen = ''; }}
   onclose={() => (adding = '')} />{/if}
 <svelte:window onpointermove={move} onpointerup={up} onpointercancel={up} />
-<Sheet title={t('pagesTitle')} {t} {dirty} {onclose} {onback}>
-  {#snippet tools()}<button class="soft" onclick={() => away('designs')}><Wand size="1.2em" />{t('designChoose')}</button><button class="soft" onclick={() => away('before')}><History size="1.2em" />{t('designBefore')}</button>
-    <button class="go" disabled={!dirty || busy} onclick={async () => { if (await store()) (onback ?? onclose)(); }}>{t('save')}</button>{/snippet}
+<Sheet title={t('pagesTitle')} {t} {dirty} {onclose} {onback} {busy} save={async () => { if (!dirty || (await store())) (onback ?? onclose)(); }}>
   <div class="row" class:upright={isUpright(shape)} class:busy={held?.moving} bind:this={row} use:dragArea={() => !!held?.moving} onpointerdown={down} role="list">
     {#each pages as p, i (p.id)}
       <div class="slot" role="listitem" animate:flip={{ duration: 180 }}>
@@ -168,16 +181,18 @@
   <div class="foot">
     {#if page}
       {@const Icon = pageIcon(page, shape.form)}
-      <span class="name"><button class="face" aria-label={t('pageIcon')} title={t('pageIcon')} onclick={() => (looking = 'icon')}><Icon size="1.3em" /></button><input maxlength="30" aria-label={t('name')} value={page.name} placeholder={pageName({ ...page, name: '' }, t)} oninput={(e) => rename(page.id, e.currentTarget.value)} /></span>
+      <span class="name"><button class="face" aria-label={t('pageIcon')} title={t('pageIcon')} onclick={() => (looking = true)}><Icon size="1.3em" /></button><input maxlength="30" aria-label={t('name')} value={page.name} placeholder={pageName({ ...page, name: '' }, t)} oninput={(e) => rename(page.id, e.currentTarget.value)} /></span>
       <button class="soft" disabled={busy} onclick={() => open(page.id)}><Pencil size="1.2em" />{t('pageEdit')}</button>
       <button class="soft" disabled={busy} onclick={() => keep(page)}><Bookmark size="1.2em" />{t('pgKeep')}</button>
+      <button class="soft" data-restore disabled={busy} aria-label={t('rsTitle')} title={t('rsTitle')} onclick={() => (basing = true)}><Restore size="1.2em" /></button>
       <button class="soft out" disabled={pages.length === 1} onclick={() => drop(page.id)}><Trash size="1.2em" />{t('pageDrop')}</button>
     {:else}
-      <button class="soft" onclick={() => (adding = 'how')}><Plus size="1.2em" />{t('pagesAdd')}</button><span class="hint" class:quiet={bin.on || bin.undo}>{t('pagesHold')}</span>
+      <button class="soft" onclick={() => (adding = 'how')}><Plus size="1.2em" />{t('pagesAdd')}</button><button class="soft" onclick={() => away('designs')}><Wand size="1.2em" />{t('designChoose')}</button>{#if (pcs.now?.list.filter((p) => p.own).length ?? 0) > 1}<button class="soft" data-copy onclick={() => away('copy')}><Copies size="1.2em" />{t('copyFrom')}</button>{/if}<button class="soft" data-restore onclick={() => (basing = true)}><Restore size="1.2em" />{t('rsGo')}</button><span class="hint" class:quiet={bin.on || bin.undo}>{t('pagesHold')}</span>
     {/if}
   </div>
 </Sheet>
 
+{#if basing}<RestoreSheet inside pages={whole(pages)} {page} {system} {shape} lang={live.settings?.lang ?? 'es'} {t} {busy} go={(x) => void based(x)} onclose={() => (basing = false)} />{/if}
 {#snippet look(p: Page)}
   {@const Icon = pageIcon(p, shape.form)}
   <Mini page={p} {shape} {t} {cover} />

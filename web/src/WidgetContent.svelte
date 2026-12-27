@@ -34,7 +34,7 @@
   }
   /** The apps open on the PC, once each. */
   let open = $state.raw<[string, string][] | null>(null);
-  $effect(() => { if (w.type === 'app') void api<{ list: WindowInfo[] | null }>('GET', '/api/windows').then((r) => { open = [...new Map((r.list ?? []).map((x): [string, string] => [sourceOf(x), x.app]))]; }, () => {}); });
+  $effect(() => { if (w.type === 'app' || w.type === 'windows') void api<{ list: WindowInfo[] | null }>('GET', '/api/windows').then((r) => { open = [...new Map((r.list ?? []).map((x): [string, string] => [sourceOf(x), x.app]))]; }, () => {}); });
   const fromPhone = $derived(w.source.startsWith('phone:'));
   $effect(() => { if (w.type !== 'frame') return; if (fromPhone && !albums) loadAlbums(); addEventListener('phonedeck-photos', loadAlbums); return () => removeEventListener('phonedeck-photos', loadAlbums); });
   const putNews = (n: NewsChoice) => edit({ look: w.look === 'here' ? '' : w.look, source: writeNews(n) });
@@ -66,8 +66,8 @@
     <label class="field"><span>{t('chatChannel')}</span><input maxlength="60" value={w.source} placeholder="mi_canal" autocapitalize="off" autocomplete="off" spellcheck="false" oninput={(e) => edit({ source: e.currentTarget.value }, 'source')} /></label>
   {:else if w.type === 'discord'}<small>{t('discordHelp')}</small>
   {:else if w.type === 'speed'}<small>{t('speedHelp')}</small>
-  {:else if w.type === 'app'}<small>{t('appHelp')}</small>
-    {#if open}{@render one(t('appPick'), [...(w.source && !open.some((x) => x[0] === w.source) ? [[w.source, appOf(w.source).name] as [string, string]] : []), ...open])}{/if}
+  {:else if w.type === 'app' || w.type === 'windows'}<small>{t('appHelp')}</small>
+    {#if open}{@render one(t('winPin'), [['', t('winNone')], ...(w.source && !open.some((x) => x[0] === w.source) ? [[w.source, appOf(w.source).name] as [string, string]] : []), ...open])}{/if}
   {:else if w.type === 'capture'}<small>{t('captureHelp')}</small>
   {:else if w.type === 'parcels'}<small>{t('parcelHelp')}</small>
   {:else if w.type === 'status'}{@render several('statusWhich', services.map((s) => [s.id, s.name]), defaultServices, 12)}
@@ -88,6 +88,7 @@
   {:else if w.type === 'home'}
     <label class="field"><span>{t('homeButtons')}</span><textarea rows="4" maxlength="400" value={w.text} placeholder={`${t('homeLights')}\n${t('homeTv')}\n${t('homeAir')}`} oninput={(e) => edit({ text: e.currentTarget.value }, 'text')}></textarea></label>
     <small>{t('homeHelp')}</small>
+  {:else if w.type === 'house'}<small>{t('houseWhat')}</small>{#if onphone !== false}<button type="button" class="try" onclick={() => dispatchEvent(new Event('house-open'))}>{t('houseChoose')}</button>{/if}
   {:else if w.type === 'translator'}
     {@const pair = pairOf(w.source)}
     {@render chips(t('translateFrom'), languages.map((l) => [l.code, l.name]), (c) => pair[0].code === c, (c) => edit({ source: `${c}>${pair[1].code}` }))}

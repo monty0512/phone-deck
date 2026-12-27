@@ -8,7 +8,7 @@ export function sideways(node: HTMLElement, chosen?: unknown) {
   };
   // After the page marks the new one.
   const show = () => requestAnimationFrame(() => {
-    const on = node.querySelector('[aria-current]');
+    const on = node.querySelector('[aria-current],[aria-selected=true],[aria-pressed=true]');
     if (!on) return;
     const a = on.getBoundingClientRect(), b = node.getBoundingClientRect();
     if (a.left < b.left) node.scrollLeft += a.left - b.left - 40;

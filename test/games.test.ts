@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { place } from '../shared/layout.ts';
 import { gameId, type Game, type Store } from '../shared/types.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`', shots = process.env.SHOTS;
@@ -21,7 +21,7 @@ test('what a game may be called', () => {
   for (const bad of ['steam:x', 'riot:a b', 'riot:"&calc', 'other:1', 'xbox:..\\x', 'steam:1\n', '']) assert.ok(!gameId.test(bad), bad);
 });
 
-test('Windows: the publisher of an Xbox game and the cover Epic tells of', { skip: process.platform !== 'win32' && 'Windows only', timeout: 60_000 }, () => {
+test('Windows: the publisher of an Xbox game and the cover Epic tells of', { skip: process.platform !== 'win32' && 'Windows only', timeout: 60_000 * patience }, () => {
   const file = path.resolve(import.meta.dirname, '..', 'agent', 'native-windows.cs').replaceAll("'", "''");
   const refs = 'System.Drawing, System.Windows.Forms, System.Management, UIAutomationClient, UIAutomationTypes, WindowsBase, PresentationCore, System.Xaml, System.Data';
   const catalog = (host: string) => JSON.stringify([{ id: 'zz', keyImages: [{ type: 'DieselGameBoxTall', url: 'https://cdn1.epicgames.com/other.jpg' }] }, { id: 'it1', title: 'Isla', keyImages: [{ type: 'Thumbnail', url: 'https://cdn1.epicgames.com/t.jpg' }, { type: 'DieselGameBoxTall', url: `https://${host}/isla.jpg` }] }]);
@@ -33,9 +33,9 @@ test('Windows: the publisher of an Xbox game and the cover Epic tells of', { ski
   assert.deepEqual(out, ['8wekyb3d8bbwe', '[https://cdn1.epicgames.com/isla.jpg?h=600&w=450&resize=1&quality=medium]', '[]', '[]', '0', 'False']);
 });
 
-for (const size of [[850, 390], [390, 800]] as [number, number][]) test(`games by store, ${size.join(' × ')}`, { skip, timeout: 60_000 }, async () => {
+for (const size of [[850, 390], [390, 800]] as [number, number][]) test(`games by store, ${size.join(' × ')}`, { skip, timeout: 60_000 * patience }, async () => {
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
-  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 60 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
   const shot = async (name: string) => { if (shots) fs.writeFileSync(`${shots}/${name}-${size[0]}.png`, await p.picture()); };
   const names = () => p.run<string[]>("[...document.querySelectorAll('.games .box')].map(b=>b.title)");
   const click = (css: string, text = '') => p.run(`[...document.querySelectorAll(${JSON.stringify(css)})].filter(b=>b.offsetParent&&b.textContent.includes(${JSON.stringify(text)}))[0].click()`);
@@ -63,7 +63,7 @@ for (const size of [[850, 390], [390, 800]] as [number, number][]) test(`games b
     await p.touch('touchStart', x, y); await p.wait(1200); await p.touch('touchEnd'); await until("document.querySelector('.pop input[type=file]')"); await p.wait(200); await shot('games-own');
     assert.equal(pc.asked.length, 1, 'holding does not open it');
     await p.run(`(async()=>{const c=document.createElement('canvas');c.width=400;c.height=200;c.getContext('2d').fillStyle='#2a8';c.getContext('2d').fillRect(0,0,400,200);const b=await new Promise(r=>c.toBlob(r)),d=new DataTransfer();d.items.add(new File([b],'a.png',{type:'image/png'}));const i=document.querySelector('.pop input[type=file]');i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}))})()`);
-    await until("document.querySelector('.games .box img.full')&&document.querySelector('.pop .look img.full')?.naturalWidth"); assert.deepEqual(await p.run("(i=>[i.naturalWidth,i.naturalHeight])(document.querySelector('.pop .look img.full'))"), [300, 450]);
+    await until("document.querySelector('.games .box img.full')&&document.querySelector('.pop .look img.full')?.naturalWidth"); assert.deepEqual(await p.run("(i=>[i.naturalWidth,i.naturalHeight])(document.querySelector('.pop .look img.full'))"), [400, 600]);
     await click('.pop .do button', 'Quitar'); await until("document.querySelector('.games .box .icon')"); await click('.pop .close');
     assert.equal(await p.run("localStorage['game:riot:t.live']??''"), '');
     if (shots) { await p.run("document.querySelector('.pager').scrollBy({left:1*document.querySelector('.pager').clientWidth,behavior:'instant'})"); await p.wait(500); await shot('games-small'); }
@@ -72,9 +72,9 @@ for (const size of [[850, 390], [390, 800]] as [number, number][]) test(`games b
 });
 
 
-test('without the permission to count frames, every size says how to turn FPS on', { skip, timeout: 60_000 }, async () => {
+test('without the permission to count frames, every size says how to turn FPS on', { skip, timeout: 60_000 * patience }, async () => {
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
-  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 60 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
   const fits = `[...document.querySelectorAll('.game')].map((g)=>{const a=g.querySelector('.allow')?.getBoundingClientRect(),b=g.closest('.box').getBoundingClientRect(),n=g.querySelector('.info .name').getBoundingClientRect();return !!a&&a.width>30&&a.left>=b.left-1&&a.right<=b.right+1&&a.bottom<=b.bottom+1&&a.top>=n.bottom-1&&!g.querySelector('.fps')?.offsetParent})`;
   try {
     pc.online(() => undefined);

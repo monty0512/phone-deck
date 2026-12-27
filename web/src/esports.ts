@@ -1,6 +1,6 @@
 import { crestOf, siteOf } from './crests.ts';
 import { knownOf, knownTeams, logoOf, namesOf } from './known.ts';
-import type { League, Match, Play, Side, Summary } from './sports.ts';
+import type { League, Match, Play, Player, Side, Summary } from './sports.ts';
 import type { Team, TeamGroup } from './teams.ts';
 
 /**
@@ -124,37 +124,71 @@ export const hasGames = (l: League) => l.id === 'lol' || l.id === 'dota';
 /** The games of a League of Legends series: the schedule gives its hour, and each game its own. */
 export function gamesUrlOf(m: Match): string {
   const both = [m.home!.id, m.away!.id].map(quote).join(',');
-  return wiki(m.league.league, { tables: 'ScoreboardGames', fields: 'Team1,Team2,WinTeam,DateTime_UTC,Gamelength,Team1Kills,Team2Kills,Team1Gold,Team2Gold,Team1Towers,Team2Towers,Team1Dragons,Team2Dragons,Team1Barons,Team2Barons,Team1Players,Team2Players',
+  return wiki(m.league.league, { tables: 'ScoreboardGames', fields: 'GameId,Team1,Team2,WinTeam,DateTime_UTC,Gamelength,Team1Kills,Team2Kills,Team1Gold,Team2Gold,Team1Towers,Team2Towers,Team1Dragons,Team2Dragons,Team1Barons,Team2Barons,Team1Players,Team2Players',
     where: `DateTime_UTC>'${iso(m.when - 3 * 3600_000)}' AND DateTime_UTC<'${iso(m.when + 12 * 3600_000)}' AND Team1 IN (${both}) AND Team2 IN (${both})`, order_by: 'DateTime_UTC', limit: '7' });
+}
+/** Who played each of those games, with whom and how they did. */
+export function peopleUrlOf(m: Match): string {
+  const both = [m.home!.id, m.away!.id].map(quote).join(',');
+  return wiki(m.league.league, { tables: 'ScoreboardPlayers', fields: 'GameId,Team,Link,Champion,Kills,Deaths,Assists,CS,Gold,DamageToChampions,Items,IngameRole',
+    where: `DateTime_UTC>'${iso(m.when - 3 * 3600_000)}' AND DateTime_UTC<'${iso(m.when + 12 * 3600_000)}' AND Team IN (${both})`, order_by: 'DateTime_UTC', limit: '70' });
+}
+// ---- The pictures of who they play with, from the makers of each game ----
+const DD = 'https://ddragon.leagueoflegends.com', STEAM = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react';
+export const versionsUrl = `${DD}/api/versions.json`, championsUrl = (v: string) => `${DD}/cdn/${v}/data/en_US/champion.json`, lolItemsUrl = (v: string) => `${DD}/cdn/${v}/data/en_US/item.json`;
+export const heroesUrl = 'https://api.opendota.com/api/constants/heroes', dotaItemsUrl = 'https://api.opendota.com/api/constants/item_ids', dotaPersonUrl = (id: string) => `https://api.opendota.com/api/players/${id.replace(/\D/g, '')}`;
+/** By its name or number, what each one is called and its picture. */
+export interface Art { heroes: Map<string, { name: string; image: string }>; items: Map<string, string> }
+export const noArt: Art = { heroes: new Map(), items: new Map() };
+const word = (v: unknown) => /^[\w.-]{1,60}$/.test(String(v ?? ''));
+export function lolArt(version: string, champions: any, items: any): Art {
+  const at = `${DD}/cdn/${version}/img`;
+  return { heroes: new Map(Object.values<any>(champions?.data ?? {}).filter((c) => word(c.id)).map((c) => [String(c.name), { name: String(c.name), image: `${at}/champion/${c.id}.png` }])), items: new Map(Object.entries<any>(items?.data ?? {}).filter(([id]) => word(id)).map(([id, x]) => [String(x.name), `${at}/item/${id}.png`])) };
+}
+export function dotaArt(heroes: any, items: any): Art {
+  return { heroes: new Map(Object.values<any>(heroes ?? {}).map((h) => [h, String(h.name ?? '').replace('npc_dota_hero_', '')] as const).filter(([, n]) => word(n)).map(([h, n]) => [String(h.id), { name: String(h.localized_name ?? n), image: `${STEAM}/heroes/${n}.png` }])),
+    items: new Map(Object.entries<any>(items ?? {}).filter(([, n]) => word(n) && !String(n).startsWith('recipe')).map(([id, n]) => [id, `${STEAM}/items/${n}.png`])) };
 }
 export const dotaGameUrl = (id: string) => `https://api.opendota.com/api/matches/${id.replace(/\D/g, '')}`;
 
 /** One game: how long, who won and what each side did, by the name of what is counted. */
-interface Game { long: string; won: 'home' | 'away' | ''; kills: [number, number]; counts: Record<string, [number, number]>; people: [string[], string[]] }
+interface Game { long: string; won: 'home' | 'away' | ''; kills: [number, number]; counts: Record<string, [number, number]>; people: [string[], string[]]; players?: [Player[], Player[]]; /** By how much the first was ahead, minute by minute. */ lead?: number[] }
 const num = (v: unknown) => Number(v) || 0;
 /** "Vega (Ana Ruiz)" is known by the first name. */
 const nicks = (s: unknown) => plain(s).split(',').map((x) => x.replace(/ \(.*\)$/, '').trim()).filter(Boolean);
-export function readLolGames(m: Match, data: any): Game[] {
+const short = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+/** Names of what is counted, that the panel says in its language. */
+type Did = 'es_farm' | 'es_damage' | 'es_gold' | 'es_xpm' | 'es_gpm';
+const player = (name: string, hero: { name: string; image: string } | undefined, k: unknown[], gold: number, did: [Did, string][], more: Partial<Player> = {}): Player => ({ id: name, name, short: name, number: '', photo: '', pos: '', starter: true, stats: did.filter(([, v]) => v && v !== '0').map(([label, value]) => ({ label, value })), hero, kda: k.map((x) => num(x)).join('/'), gold: gold ? short(gold) : '', ...more });
+const roles = ['Top', 'Jungle', 'Mid', 'Bot', 'Support'];
+export function readLolGames(m: Match, data: any, people: any = null, art: Art = noArt): Game[] {
+  const of = (id: string, team: string): Player[] => (people?.cargoquery ?? []).map((q: any) => q.title).filter((x: any) => id && x.GameId === id && plain(x.Team) === team)
+    .sort((a: any, b: any) => roles.indexOf(a.IngameRole) - roles.indexOf(b.IngameRole))
+    .map((x: any) => { const champion = plain(x.Champion); return player(plain(x.Link).replace(/ \(.*\)$/, ''), art.heroes.get(champion) ?? { name: champion, image: '' }, [x.Kills, x.Deaths, x.Assists], num(x.Gold), [['es_farm', String(num(x.CS))], ['es_damage', short(num(x.DamageToChampions))]], { pos: String(x.IngameRole ?? ''), items: plain(x.Items).split(';').map((i) => art.items.get(i.trim()) ?? '').filter(Boolean) }); });
   if (data?.error) throw new Error(String(data.error.code ?? 'wiki'));
   return (data?.cargoquery ?? []).map(({ title: x }: any): Game => {
-    const first = plain(x.Team1) === m.home!.id, two = <V>(a: V, b: V): [V, V] => (first ? [a, b] : [b, a]), of = (k: string) => two(num(x[`Team1${k}`]), num(x[`Team2${k}`]));
+    const first = plain(x.Team1) === m.home!.id, two = <V>(a: V, b: V): [V, V] => (first ? [a, b] : [b, a]), sums = (k: string) => two(num(x[`Team1${k}`]), num(x[`Team2${k}`]));
     const won = plain(x.WinTeam);
-    return { long: String(x.Gamelength ?? ''), won: won === m.home!.id ? 'home' : won === m.away!.id ? 'away' : '', kills: of('Kills'), counts: { es_kills: of('Kills'), es_gold: of('Gold'), es_towers: of('Towers'), es_dragons: of('Dragons'), es_barons: of('Barons') }, people: two(nicks(x.Team1Players), nicks(x.Team2Players)) };
+    return { long: String(x.Gamelength ?? ''), won: won === m.home!.id ? 'home' : won === m.away!.id ? 'away' : '', kills: sums('Kills'), counts: { es_kills: sums('Kills'), es_gold: sums('Gold'), es_towers: sums('Towers'), es_dragons: sums('Dragons'), es_barons: sums('Barons') }, people: two(nicks(x.Team1Players), nicks(x.Team2Players)), players: [of(String(x.GameId ?? ''), m.home!.id), of(String(x.GameId ?? ''), m.away!.id)] };
   });
 }
 /** Eleven towers a side, one bit each while it stands. */
 const down = (bits: unknown) => 11 - (num(bits) & 0x7ff).toString(2).replace(/0/g, '').length;
-export function readDotaGame(m: Match, x: any): Game {
+export function readDotaGame(m: Match, x: any, art: Art = noArt): Game {
   const first = String(x.radiant_team_id) === m.home!.id || (String(x.dire_team_id) !== m.home!.id && x.radiant_name === m.home!.name), two = <V>(a: V, b: V): [V, V] => (first ? [a, b] : [b, a]);
   const team = (radiant: boolean) => (x.players ?? []).filter((p: any) => (p.isRadiant ?? p.player_slot < 128) === radiant), sum = (k: string) => two(team(true).reduce((n: number, p: any) => n + num(p[k]), 0), team(false).reduce((n: number, p: any) => n + num(p[k]), 0));
+  const list = (radiant: boolean): Player[] => team(radiant).filter((p: any) => p.name || p.personaname).map((p: any) => player(plain(p.name || p.personaname), art.heroes.get(String(p.hero_id)), [p.kills, p.deaths, p.assists], num(p.net_worth), [['es_gpm', String(num(p.gold_per_min))], ['es_xpm', String(num(p.xp_per_min))], ['es_farm', String(num(p.last_hits))], ['es_damage', short(num(p.hero_damage))]],
+    { id: String(p.account_id ?? plain(p.name || p.personaname)), items: [0, 1, 2, 3, 4, 5].map((i) => art.items.get(String(p[`item_${i}`])) ?? '').filter(Boolean) }));
   const who = (radiant: boolean) => team(radiant).map((p: any) => plain(p.name || p.personaname)).filter(Boolean), s = num(x.duration);
   return { long: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, won: !!x.radiant_win === first ? 'home' : 'away', kills: two(num(x.radiant_score), num(x.dire_score)),
-    counts: { es_kills: two(num(x.radiant_score), num(x.dire_score)), es_gold: sum('net_worth'), es_towers: two(down(x.tower_status_dire), down(x.tower_status_radiant)), es_farm: sum('last_hits') }, people: two(who(true), who(false)) };
+    counts: { es_kills: two(num(x.radiant_score), num(x.dire_score)), es_gold: sum('net_worth'), es_towers: two(down(x.tower_status_dire), down(x.tower_status_radiant)), es_farm: sum('last_hits') }, people: two(who(true), who(false)), players: two(list(true), list(false)), lead: (Array.isArray(x.radiant_gold_adv) ? x.radiant_gold_adv : []).map((n: unknown) => (first ? num(n) : -num(n))) };
 }
 /** The series: each game, what they add up to and who played. `word` says the names in the language of the panel. */
-export function gamesSummary(games: Game[], word: (key: 'es_game' | 'es_kills' | 'es_gold' | 'es_towers' | 'es_dragons' | 'es_barons' | 'es_farm') => string, lang: string): Summary {
+export function gamesSummary(games: Game[], word: (key: 'es_game' | 'es_kills' | 'es_gold' | 'es_towers' | 'es_dragons' | 'es_barons' | Did) => string, lang: string): Summary {
   const say = new Intl.NumberFormat(lang === 'en' ? 'en' : 'es', { notation: 'compact', maximumFractionDigits: 1 });
   const plays = games.map((g, i): Play => ({ minute: `${word('es_game')} ${i + 1}`, kind: 'game', who: '', side: g.won, text: `${g.kills[0]} – ${g.kills[1]}${g.long ? ` · ${g.long}` : ''}` }));
-  const keys = Object.keys(games[0]?.counts ?? {}) as ('es_kills')[], people = (n: 0 | 1) => [...new Set(games.flatMap((g) => g.people[n]))];
-  return { plays, lineups: { home: people(0), away: people(1) }, stats: keys.map((k) => { const [a, b] = [0, 1].map((n) => games.reduce((t, g) => t + (g.counts[k]?.[n as 0 | 1] ?? 0), 0)); return { label: word(k), home: say.format(a), away: say.format(b), share: a + b ? a / (a + b) : undefined }; }) };
+  const said = (list: Player[] = []) => list.map((p) => ({ ...p, stats: p.stats.map((s) => ({ ...s, label: word(s.label as Did) })) }));
+  const both = (of: Game[]): Summary['stats'] => (Object.keys(of[0]?.counts ?? {}) as ('es_kills')[]).map((k) => { const [a, b] = [0, 1].map((n) => of.reduce((t, g) => t + (g.counts[k]?.[n as 0 | 1] ?? 0), 0)); return { label: word(k), home: say.format(a), away: say.format(b), share: a + b ? a / (a + b) : undefined }; });
+  const people = (n: 0 | 1) => ({ formation: '', players: [...new Set(games.flatMap((g) => g.people[n]))].map((name): Player => ({ id: name, name, short: name, number: '', photo: '', pos: '', starter: true, stats: [] })) });
+  return { plays, lineups: { home: people(0), away: people(1) }, stats: both(games), games: games.map((g, i) => ({ title: plays[i].minute, won: g.won, long: g.long, home: said(g.players?.[0]), away: said(g.players?.[1]), stats: both([g]), lead: g.lead ?? [] })) };
 }

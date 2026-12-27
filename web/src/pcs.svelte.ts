@@ -4,7 +4,7 @@ export interface PcEntry { id: string; name: string; /** `away`: connected a mom
 interface State { viewing: string; list: PcEntry[]; command: string; /** The same for a Mac or Linux. */ shell?: string; until: number }
 interface App { pcs?: () => string; openPc: (id: string) => void; addPc: () => string; addEnd: () => void; forgetPc: (id: string, design: boolean) => void;
   callPc?: (id: string, name: string) => void; keepPc?: (id: string) => void; options?: () => string; setOption?: (key: string, value: string) => void; openSettings?: () => void; leavePc?: () => void; finder?: () => void;
-  wakePc?: (id: string) => void; joinPc?: (id: string) => void; stopPc?: (id: string) => void; dropPc?: (id: string) => void; namePc?: (id: string, name: string) => void; picking?: (on: boolean) => void }
+  wakePc?: (id: string) => void; joinPc?: (id: string) => void; stopPc?: (id: string) => void; dropPc?: (id: string) => void; namePc?: (id: string, name: string) => void; picking?: (on: boolean) => void; quit?: () => void }
 /** What the app does with this phone's own screen. */
 export interface PhoneOptions { keepOn: boolean; dim: boolean; autoLock: boolean; notices: boolean; rotation: string; /** Connected with a command. */ linked: boolean }
 
@@ -35,6 +35,10 @@ class Pcs {
   options(): PhoneOptions | null { try { return app?.options ? JSON.parse(app.options()) : null; } catch { return null; } }
   setOption(key: string, value: string | boolean): PhoneOptions | null { app?.setOption?.(key, String(value)); return this.options(); }
   settings(): void { app?.openSettings?.(); }
+  /** Whether the app can close itself. */
+  readonly quits = !!app?.quit;
+  /** Disconnects every PC and closes the app; what rings goes on. */
+  quit(): void { app?.quit?.(); }
   finder(): void { app?.finder?.(); }
   open(id: string): void { app?.openPc(id); }
   /** Asks a remembered PC to connect: its panel opens when it does. */

@@ -19,6 +19,32 @@ Turn your phone or tablet into a control panel for your Windows, Mac or Linux PC
 
 *Pictures with sample data.*
 
+## New in 0.8
+
+- **Calls on the panel:** when someone calls you on the PC, a notice lets you silence or answer. Only on Windows.
+- **Messages with nothing installed:** your apps' notifications reach the panel when you connect by command too, on Windows. You choose which apps.
+- **Do not disturb:** for a while, or by itself when you play, in meetings or at night. Alarms always ring.
+- **Your music, large:** four styles (Complete, Cover, Stage and Vinyl) and eight for the visualizer. All the player styles have repeat, shuffle and the sound output. If the player takes the whole section, its cover is blurred behind the app.
+- **The colours of the song:** with the **Song** theme the panel takes the colours of the cover and changes with each track.
+- **Spotify's volume is its own:** the bar on the panel moves Spotify's, not Windows'. Only on Windows, with its window open.
+- **A new look for your games:** Featured, an endless Carousel and List for the library; Board, Poster and Giant for what you are playing.
+- **Your picture for each game, from the PC:** drag it, paste it or choose it. Every panel shows it and it goes in the backup.
+- **Sports on the whole screen:** today, your favourites and the tables. Each favourite has a card, and each match its statistics, line-ups with photos when there are any, and the play by play. The score of whoever you follow stays in sight while they play.
+- **Packages:** with an arrival date, a note and an alert on the day.
+- **Desk and Live app are now one:** swipe through your windows, go into one, touch it and pin it to your panel.
+- **A design for each system:** Windows, Mac and Linux start with different sections, and the design changes when you change PC.
+- **Restore:** go back to the base design or to one of the three before, all of it or a single section, seeing first how it will look.
+- **Make a section in three taps,** from the phone or the PC.
+- **Hold any widget** to edit. When you resize it, the others settle into the room that is left.
+- **Settings on a single page,** sorted by parts, on the phone and on the PC.
+- **Leave the app** from **Your PCs**: it disconnects the PCs and closes.
+
+| | |
+|---|---|
+| <img src="docs/images/game-styles.png" alt="The game library as a carousel"><br>**Games**: choose how they look | <img src="docs/images/player.png" alt="The player in the vinyl style, with the cover blurred behind"><br>**Music**: large, with the cover behind |
+| <img src="docs/images/favourite.png" alt="The card of a favourite team"><br>**My favourites**: all about each one | <img src="docs/images/call.png" alt="A call reaching the PC, with the buttons Silence and Answer"><br>**Calls**: answer from the phone |
+| <img src="docs/images/packages.png" alt="List of packages with their arrival date"><br>**Packages**: when each one arrives | <img src="docs/images/restore.png" alt="How a section is and how it would look"><br>**Restore**: see it before you do it |
+
 ## New in 0.7
 
 - **Clock:** tap the time for world clocks, alarms, a stopwatch and timers with a name. In the Android app they ring even when it is closed.
@@ -115,7 +141,7 @@ From 0.2:
 
 Download `PhoneDeck-<version>-windows-x64.zip`, extract all of it and open `Instalar.cmd`. It includes everything, Node.js too. It installs for your user, without administrator permissions, and is removed from **Settings → Apps**.
 
-Phone Deck stays next to the clock, in the background. To have it start by itself, turn on **Start with the computer** in **Settings → General** or in the icon's menu.
+Phone Deck stays next to the clock, in the background. To have it start by itself, turn on **Start with the computer** in the settings (the gear, under **General**) or in the icon's menu.
 
 The package has no digital signature. When it comes from the internet, Windows blocks it until you tick **Unblock** in the properties of the .zip, before extracting it.
 
@@ -127,7 +153,7 @@ It needs Perl and curl, which macOS and almost every Linux already have.
 
 ## Android app
 
-It needs Android 10 or later. The APK is in Releases; with the Wi-Fi connection on, **Settings → Connection** also shows an address to download it from the phone's browser. Android asks for permission to install apps from unknown sources.
+It needs Android 10 or later. The APK is in Releases; with the Wi-Fi connection on, the gear of the settings, under **Connection**, also shows an address to download it from the phone's browser. Android asks for permission to install apps from unknown sources.
 
 The app:
 
@@ -173,7 +199,7 @@ How it works:
 - The phone downloads the calendars, the weather, the GitHub PRs and the Copilot usage, so the PC needs no internet for those. The GitHub token is kept on the phone.
 - **Join** only opens https links from Meet, Teams, Zoom, Webex, Whereby or Jitsi on the PC: the phone checks the link first.
 - The limits of Claude Code and Codex are read by the command's window with that PC's account. For Claude Code it creates a temporary settings file and deletes it when done.
-- Talking to Claude, tasks, sessions and permissions are handled by that same window. If you close it, the chat and the tasks sent from the panel stop. **Connect** (Settings → AI) is the only thing that writes on the PC: it adds hooks to `~/.claude/settings.json`, with a copy in `settings.json.phonedeck-backup`, and **Disconnect** removes them.
+- Talking to Claude, tasks, sessions and permissions are handled by that same window. If you close it, the chat and the tasks sent from the panel stop. **Connect** (in the AI settings) is the only thing that writes on the PC: it adds hooks to `~/.claude/settings.json`, with a copy in `settings.json.phonedeck-backup`, and **Disconnect** removes them.
 
 ## Run it from the code
 
@@ -201,12 +227,12 @@ To make the packages:
 - **Control:** your own buttons with each app's real icon, volume mixer by app, a knob you turn with your finger (volume, one app, the microphone or brightness), OBS, lock and sleep
 - **Your PC:** processor, graphics, memory, disks, network and processes; alerts when something gets hot, fills up or disconnects
 - **Tasks:** apps and processes, with Close, Force and End
-- **Desk:** profiles, brightness and screens, windows and tabs, timer, clipboard, files and notes
+- **Desk:** profiles, brightness and screens, live windows and tabs, timer, clipboard, files and notes
 - **AI:** limits of Claude, Codex and Copilot, talking to Claude, tasks, sessions, permissions and GitHub PRs
 - **Meetings and calendar:** your iCal calendars, the next call and buttons to join, mute and hang up
-- **Notifications:** from Teams, Slack, WhatsApp and Discord on the panel, answered by dictating
+- **Notifications:** from Teams, Slack, WhatsApp and Discord on the panel, answered by dictating; calls and Do not disturb (Windows)
 - **Games:** those from Steam, Riot, Epic, Xbox, Battle.net, EA, Ubisoft and GOG, one store at a time if you like, with your own picture for each, and FPS on Windows
-- **Sports and esports:** your teams and fighters, their matches and alerts
+- **Sports and esports:** your favourite teams, fighters and tennis players, their matches, tables and alerts
 - **Clock:** world clocks, alarms, stopwatch and timers
 - **News, market and weather**
 - **Search and capture:** find apps and files on the PC, typing or dictating, and capture any of its screens
@@ -230,12 +256,12 @@ The **Tasks** section shows the apps with an open window at the top and every pr
 
 - **Close** asks the app to close as with its X, so it may ask whether to save. If it is still open after 5 seconds, or Windows says it isn't responding, **Force** appears.
 - **Force** and **End** close at once and ask first, because anything not saved is lost.
-- It all depends on **Close processes from the panel** in **Settings → General**. Parts of the system, Phone Deck and the command's window are not shown or can't be closed.
+- It all depends on **Close processes from the panel**, in the gear of the PC's settings. Parts of the system, Phone Deck and the command's window are not shown or can't be closed.
 - On Linux, apps with a window are listed with `wmctrl` (X11). Without it you see only the processes.
 
 ## Market
 
-In **Settings → Market** you search for stocks, ETFs, cryptocurrencies, currencies (like USD/COP) or indices and add them; drag to sort them (up to 30). The **Market** section shows them with their price, the day's change and a small chart, separated by kind. Tap one to see its chart for 1 day, 1 week, 1 month or 1 year.
+In the PC's settings, touch the Market widget (or search for it at the top); there you search for stocks, ETFs, cryptocurrencies, currencies (like USD/COP) or indices and add them; drag to sort them (up to 30). The **Market** section shows them with their price, the day's change and a small chart, separated by kind. Tap one to see its chart for 1 day, 1 week, 1 month or 1 year.
 
 - The data comes from Yahoo Finance: stocks and ETFs about 15 minutes late. It is for information only; nothing is bought or sold.
 - It is only asked for while the section is on screen, at most once a minute.
@@ -244,8 +270,10 @@ In **Settings → Market** you search for stocks, ETFs, cryptocurrencies, curren
 
 ## Sports
 
-In the **Sports** widget tap the star and choose who to follow: the sport, then the league, then the team, like folders, or search by name. Under **Following** you choose the alerts for each. In UFC and tennis you choose people. You can follow several at once.
+In the **Sports** widget tap the star and choose your favourites: by sport and league, or by name. In UFC and tennis you choose people. You can follow several at once. Tap the widget's title, or hold the score, and **Sports** opens on the whole screen: today, your favourites and the tables.
 
+- Each favourite has a card, with their results, what comes next and their place in the table. The bell is where you choose their alerts.
+- While one of them plays, the score stays in sight in every section. It is turned off in the settings.
 - For each one you decide whether it alerts you before the start, on each goal and at the end, and whether its matches go to your calendar. Goal and final alerts only come while Phone Deck is open.
 - Tap a match to open its own screen, with the score and what has happened.
 - Past matches stay in the calendar: tap one to see its result, plays, statistics and line-ups. UFC, tennis and F1 only show the result.
@@ -258,17 +286,19 @@ When a message from **Teams, Slack, WhatsApp or Discord** reaches the PC, it sho
 
 - The PC brings the app to the front, finds the chat with the app's own search (Ctrl+K in Slack and Discord, Ctrl+E in Teams, Ctrl+F in WhatsApp), pastes your reply and presses Enter.
 - **It only sends if the window's title shows that chat.** If it can't confirm it, it leaves the text written but not sent (and copied) and the panel tells you. WhatsApp doesn't show the chat in its title, so there it is always left written for you to send.
-- In **Settings → Notifications** you choose which apps notify; other apps can notify too, but without replies.
+- In the settings, under **Notifications**, you choose which apps notify; other apps can notify too, but without replies.
 - Windows must allow reading notifications (**Settings → Privacy & security → Notifications**). Their text only goes through the memory of the PC and the open panels; it is not saved.
-- It needs Phone Deck installed on the PC; it is not available by command.
+- On Windows it works installed and by command too.
+- **Calls:** when an app on the PC announces a call, the panel shows it with **Silence** and **Answer**. If it can't be answered from there, it opens the app on the PC.
+- **Do not disturb** keeps notifications back for a while, or by itself when you play, in meetings or at night. It is in **Your PCs** and in the settings. Alarms always ring.
 
 ## Desk
 
 The **Desk** section brings together what you do on the PC without touching it:
 
-- **Profiles**: one tap turns a profile on and another turns it off. Turning it on remembers how everything was (brightness of each screen, main volume, microphone, sound output, screen mode, theme and section) and turning it off puts it back. Only one is on: turning on another turns off the first. A profile can also open apps (from the PC's list of installed apps) and close programs and, if you tick it, close what it opened when it is turned off. They are created with **New** and edited or deleted by holding one; also in **Settings → Profiles**. Three come as examples. Windows' "do not disturb" can't be turned on from outside (it has no public function).
+- **Profiles**: one tap turns a profile on and another turns it off. Turning it on remembers how everything was (brightness of each screen, main volume, microphone, sound output, screen mode, theme and section) and turning it off puts it back. Only one is on: turning on another turns off the first. A profile can also open apps (from the PC's list of installed apps) and close programs and, if you tick it, close what it opened when it is turned off. They are created with **New** and edited or deleted by holding one; also in **Profiles**, in the PC's settings. Three come as examples. Windows' own "do not disturb" can't be turned on from outside; Phone Deck has its own for the panel.
 - **Screens**: brightness of each monitor (over DDC/CI; some monitors don't allow it), Extend, Duplicate, Main only or Second only, and turning the screens off.
-- **Windows**: a carousel with a large card for each window. Tapping one brings it to the front on the PC and shows large buttons to minimize, maximize, move it to the other monitor or close it (as with its X, so it may ask whether to save). Chrome, Edge, Brave, Opera, Vivaldi and Firefox also show their tabs: tap one to open it, and its X closes it. Tabs are read from the browser's own window, without an extension.
+- **Windows**: a carousel with a large card for each window; swipe between them. On Windows, tap one to see it live: with **Touch** you use it with a finger, with **Type** you send it text, you can crop it and, with the pin, keep it on your panel. At the top are buttons to bring it to the front, minimize, maximize, move it to the other monitor or close it (as with its X, so it may ask whether to save). Chrome, Edge, Brave, Opera, Vivaldi and Firefox also show their tabs: tap one to open it, and its X closes it. Tabs are read from the browser's own window, without an extension.
 - **Timer**: sleep, shut down or lock in 15 min, 30 min, 1 h, 2 h or when the music ends (half a minute without sound). One tap cancels it.
 - **Clipboard**: shows the last thing you copied on the PC, and **Copy here** passes it to the phone; **Send what I copied on the phone** does the opposite. Nothing travels by itself: the PC is only read while the widget is on screen, the history (8) lives in memory, and what a password manager marks as private is not shown.
 - **Files**: what you choose on the phone arrives in **Downloads\Phone Deck** on the PC; what you put in its **Send to phone** folder can be downloaded to the phone (the app saves it in Downloads).
@@ -286,7 +316,7 @@ On the panel, groups turn like a carousel: swipe the card, or tap the name besid
 
 - **Show this group when using…** ties a group to one or several apps: when they come to the front on the computer their group appears, and when you leave them the previous one comes back. Those groups have a lightning bolt. Hold the group’s name to keep it from changing by itself.
 - **Ready-made groups** adds groups with the most used shortcuts, for example for the browser, VS Code, Photoshop, video calls or documents.
-- The phone vibrates for an instant when you tap a button; turn it off in **Settings → General**.
+- The phone vibrates for an instant when you tap a button; turn it off in the settings, under **General**.
 
 Shortcuts go to the PC's active window. Windows doesn't deliver them to programs opened as administrator.
 
@@ -294,24 +324,30 @@ For OBS, turn on **Tools → WebSocket Server Settings** and copy the port and t
 
 ## Design
 
-You can create as many sections as you want with the **+** at the end of the bar. The settings on the PC have two tabs. In **My panel** you see your phone, large: touch a widget, the top bar or the section bar and its options show below; drag widgets to move them and stretch them from any side or corner. **My PC** has the connection, devices, notifications, alerts, profiles and general settings. The search box takes you to any setting. With the keyboard: arrows to move, Delete to remove, Ctrl+Z to undo and Ctrl+Y to redo. On the phone in the picture you drag the icons of the sections to sort them, and in **Buttons** you drag the groups and the buttons.
+The settings on the PC show your phone, large: touch a widget, the top bar or the section bar and its options show below; drag widgets to move them and stretch them from any side or corner. The others settle into the room that is left. With the **+** you add a widget or a section, and you drag the icons at the bottom to sort them. At the top are **Sections**, **Themes** and **Profiles**. The gear opens, on a single page, the connection, devices, general settings, notifications, alerts and the system. The search box takes you to any setting. With the keyboard: arrows to move, Delete to remove, Ctrl+Z to undo and Ctrl+Y to redo.
 
-The original design has seven sections: Home, Control, Music, Games, Calendar, News and Live app. **Live app** shows a window of your Windows PC, or a piece of it, like a small second screen. The large card on **Home** shows what matters most at the moment: a meeting coming up, the game you have open, the music, or the clock with the weather. System, AI, Tasks, Market, Desk and Meetings are added from **Settings → Sections**. On the whole screen, **Touch** lets you use it with a finger: a tap is a click, a drag scrolls, and **Type** sends text from the phone’s keyboard. A remembered PC that is off or asleep can be **turned on** from its card in **Your PCs** or from the connection screen, if its network card allows it.
+Each system starts with a design of its own:
+
+- **Windows:** Home, Games, Performance, Music, Up to date, My day and My PC.
+- **Mac:** Home, Work, Music, Up to date, My day and My PC.
+- **Linux:** Home, System, Tasks, Music, Up to date, My day and My PC.
+
+The large card on **Home** shows what matters most at the moment: a meeting coming up, the game you have open, the music, or the clock with the weather. The other sections are added from the gallery. A remembered PC that is off or asleep can be **turned on** from its card in **Your PCs** or from the connection screen, if its network card allows it.
 
 ### From the phone
 
 With the **Settings** button of **Your PCs** (tap the PC’s name, at the top) or of the sections carousel (tap the section’s name):
 
-- **Editor**: tap a widget and choose **Customize** to choose first its form, what it shows and its colours, and then its size, in your own section. You can also stretch it right there, from any side. Hold it to move it, to drop it on another and make a stack, or to take it to the bin. It also opens by holding an empty part of the panel. At the bottom, tap another section’s icon to go to it, or hold it to sort it or take it to the bin; tap the current one to change its name and icon, split it or remove it. Nothing changes until you tap **Save**.
+- **Editor**: tap a widget and choose **Customize** to choose first its form, what it shows and its colours, and then its size, in your own section. You can also stretch it right there, from any side. Hold it to move it, to drop it on another and make a stack, or to take it to the bin. It also opens by holding any widget or an empty part of the panel. At the bottom, tap another section’s icon to go to it, or hold it to sort it or take it to the bin; tap the current one to change its name and icon, split it or remove it. Nothing changes until you tap **Save**.
 - **Themes**: try them on the panel before choosing one, and use one by day and another by night.
-- **Sections → Choose a design**: choose what you use it for (work, games, music, keeping up), one or several, or start from scratch.
+- **Add a section**: choose what it starts with (empty, one already made or a copy of yours), give it a name and an icon, and that is it.
 - **Ready sections**: finished sections to add to yours, and the ones you keep to use them with another PC.
-- **Sections → Previous designs**: the last five are kept by themselves.
+- **Restore**: the base design or one of the three before, which are kept by themselves. You see each section as it is and as it would be, and you can restore just one.
 - **Buttons**: add apps installed on the computer. Commands and shortcuts are only created on the PC.
 
 To sort things quickly, hold a button or the icons at the bottom, drag and tap **Done**.
 
-After some minutes without a touch the **rest screen** appears, a large clock on black. Change the time in **Settings → General**.
+After some minutes without a touch the **rest screen** appears, a large clock on black. Change the time in the settings, under **General**.
 
 A **stack** keeps up to 8 widgets in the same place. On the panel you go through them by swiping up or down, or with the dots on the right, and they can also change by themselves every 15, 30 or 60 seconds.
 
@@ -319,17 +355,19 @@ Each section has **Fit to screen**, on from the start: if its widgets don't fit,
 
 On the PC changes are saved by themselves and show at once on the connected devices. On the phone they are kept when you tap **Save**. A section without widgets for a kind of device doesn't appear on it.
 
-Tap a widget to choose its chart and its colours. Those of the PC, the network, and the AI limits and usage can be a bar, a ring, a line, a number, an area or heat, depending on the widget; also from the phone's editor, with **Chart**. At the top you can choose a device and give it its own design and theme; the others follow everyone's design.
+Tap a widget to choose its style and its colours. Those of the PC, the network, and the AI limits and usage can be a bar, a ring, a line, a number, an area or heat, depending on the widget; also from the phone's editor, under **Style**. At the top you can choose a device and give it its own design and theme; the others follow everyone's design.
 
 If you connect by command, under **Design for** you choose, as in folders, a **system** (Windows, Mac or Linux) or a **computer** instead of a device. The panel shows that computer's own design; if it has none, its system's; and if there is none either, everyone's. Each new design starts as a copy of another, and going from one computer to another changes the sections too.
 
-In **Settings → Themes** or on the phone, **Create theme** makes one with a solid or blurred background or from a picture of yours, with its colours, corners and text size; the pencil on each theme edits it. A smaller copy of the picture is kept on your Phone Deck and is not uploaded anywhere. You see them on the panels while you edit. **Export** saves a `.deskpilot-theme.json` file to share, and **Import theme** loads it.
+In **Themes**, on the PC or on the phone, **Create theme** makes one with a solid or blurred background or from a picture of yours, with its colours, corners and text size; the pencil on each theme edits it. A smaller copy of the picture is kept on your Phone Deck and is not uploaded anywhere. You see them on the panels while you edit. **Export** saves a `.deskpilot-theme.json` file to share, and **Import theme** loads it. The **Song** theme takes the colours of the cover of what is playing.
+
+In the game widgets, the **Pictures** tab of **Customize** gives each game a picture of yours: on the PC you drag it, paste it or choose it. It is kept on your Phone Deck, every panel shows it, and it goes in the backup.
 
 ## Calendar
 
 <p align="center"><img src="docs/images/meetings.png" width="640" alt="The next meeting, with the button to join, and the calendar"></p>
 
-In **Settings → Calendar** you paste the secret iCal address of each calendar (Google, Outlook or iCloud) and give it a name and a colour. The **Month calendar** widget shows the month with a dot for each calendar on every day with events; tap a day to see its events.
+In the PC's settings, touch a calendar widget and **Add calendar**: there you paste the secret iCal address of each calendar (Google, Outlook or iCloud) and give it a name and a colour. The **Month calendar** widget shows the month with a dot for each calendar on every day with events; tap a day to see its events.
 
 If an event has a link from Meet, Teams, Zoom, Webex, Whereby or Jitsi, **Join** appears and opens it on the PC. The panel only sends which event you tapped: the link comes from the calendar kept on the PC.
 
@@ -337,7 +375,7 @@ It is read-only. Phone Deck checks each address every 15 minutes while a panel i
 
 ## AI
 
-Everything is turned on in **Settings → AI**.
+Everything is turned on in the PC's settings: touch an AI widget or search for **AI** at the top.
 
 - **Claude's limits:** asked from `claude` (2.1.273 or later) with the account you are signed in to in the terminal. Phone Deck doesn't read your credentials.
 - **Sessions and permissions:** **Connect** adds hooks to `~/.claude/settings.json` and leaves a copy in `settings.json.deskpilot-backup`. Disconnect before moving or deleting Phone Deck.
@@ -349,12 +387,12 @@ Everything is turned on in **Settings → AI**.
 - **Permissions:** they only wait while a panel is open, and for 2 minutes at most. If a request doesn't fit whole on the panel, it can only be denied.
 - **Codex:** read from the logs in `~/.codex`.
 - **GitHub and Copilot:** they use a read-only token or, without one, the `gh` account. Copilot's limit is that of the plan you choose.
-- **Meetings:** shows the next meeting in your calendar, tells you 5 minutes before (change it in Settings → Alerts) and opens it on the PC: it pauses the music and lowers the other programs until you hang up. During the call there are buttons for the microphone, camera, hand and hanging up in Meet, Teams and Zoom, with each app's shortcuts: its window comes to the front for a moment. Zoom asks you to confirm on the PC when hanging up, and Teams in the browser has no camera shortcut. Notes are saved with the name of the meeting.
-- **Alerts outside the app:** with the phone locked or in another app, alerts from Claude, the PC and meetings arrive as Android notifications. You can allow, deny, choose an answer or join the meeting from the notification; with the phone locked, Android asks you to unlock it first. A command or change that doesn't fit whole, and plans, can only be opened. They are the same alerts chosen in Settings → Alerts and are turned off in the app (swipe from the top edge → "Alerts outside the app"). Meanwhile the phone stays connected, which uses a little more battery.
+- **Meetings:** shows the next meeting in your calendar, tells you 5 minutes before (change it in the settings, under **Alerts**) and opens it on the PC: it pauses the music and lowers the other programs until you hang up. During the call there are buttons for the microphone, camera, hand and hanging up in Meet, Teams and Zoom, with each app's shortcuts: its window comes to the front for a moment. Zoom asks you to confirm on the PC when hanging up, and Teams in the browser has no camera shortcut. Notes are saved with the name of the meeting.
+- **Alerts outside the app:** with the phone locked or in another app, alerts from Claude, the PC and meetings arrive as Android notifications. You can allow, deny, choose an answer or join the meeting from the notification; with the phone locked, Android asks you to unlock it first. A command or change that doesn't fit whole, and plans, can only be opened. They are the same alerts chosen under **Alerts** and are turned off in the app (swipe from the top edge → "Alerts outside the app"). Meanwhile the phone stays connected, which uses a little more battery.
 
 ## Internet connections
 
-**New version notice:** every 6 hours it asks GitHub for the latest version, without sending any of your data. A window comes up only once with what changes, and then a small button stays. In the Android app it downloads right there, checks that it is the published file with the same signature, and Android asks you to confirm before installing. On the PC it opens the download page. It comes turned on, nothing installs by itself, and it is turned off in **Settings → General**, where the **Check for updates** button is too.
+**New version notice:** every 6 hours it asks GitHub for the latest version, without sending any of your data. A window comes up only once with what changes, and then a small button stays. In the Android app it downloads right there, checks that it is the published file with the same signature, and Android asks you to confirm before installing. On the PC it opens the download page. It comes turned on, nothing installs by itself, and it is turned off in the settings, where the **Check for updates** button is too.
 
 **Pictures of games:** when a game’s store gives no picture, Steam is asked with the name of the game, or its official page is read. Nothing else is sent.
 

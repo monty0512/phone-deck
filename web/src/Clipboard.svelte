@@ -71,6 +71,9 @@
 </div>
 
 <style>
+  .primary :global(svg) { flex: none; }
+  @container cell (max-width: 13rem) and (max-height: 9rem) { .list { display: none; } .primary { margin-top: auto; } }
+  @container cell (max-width: 13rem) { .primary { font-size: .82rem; line-height: 1.15; padding-inline: 8px; } }
   .paste { display: flex; flex-direction: column; gap: 8px; }
   .paste .chips { justify-content: flex-end; }
   textarea { width: 100%; resize: none; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); background: var(--bg); color: var(--text); padding: 8px 10px; font: inherit; }

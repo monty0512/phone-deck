@@ -4,7 +4,7 @@
   import Grid from '@tabler/icons-svelte/icons/layout-grid-add';
   import Palette from '@tabler/icons-svelte/icons/palette';
   import Wand from '@tabler/icons-svelte/icons/wand';
-  import Back from '@tabler/icons-svelte/icons/history';
+  import Back from '@tabler/icons-svelte/icons/restore';
   import Gear from '@tabler/icons-svelte/icons/settings';
   import Pages from '@tabler/icons-svelte/icons/stack-2';
   import type { Settings } from '../../shared/types.ts';
@@ -17,7 +17,7 @@
   let { settings, pages, alone = false, t }: Props = $props();
   const cards = $derived([
     ['themes', 'themes', Palette, themeName(settings, t)], ['pages', 'pagesTitle', Pages, t('pagesCount', { n: String(pages) })],
-    ['buttons', 'buttons', Grid, t('configButtons')], ...(alone ? [['designs', 'aloneDesigns', Wand, t('aloneDesignsHelp')]] : []), ['settings', 'general', Gear, t('configSettings')], ...(alone ? [['before', 'aloneBack', Back, t('aloneBackHelp')]] : []),
+    ['buttons', 'buttons', Grid, t('configButtons')], ...(alone ? [['designs', 'aloneDesigns', Wand, t('aloneDesignsHelp')]] : []), ['settings', 'config', Gear, t('configSettings')], ...(alone ? [['before', 'rsGo', Back, t('aloneBackHelp')]] : []),
   ] as [Tool, Key, typeof Gear, string][]);
 </script>
 

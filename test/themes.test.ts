@@ -12,7 +12,7 @@ import type { CustomTheme } from '../shared/types.ts';
 import { reads, solids } from '../web/src/blur.ts';
 import { accentsFor, behind, fromPicture, tonesOf } from '../web/src/palette.ts';
 import { readTheme, writeTheme } from '../web/src/themefile.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`', shots = process.env.SHOTS;
@@ -69,9 +69,9 @@ test('a backup carries the pictures of its themes and puts them back first', () 
 
 const pages: Page[] = [{ id: 'one', name: 'Uno', fine: true, tablet: [{ ...place('a', 'vitals', 4, 4), h: 4 }, { ...place('b', 'media', 4, 4), h: 4 }], phone: [{ ...place('a', 'vitals', 4, 4), h: 2 }, { ...place('b', 'media', 4, 4), h: 2 }, { ...place('c', 'clock', 2, 2), h: 2 }, { ...place('d', 'weather', 2, 2), h: 2 }, { ...place('e', 'volume', 2, 2), h: 2 }] }];
 
-for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) test(`themes on the phone, ${size.join(' × ')}`, { skip, timeout: 60_000 }, async () => {
+for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) test(`themes on the phone, ${size.join(' × ')}`, { skip, timeout: 60_000 * patience }, async () => {
   const pc = await demo(), p = await openPage('');
-  const until = async (what: string) => { for (let i = 0; i < 80; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 80 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(80); } throw new Error(`never: ${what}`); };
   const click = async (css: string) => { await until(`document.querySelector(${JSON.stringify(css)})`); await p.run(`document.querySelector(${JSON.stringify(css)}).click()`); await p.wait(120); };
   const shot = async (name: string) => { if (shots) fs.writeFileSync(`${shots}/theme-${name}-${size[0]}.png`, await p.picture()); };
   const whole = async (name: string) => assert.deepEqual(await p.run(`(()=>{const b=document.querySelector('.pop').getBoundingClientRect();return [...document.querySelectorAll('.pop button,.pop input:not([hidden])')].filter(e=>!e.closest('.inks, .seen')).filter(e=>{const r=e.getBoundingClientRect();return r.left<b.left-1||r.right>b.right+1}).map(e=>e.className+e.textContent.trim())})()`), [], name);
@@ -79,16 +79,18 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
   try {
     pc.sets({ lang: 'es', theme: 'midnight', themes: [] }); pc.show(pages); await p.size(...size); await p.open(pc.url); await until("document.querySelectorAll('.pager article.cell').length");
     await p.run("dispatchEvent(new CustomEvent('config-open',{detail:'themes'}))"); await until("document.querySelector('.grid-themes .new')"); await p.wait(200); await shot('all');
-    assert.equal(await p.run("document.querySelectorAll('.new').length"), 1); assert.equal(await p.run("document.querySelector('.grid-themes').firstElementChild.className.startsWith('new')"), true);
+    assert.equal(await p.run("document.querySelectorAll('.new').length"), 1); assert.equal(await p.run("[...document.querySelector('.grid-themes').children].slice(0,2).map(e=>e.dataset.sort??e.className.split(' ')[0]).join()"), 'cover,new');
+    // One kind at a time.
+    await click('[data-tab=kindLight]'); assert.deepEqual(await p.run("[...document.querySelectorAll('.theme')].map(e=>e.dataset.sort)"), ['light', 'cream', 'pastel']); await click('[data-tab=all]');
     assert.equal(await p.run("document.querySelectorAll('.theme').length === document.querySelectorAll('.theme .edit').length"), true);
     // From nothing: blurred first, then plain, and back to what it was.
     await click('.new'); await until("document.querySelector('.theme-maker .fit .cell')"); await p.wait(200); await shot('blur'); await whole('blur');
     const tints = () => p.run<string>("getComputedStyle(document.querySelector('.theme-maker .fit')).backgroundImage"), was = await tints();
-    await click('[data-kind=solid]'); await p.wait(80); await shot('solid'); await whole('solid'); assert.equal(await tints(), 'none');
+    await click('.theme-maker [data-tab=solid]'); await p.wait(80); await shot('solid'); await whole('solid'); assert.equal(await tints(), 'none');
     await click('[data-part="0"]'); await click('.tints .ink:nth-child(5)'); assert.equal(await p.run("getComputedStyle(document.querySelector('.theme-maker .fit')).backgroundColor"), 'rgb(7, 26, 38)');
-    await click('[data-kind=blur]'); assert.equal(await tints(), was);
+    await click('.theme-maker [data-tab=blur]'); assert.equal(await tints(), was);
     // From a picture.
-    await click('[data-kind=photo]'); await shot('empty'); await whole('empty');
+    await click('.theme-maker [data-tab=photo]'); await shot('empty'); await whole('empty');
     await p.run("(async()=>{const c=document.createElement('canvas');c.width=1600;c.height=900;const g=c.getContext('2d');const s=g.createLinearGradient(0,0,0,900);s.addColorStop(0,'#1b2a5c');s.addColorStop(.55,'#d9683f');s.addColorStop(.7,'#f7c873');s.addColorStop(.71,'#16324a');s.addColorStop(1,'#081826');g.fillStyle=s;g.fillRect(0,0,1600,900);g.fillStyle='#ffe9b8';g.beginPath();g.arc(1050,520,90,0,7);g.fill();const b=await new Promise(r=>c.toBlob(r,'image/jpeg'));const d=new DataTransfer();d.items.add(new File([b],'mar.jpg',{type:'image/jpeg'}));const i=document.querySelector('.theme-maker input[accept^=image]');i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}))})()");
     await until("getComputedStyle(document.querySelector('.theme-maker .fit')).backgroundImage.startsWith('url(\"data:image/jpeg')"); await p.wait(250); await shot('photo'); await whole('photo');
     assert.ok(await p.run("document.querySelectorAll('.tints .ink').length >= 3"));
@@ -104,7 +106,7 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
     await p.run("dispatchEvent(new CustomEvent('config-open',{detail:'themes'}))"); await click('.theme.on .edit'); await until("document.querySelector('.pop .title')?.value === 'Mar'"); await click('.pop .close');
     await click('[data-sort=light] .edit'); await until("document.querySelector('.theme-maker')"); await p.wait(150); await shot('copy'); await click('.pop .keep'); await until("!document.querySelector('.theme-maker')");
     const next = sent().themes; assert.equal(next.length, 2); assert.equal(next[1].name, 'Claro 2'); assert.equal(next[1].bg, '#eef0f4');
-    pc.sets({ themes: next }); await until("document.querySelectorAll('.grid-themes:first-child .theme').length === 2");
+    pc.sets({ themes: next }); await click('[data-tab=mine]'); await until("document.querySelectorAll('.theme').length === 2");
     await click('.theme.on .edit'); await click('.pop .gone'); await click('.pop .gone'); await until("!document.querySelector('.theme-maker')"); assert.deepEqual(sent().themes.map((x: CustomTheme) => x.name), ['Claro 2']);
     assert.deepEqual(p.errors, []);
   } finally { await p.stop(); pc.stop(); }

@@ -62,7 +62,7 @@
     const x = Math.sign(d) * (a * step - a * a * 3 + Math.min(1, a) * (named ? Math.max(0, tag / 2 - 20) : 0));
     // Those that come round appear at one end as they leave by the other.
     const [low, high] = lap(pages.length), ends = Math.min(1, (d - low) / .5, (high - d) / .5, a > 6 ? 0 : 1, (room / 2 - 12 - Math.abs(x)) / 12);
-    return { x, y: 0, size: a < 1 ? most - (most - .86) * a : Math.max(.66, 1 - a * .14), seen: Math.max(0, ends) * (a < 1 ? 1 - .22 * a : Math.max(.45, 1 - .22 * a)), near: a < .5 };
+    return { x, y: 0, size: a < 1 ? most - (most - 1.08) * a : Math.max(.92, 1.14 - a * .06), seen: Math.max(0, ends) * (a < 1 ? 1 - .1 * a : Math.max(.72, 1 - .1 * a)), near: a < .5 };
   }));
 
   // ---- Held for a moment, one comes loose and the others make room ----
@@ -186,9 +186,9 @@
     {#each pages as p, i (p.id)}
       {@const Icon = pageIcon(p, form)}
       {@const s = places[i]}
-      <button aria-label={i === current && more ? t('pageMenu', { name: pageName(p, t) }) : pageName(p, t)} aria-current={i === current ? 'page' : undefined} class:near={s.near} class:held={held?.from === i && !held.still} class:gone={loose && held?.from === i} class:away={s.seen < .02}
+      <button data-goes={p.id} aria-label={i === current && more ? t('pageMenu', { name: pageName(p, t) }) : pageName(p, t)} aria-current={i === current ? 'page' : undefined} class:near={s.near} class:held={held?.from === i && !held.still} class:gone={loose && held?.from === i} class:away={s.seen < .02}
         style="transform:translate(calc(-50% + {s.x.toFixed(1)}px),{s.y}px);opacity:{loose && held?.from === i ? 0 : s.seen.toFixed(2)};--size:{s.size.toFixed(3)};z-index:{Math.round(s.size * 10)}" onclick={() => tap(i)}>
-        <Icon size="1.15em" />
+        <Icon size="1.3em" />
         {#if named && i === current && !held && !turning}<span class="called" bind:offsetWidth={null, (w) => (tag = (w ?? 0) + 44)}>{pageName(p, t)}{#if more}<Dots size="1.1em" />{/if}</span>{/if}
       </button>
     {/each}
@@ -206,11 +206,11 @@
   .plus.plus { position: absolute; left: auto; right: 10px; top: 3px; width: 38px; height: 38px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
   .editing .row { margin: 0 46px; }
   .row { position: relative; flex: 1; min-width: 0; align-self: stretch; touch-action: none; }
-  button { position: absolute; left: 50%; top: 0; bottom: 0; box-sizing: border-box; min-width: 44px; padding: 0; border: 0; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; font: inherit; }
+  button { position: absolute; left: 50%; top: 0; bottom: 0; box-sizing: border-box; min-width: 44px; padding: 0; border: 0; background: none; color: color-mix(in srgb, var(--text) 78%, var(--muted)); display: flex; align-items: center; justify-content: center; font: inherit; }
   .row > button > :global(svg:first-child) { flex: none; transform: scale(var(--size, 1)); }
   /* The touch area reaches a little above the icons. */
   .row > button::before { content: ''; position: absolute; inset: -8px 0 0; }
-  .near { color: var(--accent); }
+  .row > .near { color: var(--accent); }
   .away { visibility: hidden; }
   .glide > button { transition: transform .16s, opacity .16s; }
   .glide > button > :global(svg:first-child) { transition: transform .16s; }

@@ -13,7 +13,7 @@ export function preview(live: Live): Live {
   if (!made || live.sample) return live;
   const m = made, x = m.snapshot(), s = live.snap ?? x, ai = live.ai;
   return {
-    settings: live.settings, pages: live.pages, groups: live.groups, notices: [], history: live.history, received: live.received, sample: null, timer: live.timer,
+    settings: live.settings, pages: live.pages, groups: live.groups, notices: [], history: live.history.fps.length > 30 ? live.history : { ...live.history, fps: Array.from({ length: 180 }, (_, i) => 112 + 9 * Math.sin(i / 7) + 5 * Math.sin(i / 2.3) - (i % 53 === 40 ? 30 : 0)) }, received: live.received, sample: null, timer: live.timer,
     snap: { ...s, media: s.media ?? { ...x.media!, cover: null }, weather: s.weather ?? x.weather, audio: s.audio ?? x.audio, game: s.game ?? x.game, fps: s.fps?.value != null ? s.fps : x.fps, gpu: s.gpu ?? x.gpu, net: s.net ?? x.net, ping: s.ping ?? x.ping, obs: s.obs?.connected ? s.obs : x.obs, levels: s.levels ?? x.levels, disks: s.disks.length ? s.disks : x.disks },
     ai: ai ? { ...m.ai, ...ai, on: m.ai.on, claude: ai.claude?.quotas.length ? ai.claude : m.ai.claude, codex: ai.codex?.quotas.length ? ai.codex : m.ai.codex, copilot: ai.copilot?.quotas.length ? ai.copilot : m.ai.copilot, github: ai.github && !ai.github.problem ? ai.github : m.ai.github, sessions: ai.sessions.length ? ai.sessions : m.ai.sessions } : m.ai,
     calendar: live.calendar?.events.length ? live.calendar : m.calendar, notes: live.notes.length ? live.notes : m.notes, profiles: live.profiles.list.length ? live.profiles : m.profiles,

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Ball from '@tabler/icons-svelte/icons/ball-football';
   import AppIcon from '@tabler/icons-svelte/icons/apps';
   import File from '@tabler/icons-svelte/icons/file';
   import Folder from '@tabler/icons-svelte/icons/folder';
@@ -7,17 +8,19 @@
   import World from '@tabler/icons-svelte/icons/world';
   import { onMount } from 'svelte';
   import { findApps, webSearch, type FoundApp, type FoundFile } from '../../shared/search.ts';
+  import type { Fan } from '../../shared/fans.ts';
   import type { Lang } from '../../shared/types.ts';
   import { api } from './api.ts';
   import { canListen, listen } from './dictation.ts';
+  import { openSports } from './fans.svelte.ts';
   import { bytes } from './format.ts';
   import type { Key, T } from './i18n.ts';
   import { openOnPc } from './net.ts';
   import Popup from './Popup.svelte';
 
   /** Finds an app, a file or something on the web, and opens it on the PC. */
-  interface Props { lang: Lang; t: T; say: (text: string) => void; onclose: () => void }
-  let { lang, t, say, onclose }: Props = $props();
+  interface Props { lang: Lang; fans: Fan[]; t: T; say: (text: string) => void; onclose: () => void }
+  let { lang, fans, t, say, onclose }: Props = $props();
 
   type Kind = 'all' | 'apps' | 'files' | 'web';
   const kinds: [Kind, Key][] = [['all', 'searchAll'], ['apps', 'searchApps'], ['files', 'searchFiles'], ['web', 'searchWeb']];
@@ -39,6 +42,13 @@
 
   const q = $derived(query.trim());
   const foundApps = $derived(kind === 'files' || kind === 'web' ? [] : findApps(apps ?? [], q, kind === 'all' ? 4 : 30));
+  /** Sports and whoever is followed open here, on the phone, and not on the PC. */
+  const simple = (x: string) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const sports = $derived.by(() => {
+    const x = simple(q);
+    if (x.length < 3 || kind !== 'all') return [];
+    return [...(['deportes', 'sports', simple(t('spTeams'))].some((w) => w.startsWith(x)) ? [{ id: '', name: t('w_sports') }] : []), ...fans.filter((f) => simple(f.name).includes(x)).slice(0, 3).map((f) => ({ id: f.id, name: f.name }))];
+  });
   const wantFiles = $derived(q.length >= 2 && (kind === 'all' || kind === 'files'));
   const foundFiles = $derived(wantFiles && filesFor === q ? (files ?? []).slice(0, kind === 'all' ? 6 : 20) : []);
   const searching = $derived((wantFiles && filesFor !== q) || (!apps && !!q && kind !== 'files' && kind !== 'web'));
@@ -72,7 +82,8 @@
   }
   function enter() {
     box?.blur();
-    if (kind !== 'web' && foundApps[0]) void openApp(foundApps[0]);
+    if (sports[0]) { onclose(); openSports(sports[0].id ? { fan: sports[0].id } : {}); }
+    else if (kind !== 'web' && foundApps[0]) void openApp(foundApps[0]);
     else if (kind !== 'web' && foundFiles[0]) void openFile(foundFiles[0]);
     else if (kind === 'web' || (kind === 'all' && !searching)) void web();
   }
@@ -91,6 +102,9 @@
   </form>
   <div class="chips">{#each kinds as [id, label] (id)}<button aria-pressed={kind === id} onclick={() => (kind = id)}>{t(label)}</button>{/each}</div>
   <div class="found">
+    {#each sports as s (s.id)}
+      <button class="hit" data-sports={s.id} onclick={() => { onclose(); openSports(s.id ? { fan: s.id } : {}); }}><span class="pic"><Ball size="1.4em" /></span><span class="about"><b>{s.name}</b><small>{t('spOnPhone')}</small></span><span class="go">{t('spOpenHere')}</span></button>
+    {/each}
     {#each foundApps as a (a.target)}
       <button class="hit" disabled={busy === a.target} onclick={() => openApp(a)}>
         <span class="pic">{#if noIcon[a.target]}<AppIcon size="1.4em" />{:else}<img src="/api/search/icon?target={encodeURIComponent(a.target)}" alt="" onerror={() => (noIcon[a.target] = true)} />{/if}</span>
@@ -109,7 +123,7 @@
     {#if !q}<p>{t('searchStart')}</p>
     {:else if searching}<p role="status">{t('searchBusy')}</p>
     {:else if wantFiles && files === null}<p>{t('searchNoIndex')}</p>
-    {:else if kind !== 'web' && !foundApps.length && !foundFiles.length}<p>{t('searchNone')}</p>{/if}
+    {:else if kind !== 'web' && !foundApps.length && !foundFiles.length && !sports.length}<p>{t('searchNone')}</p>{/if}
   </div>
 </Popup>
 

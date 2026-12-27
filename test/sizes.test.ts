@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { place, widgetTypes, type Page, type WidgetType } from '../shared/layout.ts';
 import { cellsFor, type CellSize } from '../web/src/cells.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo, drawn } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`';
@@ -54,7 +54,7 @@ const look = `(() => {
   return found;
 })()`;
 
-for (const [width, height] of screens) test(`nothing to touch is cut or covered, at any size, ${width} × ${height}`, { skip, timeout: 240_000 }, async () => {
+for (const [width, height] of screens) test(`nothing to touch is cut or covered, at any size, ${width} × ${height}`, { skip, timeout: 240_000 * patience }, async () => {
   const tablet = Math.min(width, height) >= 600, upright = width < height;
   const pc = await demo();
   pc.shows([{ id: '12', pid: 5, app: 'Mapas', exe: 'maps', title: 'Mapas', min: false, max: false, front: false, screen: '', icon: '' }], (q) => ({ body: drawn(q), about: `1600,900,${'0'.repeat(32)}` }));

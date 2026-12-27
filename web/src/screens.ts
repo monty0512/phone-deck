@@ -1,5 +1,6 @@
 import type { Form, Page, Placed, Spotted } from '../../shared/layout.ts';
 import { isUpright, spanOf, tallOf, type Shape } from './layout.ts';
+import { regain, squeeze, type Piece } from './squeeze.ts';
 
 /**
  * How a page is shown without scrolling and without shrinking the text: each widget keeps the columns
@@ -156,6 +157,10 @@ const listed = (screens: Screen[], list: Placed[], shape: Shape): Placed[] => {
   return all.sort((a, b) => a.at!.s - b.at!.s || a.at!.y - b.at!.y || a.at!.x - b.at!.x);
 };
 
+/** The widgets of a screen as the pieces that make room for each other, and back. */
+const piece = (o: Spot): Piece => ({ id: o.w.id, type: o.w.type, x: o.col - 1, y: o.row - 1, w: o.cols, h: o.rows });
+const unpiece = (all: Piece[], from: Placed[]): Spot[] => all.map((p) => spot(from.find((w) => w.id === p.id)!, [p.x, p.y], p.w, p.h));
+
 /** The page as it is seen now, with every widget held to its place: from here on nothing moves by itself. */
 export function pinned(list: Placed[], shape: Shape, rows: number): Placed[] {
   return listed(drawn(list, shape, rows), list, shape);
@@ -164,7 +169,7 @@ export function pinned(list: Placed[], shape: Shape, rows: number): Placed[] {
 /**
  * A page with `w` put at a cell of a screen, at the size `cols` × `h`; the widgets there make room. They go to the
  * nearest free place; if one has none, the screen is arranged again in the way that moves the least, with `w` there or at a
- * cell close by (`near`: how far it may go for that); and if there is no room at all, they go
+ * cell close by (`near`: how far it may go for that); then they get smaller, and if there is no room even so, they go
  * on to another screen of the page. `list` is `pinned`, with or without `w`.
  */
 export function putAt(list: Placed[], w: Placed, shape: Shape, rows: number, s: number, x: number, y: number, cols: number, h: number, near = 4): Placed[] {
@@ -206,6 +211,8 @@ export function putAt(list: Placed[], w: Placed, shape: Shape, rows: number, s: 
       }
     }
   }
+  const small = done.out.length ? squeeze(others.map(piece), piece(spot(w, [x, y], cols, h)), shape.columns, high, true) : null;
+  if (small) done = { stay: unpiece(regain(others.map(piece), small, shape.columns, high, w.id), [w, ...others.map((o) => o.w)]), out: [] };
   screens[s] = { rows: high, spots: done.stay };
   for (const o of done.out) for (let k = s + 1; ; k++) {
     screens[k] ??= { spots: [], rows: high };
@@ -216,23 +223,30 @@ export function putAt(list: Placed[], w: Placed, shape: Shape, rows: number, s: 
 }
 
 /**
- * A widget at a new size. `list` is how it looks while it grows, on its screen with the others making room. If someone
- * would have to leave that screen, `apart` is what it becomes: everyone stays, and the grown one goes to a screen of its own, right after.
+ * A widget at a new size. The others move and get smaller to make room, and those beside it take what it leaves; `list` is how all that looks. If
+ * they do not fit however small, `apart` is what it becomes: everyone stays, and the grown one goes to a screen of its own, right after.
  */
 export function sized(list: Placed[], w: Placed, shape: Shape, rows: number, s: number, x: number, y: number, cols: number, h: number): { list: Placed[]; apart: Placed[] | null } {
-  const next = putAt(list, w, shape, rows, s, x, y, cols, h, 0), was = drawn(list, shape, rows, true), there = new Set(drawn(next, shape, rows, true)[s].spots.map((o) => o.w.id));
-  if (was[s].spots.every((o) => there.has(o.w.id))) return { list: next, apart: null };
-  const high = was[s].rows, wide = Math.min(cols, shape.columns), tall = Math.min(h, high), clamp = (v: number, most: number) => Math.max(0, Math.min(most, v));
+  const was = drawn(list, shape, rows, true), high = was[s].rows, wide = Math.min(cols, shape.columns), tall = Math.min(h, high), clamp = (v: number, most: number) => Math.max(0, Math.min(most, v));
+  const mine = piece(spot(w, [clamp(x, shape.columns - wide), clamp(y, high - tall)], wide, tall)), before = was[s].spots.map(piece);
+  const fit = squeeze(before.filter((p) => p.id !== w.id), mine, shape.columns, high, true, true);
+  if (fit) return { list: listed(was.map((o, i) => (i === s ? { rows: high, spots: unpiece(regain(before, fit, shape.columns, high, w.id), list) } : o)), list, shape), apart: null };
+  const next = putAt(list, w, shape, rows, s, x, y, cols, h, 0);
   const screens = was.map((o) => ({ ...o, spots: o.spots.filter((v) => v.w.id !== w.id) }));
-  screens.splice(s + 1, 0, { rows: high, spots: [spot(w, [clamp(x, shape.columns - wide), clamp(y, high - tall)], wide, tall)] });
+  screens.splice(s + 1, 0, { rows: high, spots: unpiece([mine], [w]) });
   return { list: next, apart: listed(screens, list, shape) };
 }
 
-/** A page with one more widget, in the first free place of the screen in view, or of the ones after it, or before, or a new one. */
+/** A page with one more widget: in the first free place of the screen in view; with none, the others there get smaller and it goes in; and if they cannot, on the screens after it, or before, or a new one. */
 export function putFree(list: Placed[], w: Placed, shape: Shape, rows: number, s: number): Placed[] {
   const held = pinned(list, shape, rows), screens = drawn(held, shape, rows, true), high = screens[0]?.rows ?? rows;
   const cols = spanOf(w, shape), h = Math.min(tallOf(w, shape), high);
   const order = [...screens.keys()].sort((a, b) => Number(a < s) - Number(b < s) || a - b);
+  const full = screens[s];
+  if (full && !new Board(shape.columns, high, full.spots).first(cols, h)) {
+    const before = full.spots.map(piece), fit = squeeze(before, piece(spot(w, [0, 0], cols, h)), shape.columns, high, false);
+    if (fit) return listed(screens.map((o, i) => (i === s ? { rows: high, spots: unpiece(regain(before, fit, shape.columns, high, ''), [...held, w]) } : o)), [...held, w], shape);
+  }
   for (const k of order) { const xy = new Board(shape.columns, high, screens[k].spots).first(cols, h); if (xy) return putAt(held, w, shape, rows, k, ...xy, cols, h); }
   return putAt(held, w, shape, rows, screens.length, 0, 0, cols, h);
 }

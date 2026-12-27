@@ -14,7 +14,7 @@ export interface Backup {
   designs: { id: string; name: string; pages: Page[] | null; theme: string }[];
   /** Pages kept to add them again; not in the older ones. */
   kept?: Page[];
-  /** The pictures its themes use, by name. */
+  /** The pictures its themes and its games use, by name. */
   pictures?: Record<string, string>;
 }
 /** The backup that keeps itself: whether it is on, when it was last written, and whether it could not be. */
@@ -59,7 +59,9 @@ export type Change = [method: string, path: string, body: unknown];
 const restoreDesigns = (b: Backup, now: Design[]): Change[] => {
   const put = b.designs.filter((d) => d.pages && /^(windows|mac|linux|pc-[0-9a-f]{12})$/.test(d.id));
   const path = (id: string, name: string) => `/api/admin/pages?device=${encodeURIComponent(id)}${id.startsWith('pc-') ? `&name=${encodeURIComponent(name)}` : ''}`;
-  return [...put.map((d): Change => ['PUT', path(d.id, d.name), d.pages]), ...now.filter((d) => d.pages && !put.some((x) => x.id === d.id)).map((d): Change => ['PUT', path(d.id, ''), null])];
+  // A PC shows only its own design: without one in the backup it gets the one it would have shown.
+  const shown = (d: Design) => (d.id.startsWith('pc-') ? put.find((x) => x.id === d.system)?.pages ?? b.pages : null);
+  return [...put.map((d): Change => ['PUT', path(d.id, d.name), d.pages]), ...now.filter((d) => d.pages && !put.some((x) => x.id === d.id)).map((d): Change => ['PUT', path(d.id, d.id.startsWith('pc-') ? d.name : ''), shown(d)])];
 };
 
 /** What to send to leave everything as the backup says. Secrets that are still on this Phone Deck stay. */
@@ -74,7 +76,7 @@ export function restoreSteps(b: Backup, now: State): Change[] {
   // A newer Phone Deck may have saved settings this one does not have.
   const settings = Object.fromEntries(Object.entries(b.settings).filter(([k]) => k in now.settings).map(([k, v]) => [k, k === 'alerts' ? fullAlerts(v) : v]));
   return [
-    // The same picture gets the same name, so its themes find it.
+    // The same picture gets the same name, so its themes and its games find it.
     ...Object.values(b.pictures ?? {}).map((data): Change => ['POST', '/api/pictures', { data }]),
     ['PATCH', '/api/admin/settings', settings], ['PUT', '/api/admin/control', control], ['PUT', '/api/admin/pages', b.pages],
     ['POST', '/api/profiles', { list: b.profiles }], ['PUT', '/api/parcels', b.parcels],

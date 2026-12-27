@@ -1,6 +1,6 @@
 /** An invented computer that serves the built panel, for looking at it without any real one: everything in it is made up. */
 import { createHash } from 'node:crypto';
-import { ownSettings } from '../shared/designs.ts';
+import { ownSettings, remember, type Before } from '../shared/designs.ts';
 import { areFans } from '../shared/fans.ts';
 import fs from 'node:fs';
 import http, { type ServerResponse } from 'node:http';
@@ -11,12 +11,18 @@ import { defaultAlerts } from '../shared/alerts.ts';
 import { defaultAutoPages } from '../shared/autopages.ts';
 import { homePage, type Page } from '../shared/layout.ts';
 import { readyGroup } from '../shared/readygroups.ts';
+import { readParcels, type Parcel } from '../shared/packages.ts';
+import { isGameArt } from '../shared/pictures.ts';
+import { defaultQuiet } from '../shared/quiet.ts';
 import { invent } from '../web/src/sample.ts';
+import { sampleHouse } from '../web/src/samplehouse.ts';
 
 const web = path.resolve(import.meta.dirname, '..', 'web', 'dist');
 export const built = fs.existsSync(path.join(web, 'index.html'));
+/** What the real page may show and reach, so that a picture it would refuse is refused here too. */
+const policy = /'Content-Security-Policy': "(default-src 'self'[^"]*)"/.exec(fs.readFileSync(path.resolve(import.meta.dirname, '..', 'agent', 'server.ts'), 'utf8'))![1];
 const usual = { lang: 'es', dayTheme: 'light', nightTheme: 'midnight', hiddenThemes: [], rest: 0, theme: 'midnight', themes: [], accent: '', corners: 'round', textSize: 'normal', autoTheme: false, units: 'C', city: { name: 'Madrid', lat: 40.4, lon: -3.7 },
-  ping: true, allowKill: true, vibrate: false, updates: false, market: ['DEMO'], notify: [], alerts: defaultAlerts(), autoPages: defaultAutoPages(), fans: [] };
+  ping: true, allowKill: true, vibrate: false, score: true, updates: false, market: ['DEMO'], notify: [], alerts: defaultAlerts(), autoPages: defaultAutoPages(), fans: [], quiet: defaultQuiet(), house: [], gameArt: {} };
 const b = (id: string, name: string, icon: string, color: string) => ({ id, name, icon, color, confirm: false, image: '' });
 const groupsIn = (lang: 'es' | 'en') => {
   const s = (es: string, en: string) => (lang === 'es' ? es : en);
@@ -29,6 +35,8 @@ const groupsIn = (lang: 'es' | 'en') => {
   }
   return groups;
 };
+/** Invented covers of other colours, by the name `media.cover` gives. */
+const covers: Record<string, [string, string, string]> = { white: ['#ffffff', '#f1efe8', '#e8eef2'], grey: ['#151515', '#8a8a8a', '#dedede'], loud: ['#ff3b1f', '#ffe14a', '#13a8ff'] };
 const cover = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'web', 'public', 'sample.svg'));
 const types: Record<string, string> = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', html: 'text/html', webmanifest: 'application/json', woff2: 'font/woff2' };
 
@@ -46,6 +54,7 @@ export function drawn(p: { x: number; y: number; w: number; h: number; px: numbe
 }
 
 export async function demo(port = 0, lang: 'es' | 'en' = 'es') {
+  const house = sampleHouse(lang === 'es');
   const { ai, calendar, profiles, notes, snapshot, answers: api } = invent(lang), groups = groupsIn(lang), settings = { ...usual, lang };
   let shown = groups;
   let pages: Page[] = [homePage()];
@@ -53,6 +62,8 @@ export async function demo(port = 0, lang: 'es' | 'en' = 'es') {
   let patch: Record<string, unknown> = {};
   let without: { design: string; designs: unknown[]; pc: string; pcs: { id: string; name: string; system: string; at: number }[] } | null = null;
   const asked: string[] = [];
+  let before: Before[] = [];
+  let parcels = api['/api/parcels']!(new URLSearchParams()) as Parcel[];
   /** Pages kept to add them again. */
   let kept: Page[] = [];
   /** What a public page or picture answers; without `body`, the invented cover. */
@@ -81,7 +92,7 @@ export async function demo(port = 0, lang: 'es' | 'en' = 'es') {
     }
     if (url.pathname === '/api/fetch' && internet) {
       const image = url.searchParams.get('kind') === 'image';
-      void Promise.resolve(internet(url.searchParams.get('url')!, image)).then((r) => res.writeHead(200, { 'Content-Type': image ? types.svg : 'text/xml', ...r?.head }).end(r?.body ?? cover), () => res.writeHead(502).end());
+      void Promise.resolve().then(() => internet!(url.searchParams.get('url')!, image)).then((r) => res.writeHead(200, { 'Content-Type': image ? types.svg : 'text/xml', ...r?.head }).end(r?.body ?? cover), () => res.writeHead(502).end());
       return;
     }
     if (games && url.pathname === '/api/games/cover') { const c = games.cover(url.searchParams.get('id')!); if (c) res.writeHead(200, { 'Content-Type': c.type }).end(c.body); else res.writeHead(404).end(); return; }
@@ -91,8 +102,9 @@ export async function demo(port = 0, lang: 'es' | 'en' = 'es') {
       return;
     }
     // Its screen, which the panel measures by itself.
+    if (url.pathname === '/api/edit/before') { res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ list: before })); return; }
     if (url.pathname === '/api/edit/screen') { req.resume(); res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true}'); return; }
-    if (url.pathname === '/api/cover') { res.writeHead(200, { 'Content-Type': types.svg }).end(cover); return; }
+    if (url.pathname === '/api/cover') { const own = covers[url.searchParams.get('v') ?? '']; res.writeHead(200, { 'Content-Type': types.svg }).end(own ? `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="${own[0]}"/><circle cx="90" cy="110" r="80" fill="${own[1]}"/><rect x="150" y="170" width="150" height="130" fill="${own[2]}"/></svg>` : cover); return; }
     if (without && url.pathname.startsWith('/api/')) {
       let text = '';
       req.on('data', (d) => (text += d)).on('end', () => {
@@ -107,23 +119,34 @@ export async function demo(port = 0, lang: 'es' | 'en' = 'es') {
       });
       return;
     }
-    if (admin && url.pathname.startsWith('/api/admin/')) {
+    if (admin && url.pathname.startsWith('/api/admin/') && !url.pathname.startsWith('/api/admin/house')) {
       let text = '';
       req.on('data', (d) => (text += d)).on('end', () => {
         const a = admin!, body = text ? JSON.parse(text) : null, door = url.pathname.slice(11);
         if (req.method !== 'GET' && door !== 'preview') asked.push(`${req.method} ${url.pathname}${url.search} ${text}`);
         if (req.method === 'PATCH' && door === 'settings') a.settings = { ...a.settings, ...body };
-        if (req.method === 'PUT' && door === 'pages') { const whose = url.searchParams.get('device'); if (whose) a.designs = a.designs?.map((d) => (d.id === whose ? { ...d, pages: body } : d)); else a.pages = body; }
-        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(door === 'kept' ? { list: [] } : door === 'pair' ? {} : a));
+        if (req.method === 'PUT' && door === 'pages') { const whose = url.searchParams.get('device') ?? '', now = whose ? a.designs?.find((d) => d.id === whose)?.pages : a.pages; if (now && body && !url.searchParams.has('more')) before = remember(before, whose, now, body, Date.now()); if (whose) a.designs = a.designs?.map((d) => (d.id === whose ? { ...d, pages: body } : d)); else a.pages = body; }
+        if (door === 'name') a.designs = a.designs?.map((d) => (d.id === `pc-${body.id}` ? { ...d, name: body.name } : d));
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(door === 'kept' ? { list: [] } : door === 'before' ? { list: before.filter((b) => b.whose === (url.searchParams.get('device') ?? '')) } : door === 'pair' ? {} : a));
       });
       return;
     }
-    if (url.pathname === '/api/order' || url.pathname === '/api/calendar/join' || (req.method === 'PUT' && url.pathname === '/api/edit/pages') || (req.method === 'PATCH' && url.pathname === '/api/edit/settings')) {
+    if (url.pathname === '/api/ring' || url.pathname === '/api/order' || url.pathname === '/api/calendar/join' || (req.method === 'PUT' && url.pathname === '/api/edit/pages') || (req.method === 'PATCH' && url.pathname === '/api/edit/settings')) {
       let text = '';
       req.on('data', (d) => (text += d)).on('end', () => { // As strict as a real one: only what a panel may change, and favourites as they must be.
-        const patch = url.pathname === '/api/edit/settings' ? JSON.parse(text) : {}, ok = Object.keys(patch).every((k) => ownSettings.includes(k as never)) && (!('fans' in patch) || areFans(patch.fans));
-        if (ok) asked.push(`${req.method} ${url.pathname} ${text}`);
+        const patch = url.pathname === '/api/edit/settings' ? JSON.parse(text) : {}, ok = Object.keys(patch).every((k) => ownSettings.includes(k as never)) && (!('fans' in patch) || areFans(patch.fans)) && (!('gameArt' in patch) || isGameArt(patch.gameArt));
+        if (ok) asked.push(`${req.method} ${url.pathname}${url.search} ${text}`);
         res.writeHead(ok ? 200 : 400, { 'Content-Type': 'application/json' }).end(ok ? '{"ok":true}' : '{"error":"bad-value"}'); });
+      return;
+    }
+    if (url.pathname === '/api/house/camera') { res.writeHead(200, { 'Content-Type': types.svg }).end(cover); return; }
+    if (url.pathname.startsWith('/api/house') || (admin && url.pathname.startsWith('/api/admin/house'))) {
+      let text = '';
+      req.on('data', (d) => (text += d)).on('end', () => {
+        if (req.method !== 'GET') asked.push(`${req.method} ${url.pathname} ${text}`);
+        const said = house(req.method!, url.pathname.replace('/admin/', '/'), text ? JSON.parse(text) : undefined);
+        res.writeHead(said === undefined ? 404 : 200, { 'Content-Type': 'application/json' }).end(JSON.stringify(said ?? { error: 'demo' }));
+      });
       return;
     }
     // The pictures behind themes, as agent/pictures.ts keeps them.
@@ -167,6 +190,11 @@ export async function demo(port = 0, lang: 'es' | 'en' = 'es') {
       req.on('data', (d) => (text += d)).on('end', () => { asked.push(`POST ${url.pathname} ${text}`); res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: sounds!(JSON.parse(text)) })); });
       return;
     }
+    if (url.pathname === '/api/parcels') {
+      let text = '';
+      req.on('data', (d) => (text += d)).on('end', () => { if (req.method === 'PUT') { const next = readParcels(JSON.parse(text)); if (!next) { res.writeHead(400).end('{}'); return; } parcels = next; } res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(parcels)); });
+      return;
+    }
     if (url.pathname.startsWith('/api/')) {
       const f = api[url.pathname];
       if (!f) missing.add(url.pathname);
@@ -175,7 +203,7 @@ export async function demo(port = 0, lang: 'es' | 'en' = 'es') {
     }
     const file = path.join(web, url.pathname === '/' || url.pathname === '/panel' ? 'index.html' : url.pathname === '/settings' ? 'settings.html' : url.pathname);
     if (!file.startsWith(web) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
-    res.writeHead(200, { 'Content-Type': types[file.split('.').pop()!] ?? 'application/octet-stream' }).end(fs.readFileSync(file));
+    res.writeHead(200, { 'Content-Type': types[file.split('.').pop()!] ?? 'application/octet-stream', 'Content-Security-Policy': policy }).end(fs.readFileSync(file));
   });
   const beat = setInterval(() => { if (!without) for (const r of open) say(r, 'snapshot', { ...snapshot(), ...patch }); }, 1000);
   await new Promise<void>((r) => server.listen(port, '127.0.0.1', r));
@@ -183,6 +211,8 @@ export async function demo(port = 0, lang: 'es' | 'en' = 'es') {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/panel`, missing,
     show(next: Page[]) { pages = next; for (const r of open) say(r, 'pages', pages); },
     /** Turns on the settings page, at /settings, with this state over an ordinary one. */
+    /** The designs there were before, for the panel. */
+    had(list: Page[][]) { before = list.map((pages, i) => ({ at: Date.UTC(2026, 11, 20 - i, 15, 30), whose: '', pages })); },
     admin(over: Record<string, unknown>, control: object) {
       admin = { version: '0', autostart: false, settings, connection: { port: 8766, wifi: true, remote: false }, control, pages, ai: { claude: false, codex: false, answers: true, chat: false, tasks: false, github: false, copilotCredits: 0, hasToken: false, hooks: false }, kept: [],
         devices: [], addresses: [], fingerprint: 'AB:CD', androidApp: false, calendar: { feeds: [], weekStart: 1, join: true }, feeds: {}, system: 'windows', ...over } as typeof admin;

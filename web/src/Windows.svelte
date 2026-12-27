@@ -1,29 +1,59 @@
 <script lang="ts">
   import AppWindow from '@tabler/icons-svelte/icons/app-window';
+  import Pin from '@tabler/icons-svelte/icons/pin';
   import Minus from '@tabler/icons-svelte/icons/minus';
   import Maximize from '@tabler/icons-svelte/icons/maximize';
   import Minimize from '@tabler/icons-svelte/icons/arrows-minimize';
   import Swap from '@tabler/icons-svelte/icons/arrows-exchange';
   import X from '@tabler/icons-svelte/icons/x';
   import World from '@tabler/icons-svelte/icons/world';
-  import { onMount } from 'svelte';
   import type { BrowserTab, WindowAction, WindowInfo } from '../../shared/desk.ts';
+  import type { Placed } from '../../shared/layout.ts';
   import { api } from './api.ts';
+  import AppFull from './AppFull.svelte';
+  import AppZone from './AppZone.svelte';
+  import { keep, sourceOf, type View } from './appview.ts';
+  import { everyWidget, savePages } from './edits.ts';
+  import type { Live } from './live.svelte.ts';
+  import LiveApp from './LiveApp.svelte';
   import type { T } from './i18n.ts';
   import { whileSeen } from './seen.ts';
   import { colorFor, gradient } from './tiles.ts';
   import MacPermission from './MacPermission.svelte';
   import './desk.css';
 
-  interface Props { title: string; t: T; act: <R>(path: string, body: object) => Promise<R | null>; say: (text: string) => void }
-  let { title, t, act, say }: Props = $props();
+  /**
+   * The open windows of the PC, one after another. On Windows a touch opens the one in the middle live, on the whole screen, and the pin
+   * keeps it live in the widget itself; elsewhere a touch brings it to the front.
+   */
+  interface Props { w: Placed; live: Live; t: T; act: <R = { ok: boolean }>(path: string, body: object) => Promise<R | null>; say: (text: string) => void }
+  let { w: widget, live, t, act, say }: Props = $props();
+
+  const sees = $derived(/windows/i.test(live.snap?.os ?? 'windows'));
+  // Chosen just now, before the design comes back with it.
+  let chosen = $state<string | null>(null);
+  const pinned = $derived(chosen ?? widget.source);
+  $effect(() => { if (chosen !== null && widget.source === chosen) chosen = null; });
+  async function follow(source: string) {
+    chosen = source;
+    if (!(await savePages(everyWidget(live.kept, (p) => (p.id === widget.id ? { ...p, source } : p))))) { chosen = null; say(t('actionFailed')); }
+  }
+  /** The one seen on the whole screen, and what part of it. */
+  let open = $state.raw<{ id: string; name: string; zone?: boolean } | null>(null), shape = $state({ app: 16 / 9, box: 16 / 9 });
+  function pin(id: string, view: View | null = null) {
+    const x = list?.find((y) => y.id === id);
+    if (!x) return;
+    keep(widget.id, { id: x.id, title: x.title, source: sourceOf(x), view, box: shape.box });
+    open = null;
+    void follow(sourceOf(x));
+  }
 
   let list = $state.raw<WindowInfo[] | null | undefined>(undefined);
   /** A Mac that has not let itself be controlled yet. */
   let denied = $state(false);
   /** Its windows are seen, but not what is in them. */
   let blind = $state(false);
-  const missing = $derived(denied ? 'access' : blind && list?.some((w) => !w.min) ? 'screen' : null);
+  const missing = $derived(sees ? null : denied ? 'access' : blind && list?.some((w) => !w.min) ? 'screen' : null);
   let center = $state(0);
   let tabs = $state.raw<BrowserTab[] | null>(null);
   let shots = $state<Record<string, string>>({});
@@ -36,7 +66,7 @@
 
   async function load() {
     try { const r = await api<{ list: WindowInfo[] | null; problem?: string | null; noPictures?: boolean }>('GET', '/api/windows'); list = r.list; denied = r.problem === 'access'; blind = r.noPictures === true; } catch { return; }
-    requestAnimationFrame(shape);
+    requestAnimationFrame(turn);
     void refreshShots();
     if (win && tabsFor !== win.id) void loadTabs();
   }
@@ -53,23 +83,23 @@
       img.src = url;
     }
   }
-  onMount(() => whileSeen(root!, load, 4000));
+  $effect(() => { if (root) return whileSeen(root, load, 4000); });
 
   /** As on an iPhone: the card in the middle is full size, the ones beside it smaller and dimmer. */
-  function shape() {
+  function turn() {
     frame = 0;
     if (!track) return;
-    const box = track.getBoundingClientRect(), mid = box.left + box.width / 2;
+    const box = track.getBoundingClientRect();
     let best = 0, bestD = Infinity;
     track.querySelectorAll<HTMLElement>('.card').forEach((c, i) => {
-      const r = c.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid), k = Math.min(1, d / (box.width * 0.6));
-      c.style.transform = `scale(${(1 - k * 0.2).toFixed(3)})`;
+      const at = c.offsetLeft - track!.offsetLeft - track!.scrollLeft + c.offsetWidth / 2 - box.width / 2, d = Math.abs(at), k = Math.min(1, d / (box.width * 0.6));
+      c.style.transform = `translateX(${(k * (at < 0 ? 16 : -16)).toFixed(1)}%) scale(${(1 - k * 0.2).toFixed(3)})`;
       c.style.opacity = (1 - k * 0.5).toFixed(2);
       if (d < bestD) { bestD = d; best = i; }
     });
     if (best !== center) { center = best; tabs = null; void loadTabs(); void refreshShots(); }
   }
-  const scrolled = () => { if (!frame) frame = requestAnimationFrame(shape); };
+  const scrolled = () => { if (!frame) frame = requestAnimationFrame(turn); };
 
   let tabsFor = '';
   async function loadTabs() {
@@ -82,12 +112,14 @@
 
   function tap(w: WindowInfo, i: number) {
     if (i !== center) { (track?.querySelectorAll('.card')[i] as HTMLElement)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); return; }
-    void run(w.min ? 'restore' : 'focus');
+    if (!sees) { void run(w.min ? 'restore' : 'focus'); return; }
+    if (w.min) void run('restore');
+    open = { id: w.id, name: w.app };
   }
   async function run(action: WindowAction) {
     const w = win;
     if (!w) return;
-    const r = await act<{ ok: boolean }>('/api/windows', { id: w.id, action });
+    const r = await act<{ ok: boolean }>('/api/windows', { id: open?.id ?? w.id, action });
     if (r && !r.ok) say(t(denied ? 'macAccess' : 'windowGone'));
     else if (r && action === 'focus') say(`✓ ${w.app}`);
     setTimeout(load, 450);
@@ -102,11 +134,22 @@
   }
 </script>
 
-<div class="desk" bind:this={root}>
-  <span class="label">
-    <AppWindow size="1.1em" />{title || t('windows')}
+{#if pinned && sees}<LiveApp w={{ ...widget, source: pinned }} {live} {t} {act} {say} unpin={() => void follow('')} change={(s) => void follow(s)} />
+{:else}
+<div class="desk windows" bind:this={root}>
+  <span class="label top">
+    {#if win?.icon}<img class="icon" src="/api/task-icon?v={win.icon}" alt="" />{:else if win}<span class="icon letter" style:background={gradient(colorFor(win.app))}>{win.app.slice(0, 1)}</span>{:else}<AppWindow size="1.1em" />{/if}
+    <b>{widget.title || win?.app || t('windows')}</b>
     {#if missing}<span class="mark"><MacPermission what={missing} {t} small /></span>{/if}
     {#if list?.length}<span class="small count">{t('nOfM', { n: String(center + 1), m: String(list.length) })}</span>{/if}
+    {#if win}<span class="acts">
+      {#if sees}<button class="pin" aria-label={t('winPin')} title={t('winPin')} onclick={() => pin(win.id)}><Pin size="1.2em" /></button>{/if}
+      <button class="less" aria-label={t('win_min')} title={t('win_min')} onclick={() => run('min')}><Minus size="1.2em" /></button>
+      {#if win.max}<button class="less" aria-label={t('win_restore')} title={t('win_restore')} onclick={() => run('restore')}><Minimize size="1.2em" /></button>
+      {:else}<button class="less" aria-label={t('win_max')} title={t('win_max')} onclick={() => run('max')}><Maximize size="1.2em" /></button>{/if}
+      {#if screens.length > 1}<button class="less" aria-label={t('win_next')} title={t('win_next')} onclick={() => run('next')}><Swap size="1.2em" /></button>{/if}
+      <button class="danger" aria-label={t('close')} title={t('close')} onclick={() => run('close')}><X size="1.2em" /></button>
+    </span>{/if}
   </span>
   {#if list === undefined}<span class="note">{t('loading')}</span>
   {:else if list === null}<span class="note">{t('windowsOnly')}</span>
@@ -119,10 +162,6 @@
           <span class="space" aria-hidden="true"></span>
           {#each list as w, i (w.id)}
             <button class="card" class:center={i === center} onclick={() => tap(w, i)} aria-label="{w.app}: {w.title}">
-              <span class="head">
-                {#if w.icon}<img class="icon" src="/api/task-icon?v={w.icon}" alt="" />{:else}<span class="icon letter" style:background={gradient(colorFor(w.app))}>{w.app.slice(0, 1)}</span>{/if}
-                <b>{w.app}</b>
-              </span>
               <span class="shot" class:front={w.front}>
                 {#if shots[w.id] && !w.min}<img src={shots[w.id]} alt="" />
                 {:else if w.icon}<img class="big" src="/api/task-icon?v={w.icon}" alt="" />
@@ -144,37 +183,34 @@
           </div>
         {/if}
       </div>
-      {#if win}
-        <div class="actions">
-          <button onclick={() => run('min')}><Minus size="1.3em" />{t('win_min')}</button>
-          {#if win.max}<button onclick={() => run('restore')}><Minimize size="1.3em" />{t('win_restore')}</button>
-          {:else}<button onclick={() => run('max')}><Maximize size="1.3em" />{t('win_max')}</button>{/if}
-          {#if screens.length > 1}<button onclick={() => run('next')}><Swap size="1.3em" />{t('win_next')}</button>{/if}
-          <button class="danger" onclick={() => run('close')}><X size="1.3em" />{t('close')}</button>
-        </div>
-      {/if}
     </div>
   {/if}
 </div>
+{/if}
+{#if open?.zone}<AppZone id={open.id} name={open.name} view={null} box={shape.box} {t} done={(v) => pin(open!.id, v)} onclose={() => (open = null)} />
+{:else if open}<AppFull id={open.id} name={open.name} view={null} box={shape.box} {t} {say} front={() => void run('focus')} pin={() => pin(open!.id)} zone={() => (open = { ...open!, zone: true })} onstate={() => {}} onclose={() => { open = null; void refreshShots(); }} />{/if}
 
 <style>
-  .count { margin-left: auto; }
+  .top { gap: 8px; }
+  .top b { flex: 0 1 auto; min-width: 0; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .count { flex: none; white-space: nowrap; }
+  .acts { flex: none; margin-left: auto; display: flex; gap: 6px; }
+  .acts.acts button { width: 38px; height: 38px; min-height: 0; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); position: relative; }
+  .acts button::after { content: ''; position: absolute; inset: -4px -3px; }
+  .acts.acts .danger { background: var(--danger); color: #fff; }
   /* A line of its own where there is room; otherwise a mark beside the title. */
   .mark { display: none; }
   @container cell (max-height: 15rem) or (max-width: 24rem) { .told { display: none; } .mark { display: block; } }
-  /* The windows and their tabs, and the buttons for the one in the middle: one above the other, or side by side
-     when the widget is wide (a phone held sideways). Everything takes the size the widget has. */
   .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
   .main { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
   /* A card's size comes from the widget alone, never from the picture, icon or name inside it: a window without a
      picture (minimized, or a Mac that does not let its screen be seen) takes the same room as the others. */
-  .track { flex: 1; min-height: 7rem; container-type: size; --head: calc(1.5rem + 6px); display: flex; align-items: stretch; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x pan-y; }
+  .track { flex: 1; min-height: 0; container-type: size; display: flex; align-items: stretch; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x pan-y; }
   .track::-webkit-scrollbar { display: none; }
-  .space { flex: 0 0 12%; }
-  .card { flex: 0 0 auto; box-sizing: border-box; height: 100%; width: min(76cqw, (100cqh - var(--head)) * 16 / 9 + 8px); scroll-snap-align: center; background: none; border: 0; padding: 0 4px; display: flex; flex-direction: column; gap: 6px; color: var(--text); min-width: 0;
+  /* The first and the last one get to the middle too. */
+  .space { flex: 0 0 calc((100cqw - min(76cqw, 100cqh * 16 / 9 + 8px)) / 2); }
+  .card { flex: 0 0 auto; align-self: center; max-height: 84cqw; box-sizing: border-box; height: 100%; width: min(76cqw, 100cqh * 16 / 9 + 8px); scroll-snap-align: center; background: none; border: 0; padding: 0 4px; display: flex; flex-direction: column; gap: 6px; color: var(--text); min-width: 0;
     transform-origin: center; will-change: transform, opacity; transition: transform .08s linear, opacity .08s linear; }
-  .head { display: flex; align-items: center; gap: 8px; min-width: 0; height: 1.5rem; padding-left: 2px; flex: none; }
-  .head b { font-size: .95rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .icon { width: 1.5rem; height: 1.5rem; border-radius: var(--icon); flex: none; }
   .letter { display: grid; place-items: center; color: #fff; font-weight: 700; }
   .shot { position: relative; flex: 1; min-height: 0; width: 100%; box-sizing: border-box; container-type: size; border-radius: calc(14px * var(--round)); overflow: hidden; border: 1px solid var(--line);
@@ -193,34 +229,11 @@
   .tab .name { padding: 0 4px 0 12px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; }
   .tab .name :global(svg) { vertical-align: -2px; margin-right: 4px; }
   .tab .shut { padding: 0 10px 0 4px; color: var(--muted); }
-  .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.6rem, 1fr)); gap: 8px; flex: none; }
-  .actions button { border: 1px solid var(--line); border-radius: calc(14px * var(--round)); background: none; color: var(--text); padding: 6px 4px; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 3px; font-size: .82rem; min-height: 3.2rem; min-width: 0; }
-  .actions button:active { background: color-mix(in srgb, var(--text) 10%, transparent); }
-  .actions .danger { color: var(--danger); }
-  /* Wide: buttons in a column at the right, as tall as the widget. */
-  @container cell (min-aspect-ratio: 5 / 4) {
-    .body { flex-direction: row; }
-    .actions { width: clamp(7rem, 30%, 11rem); grid-template-columns: 1fr; grid-auto-rows: minmax(0, 1fr); }
-    .actions button { flex-direction: row; gap: 8px; min-height: 0; justify-content: flex-start; padding: 0 12px; }
-  }
-  /* Wide and short: the buttons two by two, so each stays big enough to tap. */
-  @container cell (min-aspect-ratio: 5 / 4) and (max-height: 13rem) {
-    .actions { width: clamp(9rem, 34%, 15rem); grid-template-columns: 1fr 1fr; }
-    .actions button { flex-direction: column; gap: 2px; justify-content: center; padding: 2px; font-size: .75rem; }
-    /* Three buttons: the last one takes the whole second row. */
-    .actions button:last-child:nth-child(odd) { grid-column: 1 / -1; }
-    .head { display: none; }
-    .track { min-height: 0; --head: 0px; }
-  }
-  /* One column: the buttons are their signs alone; one row as well, the window's own name and icon give way. */
-  @container cell (max-width: 13rem) {
-    .count { display: none; }
-    .actions { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)) !important; display: flex; gap: 6px; }
-    .actions button { flex: 1; min-height: 44px; font-size: 0; padding: 0; border-radius: calc(12px * var(--round)); }
-    .actions button :global(svg) { width: 22px; height: 22px; }
-    .card { width: 86cqw; }
-  }
-  @container cell (max-width: 13rem) and (max-height: 11rem) { .track { min-height: 0; } .shot { display: none; } .card { justify-content: center; } .label { display: none; } }
+  /* With little room the name gives way first; then the buttons used least. */
+  @container cell (max-width: 18rem) { .count { display: none; } .acts { gap: 4px; } .acts.acts button { width: 34px; height: 34px; } }
+  @container cell (max-width: 15rem) { .less { display: none !important; } .card { width: 86cqw; } }
+  @container cell (max-height: 13rem) { .tabs { display: none; } .windows { gap: 6px; } }
+  @container cell (max-height: 8rem) { .windows { gap: 4px; } .acts.acts button { width: 30px; height: 30px; } .badge { display: none; } }
+  @container cell (max-width: 9rem) { .top .icon { display: none; } }
   @media (prefers-reduced-motion: reduce) { .card { transition: none; } .shot > img { animation: none; } }
 </style>

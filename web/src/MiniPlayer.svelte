@@ -7,13 +7,13 @@
   import { tap } from './signal.ts';
 
   /** The song at the left of the top bar. */
-  interface Props { m: Media; t: T; act: (path: string, body: object) => Promise<unknown>; open: () => void }
-  let { m, t, act, open }: Props = $props();
+  interface Props { m: Media; t: T; act: (path: string, body: object) => Promise<unknown>; open: () => void; /** Only the cover: something else needs the room. */ bare?: boolean }
+  let { m, t, act, open, bare = false }: Props = $props();
   let broken = $state('');
 </script>
 
-<div class="mini">
-  <button class="tune" onclick={open}>
+<div class="mini" class:bare>
+  <button class="tune" aria-label={bare ? m.title : undefined} onclick={open}>
     {#if m.cover && broken !== m.cover}<img src="/api/cover?v={m.cover}" alt="" onerror={() => (broken = m.cover!)} />{:else}<Music size="1.1em" />{/if}
     <span>{m.title}{#if m.artist}<small> · {m.artist}</small>{/if}</span>
   </button>
@@ -27,6 +27,7 @@
   .tune > :global(svg) { flex: none; color: var(--accent); }
   span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   small { color: var(--muted); font-size: 1em; }
+  .bare { flex: none; } .bare span { display: none; }
   .toggle { position: relative; flex: none; width: 34px; height: 34px; display: grid; place-items: center; background: none; border: 0; color: inherit; }
   .toggle::before { content: ''; position: absolute; inset: -5px; }
   /* Upright there is only room for the cover. */

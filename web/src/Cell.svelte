@@ -33,6 +33,7 @@
   import Parcels from './Parcels.svelte';
   import Sports from './Sports.svelte';
   import Home from './Home.svelte';
+  import HouseWidget from './House.svelte';
   import Translator from './Translator.svelte';
   import Frame from './Frame.svelte';
   import Shot from './Shot.svelte';
@@ -53,8 +54,7 @@
   import { withMatches } from './matches.svelte.ts';
   import { openClock } from './clocks.svelte.ts';
   import Knob from './Knob.svelte';
-  import LiveApp from './LiveApp.svelte';
-  import { setLyrics } from './edits.ts';
+  import { lyricsOn, setLyrics } from './edits.ts';
 
   interface Props {
     w: Placed; shape: Shape; live: Live; t: T; now: number; armed: string;
@@ -65,6 +65,8 @@
   const span = $derived(spanOf(w, shape));
   /** Half a phone lying down, or more. */
   const wide = $derived(span > 3);
+  /** In its section the game already tells how hard the PC works. */
+  const beside = $derived(w.type === 'vitals' && !!live.snap?.game && (live.pages.find((p) => p[shape.form].some((x) => x.id === w.id))?.[shape.form] ?? []).some((x) => (x.type === 'game' || (x.type === 'now' && heroOf(live.snap!, live.calendar, now) === 'game')) && spanOf(x, shape) > 2 && tallOf(x, shape) > 2));
   /** One or two cells: it shows one thing alone. */
   const small = $derived(isMini(w, shape));
   /** With little room, what is less important is left out: a touch where there is nothing else to press opens it whole. */
@@ -100,8 +102,8 @@
     <Shot title={w.title} lang={live.settings.lang} {t} {say}>{#snippet mini(take, busy)}<Small {w} cols={span} rows={tallOf(w, shape)} {live} {t} {now} {armed} {sure} {act} {say} {onkill} press={take} {busy} />{/snippet}</Shot>
   {:else if w.type === 'knob'}
     <Knob title={w.title} source={w.source} s={live.snap} {t} {now} {act} />
-  {:else if w.type === 'app'}
-    <LiveApp {w} {live} {t} {act} {say} />
+  {:else if w.type === 'app' || (w.type === 'windows' && (w.source || !small))}
+    <Windows {w} {live} {t} {act} {say} />
   {:else if small && w.type !== 'button' && !(w.type === 'frame' && w.source)}
     <Small {w} cols={span} rows={tallOf(w, shape)} {live} {t} {now} {armed} {sure} {act} {say} {onkill} />
   {:else if w.type === 'computers'}
@@ -113,7 +115,7 @@
   {:else if w.type === 'glance'}
     <Glance title={w.title} s={live.snap} view={live.calendar} lang={live.settings.lang} {t} {now} {act} {say} />
   {:else if w.type === 'vitals'}
-    <Vitals title={w.title} s={live.snap} look={lookOf(w.type, w.look)} history={live.history} {t} />
+    <Vitals title={w.title} s={live.snap} look={lookOf(w.type, w.look)} history={live.history} {t} lang={live.settings.lang} {beside} />
   {:else if w.type === 'player'}
     <Player look={w.look} id={w.id} lyrics={w.source === 'on'} s={live.snap} {now} {t} {act} {enable} />
   {:else if w.type === 'config'}
@@ -124,8 +126,6 @@
     <Profiles title={w.title} profiles={live.profiles} audio={live.snap.audio} settings={live.settings} pages={live.pages} {t} {act} {say} />
   {:else if w.type === 'screens'}
     <Screens title={w.title} {t} {act} {say} />
-  {:else if w.type === 'windows'}
-    <Windows title={w.title} {t} {act} {say} />
   {:else if w.type === 'timer'}
     <Timer title={w.title} timer={live.timer} lang={live.settings.lang} {now} {t} {act} {say} {sure} />
   {:else if w.type === 'clipboard'}
@@ -133,7 +133,7 @@
   {:else if w.type === 'files'}
     <Files title={w.title} {t} {act} {say} />
   {:else if w.type === 'notes'}
-    <Notes title={w.title} notes={live.notes} lang={live.settings.lang} {t} {act} {say} />
+    <Notes title={w.title} notes={live.notes} lang={live.settings.lang} {t} {act} {say} more={brief ? () => (whole = true) : undefined} />
   {:else if w.type === 'market'}
     <Market title={w.title} lang={live.settings.lang} {t} />
   {:else if w.type === 'tasks'}
@@ -143,9 +143,9 @@
   {:else if w.type === 'meeting'}
     <Meeting title={w.title} s={live.snap} view={live.calendar} notes={live.notes} lang={live.settings.lang} {t} {now} {act} {say} />
   {:else if w.type === 'game'}
-    <Game title={w.title} s={live.snap} {now} {t} {act} {say} />
+    <Game title={w.title} look={lookOf('game', w.look)} past={live.history.fps} s={live.snap} {now} {t} {act} {say} />
   {:else if w.type === 'games'}
-    <Games title={w.title} host={live.snap.host} running={live.snap.game?.id ?? null} {t} {act} {say} />
+    <Games title={w.title} look={lookOf('games', w.look)} lang={live.settings.lang} host={live.snap.host} running={live.snap.game?.id ?? null} {t} {act} {say} />
   {:else if w.type === 'discord' || w.type === 'micMeter'}
     <Discord title={w.title} s={live.snap} {t} {act} {say} />
   {:else if w.type === 'visualizer'}
@@ -159,11 +159,13 @@
   {:else if w.type === 'news'}
     <News title={w.title} choice={readNews(w)} look={lookOf('news', w.look)} feeds={w.text} lang={live.settings.lang} {now} {t} {say} />
   {:else if w.type === 'parcels'}
-    <Parcels title={w.title} {t} {say} />
+    <Parcels title={w.title} lang={live.settings.lang} {t} {say} />
   {:else if w.type === 'sports'}
     <Sports title={w.title} leagues={w.source} teams={w.text} fans={live.settings.fans ?? []} lang={live.settings.lang} {now} {t} {say} />
   {:else if w.type === 'home'}
     <Home title={w.title} text={w.text} {t} {say} />
+  {:else if w.type === 'house'}
+    <HouseWidget title={w.title} chosen={live.settings.house ?? []} {t} {say} />
   {:else if w.type === 'translator'}
     <Translator title={w.title} source={w.source} {t} {say} />
   {:else if w.type === 'frame'}
@@ -175,7 +177,7 @@
   {:else if w.type === 'capture'}
     <Shot title={w.title} lang={live.settings.lang} {t} {say} />
   {:else if w.type === 'media'}
-    <Media {w} s={live.snap} {t} {now} {wide} {act} />
+    <Media {w} s={live.snap} {t} {now} {wide} {act} {enable} lyrics={lyricsOn(live.pages)} />
   {:else if w.type === 'button' || w.type === 'buttons'}
     <Buttons id={w.id} single={w.type === 'button'} {small} title={w.title} source={w.source} s={live.snap} groups={live.groups} sample={live.sample} lang={live.settings.lang} {t} {armed} {sure} {act} {say} />
   {:else if w.type === 'obs' || w.type === 'system'}

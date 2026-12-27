@@ -12,9 +12,10 @@
   let { s, now, t, act }: Props = $props();
 
   const app = $derived(sourceApp(s.media?.source, s.audio?.apps ?? []));
-  // The app's own volume; when the PC doesn't say which mixer line is playing, the general one.
-  const level = $derived(app.audio ? { target: `app:${app.audio.id}`, volume: app.audio.volume, muted: app.audio.muted, name: app.name }
-    : s.audio?.master ? { target: 'master', volume: s.audio.master.volume, muted: s.audio.master.muted, name: t('master') } : null);
+  // The player's own bar, where the PC can reach it; if not, what the system gives that app; and when it is not known which one plays, the general one.
+  const own = $derived(app.audio && s.audio?.player?.id === app.audio.id ? s.audio.player : null);
+  const level = $derived(app.audio && own ? { target: 'player', silence: `app:${app.audio.id}`, volume: own.volume, muted: app.audio.muted, name: app.name } : app.audio ? { target: `app:${app.audio.id}`, silence: `app:${app.audio.id}`, volume: app.audio.volume, muted: app.audio.muted, name: app.name }
+    : s.audio?.master ? { target: 'master', silence: 'master', volume: s.audio.master.volume, muted: s.audio.master.muted, name: t('master') } : null);
   let mine = $state<{ volume: number; until: number } | null>(null);
   const volume = $derived(mine && now < mine.until ? mine.volume : level?.volume ?? 0);
   // The icon silences it and brings it back; the PC keeps the volume it had. Down to zero by hand, it goes back to the last one heard.
@@ -22,12 +23,12 @@
   const muted = $derived(quiet && now < quiet.until ? quiet.on : level?.muted ?? false);
   $effect(() => { if (!muted && volume) heard = volume; });
   function mute() {
-    const target = level?.target;
+    const target = level?.target, silence = level?.silence;
     if (!target) return;
     tap();
     if (!muted && volume === 0) { mine = { volume: heard || 30, until: Date.now() + 2500 }; void act('/api/audio', { target, volume: heard || 30 }); return; }
     quiet = { on: !muted, until: Date.now() + 2500 };
-    void act('/api/audio', { target, muted: quiet.on });
+    void act('/api/audio', { target: silence, muted: quiet.on });
   }
   // One request at a time; while it travels only the newest value waits.
   let sending = false, next: number | null = null;
@@ -37,7 +38,7 @@
     next = Number((e.target as HTMLInputElement).value);
     mine = { volume: next, until: Date.now() + 2500 };
     // Moving it is asking to hear it.
-    if (muted) { quiet = { on: false, until: Date.now() + 2500 }; void act('/api/audio', { target, muted: false }); }
+    if (muted) { quiet = { on: false, until: Date.now() + 2500 }; void act('/api/audio', { target: level?.silence, muted: false }); }
     if (sending) return;
     sending = true;
     while (next !== null) {

@@ -4,20 +4,22 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { lessons } from '../web/src/lessons.ts';
+import { chapters, lessons } from '../web/src/lessons.ts';
 import { defaults } from '../agent/config.ts';
 import { defaultPages, place, type Page, type Placed, type WidgetType } from '../shared/layout.ts';
 import { practiceFans, practiceSports } from '../web/src/practicesports.ts';
 import { invent } from '../web/src/sample.ts';
 import { readyPages } from '../shared/readypages.ts';
-import { openPage } from './browser.ts';
+import type { Game } from '../shared/types.ts';
+import { openPage, patience } from './browser.ts';
 import { demo } from './demo.ts';
 
 /** A moment of the tutorial (lesson and step; -1, once done) → its name in Spanish and in English. */
 const wanted: Record<string, [string, string]> = {
   'connect 0': ['conectar', 'connect'], 'computers 1': ['computadoras', 'computers'], 'wake 0': ['encender', 'turn-on'], 'pages 0': ['tutorial', 'tutorial'],
   'microphone 1': ['microfono', 'microphone'], 'games 0': ['juegos', 'games'], 'calendar -1': ['calendario', 'calendar'], 'live 2': ['app-en-vivo', 'live-app'],
-  'size 0': ['editor', 'editor'], 'sports 0': ['deportes', 'sports'], 'clock 2': ['reloj', 'clock'], 'sections 2': ['paginas-listas', 'ready-pages'], 'carousel 2': ['secciones', 'sections'], 'gallery 1': ['botones', 'buttons'], 'settings 2': ['configuracion', 'settings'],
+  'size 0': ['editor', 'editor'], 'sports 0': ['deportes', 'sports'], 'clock 2': ['reloj', 'clock'], 'sections 2': ['paginas-listas', 'ready-pages'], 'carousel 2': ['secciones', 'sections'], 'gallery 1': ['botones', 'buttons'],
+  'team 1': ['favorito', 'favourite'], 'call 0': ['llamada', 'call'], 'parcels 0': ['paquetes', 'packages'], 'base 1': ['restaurar', 'restore'],
 };
 const all = process.argv[2], docs = path.resolve(import.meta.dirname, '..', 'docs'), [width, height] = [850, 390];
 
@@ -43,10 +45,10 @@ async function framed(frame: Opened, png: Buffer, i: 0 | 1, name: string): Promi
 
 async function look(i: 0 | 1): Promise<void> {
   const lang = (['es', 'en'] as const)[i], pc = await demo(0, lang), frame = await openPage('', 2), ready = readyPages().map((r) => r.page);
-  const until = async (p: Opened, what: string) => { for (let n = 0; n < 100; n++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
+  const until = async (p: Opened, what: string) => { for (let n = 0; n < 100 * patience; n++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
   /** In a browser of its own: one keeps the news of each page it leaves open, and has few places for them. */
-  const on = async (pages: Page[], name: string, act?: (p: Opened) => Promise<void>) => {
-    const p = await openPage("try{localStorage.tips='off'}catch{}", 2);
+  const on = async (pages: Page[], name: string, act?: (p: Opened) => Promise<void>, before = '') => {
+    const p = await openPage(`try{localStorage.tips='off';${before}}catch{}`, 2);
     try {
       pc.show(pages); await p.size(width, height); await p.open(pc.url); await until(p, "document.querySelector('.pager article.cell')");
       await until(p, "![...document.querySelectorAll('.pager article.cell')].some(c=>{const r=c.getBoundingClientRect();return r.x>=0&&r.x<innerWidth&&/Cargando|Loading/.test(c.textContent)})"); await p.wait(1800);
@@ -65,6 +67,15 @@ async function look(i: 0 | 1): Promise<void> {
       await on([...around.slice(n), ...around.slice(0, n)], names[i]!);
     }
     await on(around, i ? 'themes' : 'temas', async (p) => { await p.run("dispatchEvent(new CustomEvent('config-open',{detail:'themes'}))"); await until(p, "document.querySelector('.sheet')"); await p.wait(1200); });
+    await on(around, i ? 'settings' : 'configuracion', async (p) => { await p.run("dispatchEvent(new CustomEvent('config-open',{detail:'settings'}))"); await until(p, "document.querySelector('[data-part=general]')"); await p.wait(1200); });
+    // Covers made up for this: two colours and a shape.
+    const tones = [['#1b2a5a', '#f2b84b'], ['#5a1b3c', '#ff7a5c'], ['#0f4a45', '#8fe0b0'], ['#3b2467', '#d98cff'], ['#12405f', '#7fd0ff'], ['#5b3312', '#ffd08a'], ['#1d4d1f', '#c6e86a']];
+    const games: Game[] = (i ? ['Castles', 'Desert racing', 'Starships', 'Mountain', 'Forest', 'Robots', 'Pirates'] : ['Castillos', 'Carreras del desierto', 'Naves', 'Montaña', 'Bosque', 'Robots', 'Piratas']).map((name, n) => ({ id: `epic:${n + 1}`, store: 'epic', app: String(n + 1), name, played: Date.now() - n * n * 86_400_000, minutes: 0 }));
+    pc.plays(games, () => null);
+    const art = games.map((g, n) => { const [back, front] = tones[n]!; return `localStorage['game:${g.id}']=${JSON.stringify('data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="450"><rect width="300" height="450" fill="${back}"/><circle cx="${90 + n * 20}" cy="150" r="${70 + n * 6}" fill="${front}"/><path d="M0 330 L${80 + n * 15} 230 L170 320 L${230 + n * 5} 250 L300 330 V450 H0Z" fill="${front}" opacity=".45"/><text x="150" y="405" font-family="Segoe UI,sans-serif" font-weight="700" font-size="${g.name.length > 12 ? 25 : 38}" text-anchor="middle" fill="#fff">${g.name}</text></svg>`))}`; }).join(';');
+    const alone = (id: string, type: WidgetType, look: Placed['look']) => { const r = around.find((x) => x.id === id) ?? { ...around[0]!, id, name: '' }; return [{ ...r, fine: true, phone: [card('w', type, 8, 4, look)] }, ...around.filter((x) => x.id !== id)]; };
+    await on(alone('games', 'games', 'carousel'), i ? 'game-styles' : 'estilos-juegos', undefined, art);
+    await on(alone('music', 'media', 'vinyl'), i ? 'player' : 'reproductor');
     await on([around[1]!], i ? 'folders' : 'carpetas', async (p) => { await p.run("document.querySelector('.tab[aria-selected=true]').click()"); await p.wait(900); });
   } finally { await frame.stop(); pc.stop(); }
 }
@@ -72,7 +83,7 @@ async function look(i: 0 | 1): Promise<void> {
 async function take(i: 0 | 1): Promise<void> {
   const lang = (['es', 'en'] as const)[i], pc = await demo();
   const p = await openPage(`try{localStorage.guide='1'}catch{};window.PhoneDeckApp={taught(){},begin(){}};`, 2), frame = await openPage('', 2);
-  const until = async (what: string) => { for (let n = 0; n < 100; n++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let n = 0; n < 100 * patience; n++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
   await frame.size(width + 40, height + 40); await frame.cdp('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
   const shot = async (id: string, n: number) => {
     const name = wanted[`${id} ${n}`]?.[i];
@@ -87,9 +98,11 @@ async function take(i: 0 | 1): Promise<void> {
   };
   try {
     await p.size(width, height); await p.open(`${pc.url}?learn=all&first=1&lang=${lang}`);
-    await until("document.querySelector('.guide .go')");
-    await p.run("document.querySelector('.guide .go').click()");
-    for (const l of lessons) {
+    await until("document.querySelector('.learn [data-topics]')");
+    await p.run("document.querySelector('.learn [data-topics]').click()");
+    for (const l of chapters.flatMap((_, n) => lessons.filter((x) => x.chapter === n))) {
+      // After the last one of a topic, the list of topics is back.
+      if (l === lessons.find((x) => x.chapter === l.chapter)) { await until("document.querySelector('.choices.topics')"); await p.run(`document.querySelector('.learn [data-topic="${l.chapter}"]').click()`); }
       for (const [n, m] of l.moves.entries()) {
         const here = `document.querySelector('.guide .words')?.textContent.includes(${JSON.stringify(m.say[i])})`;
         await until(`${here}&&!document.querySelector('.guide .go').disabled&&(document.querySelector('.ring')||document.querySelector('.learn-card'))`);

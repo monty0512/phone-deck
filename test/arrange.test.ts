@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { place, type Page } from '../shared/layout.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`';
@@ -17,7 +17,7 @@ async function panel(size: [number, number] = [800, 360]) {
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
   pc.show(pages);
   await p.size(...size); await p.open(pc.url);
-  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 60 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } throw new Error(`never: ${what}`); };
   await until("document.querySelector('.pager .keys .tile')");
   await p.wait(500);
   const middle = (css: string) => p.run<[number, number]>(`(()=>{const r=document.querySelector(${JSON.stringify(css)}).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`);
@@ -26,7 +26,9 @@ async function panel(size: [number, number] = [800, 360]) {
   async function drag(css: string, ways: [number, number][], name = '', rest = 330) {
     let [x, y] = await middle(css);
     await p.touch('touchStart', x, y); await p.wait(330);
-    for (const [tx, ty] of ways) {
+    for (const [i, [tx, ty]] of ways.entries()) {
+      // Let go on arrival: all of it goes at once, so a slow computer does not leave the finger there.
+      if (!rest && i === ways.length - 1) { await Promise.all([...[1, 2, 3, 4, 5, 6, 7, 8].map((k) => p.touch('touchMove', x + (tx - x) * k / 8, y + (ty - y) * k / 8)), p.touch('touchEnd')]); await p.wait(420); return; }
       for (let i = 1; i <= 8; i++) { await p.touch('touchMove', x + (tx - x) * i / 8, y + (ty - y) * i / 8); await p.wait(16); }
       [x, y] = [tx, ty];
       await p.wait(rest);
@@ -40,7 +42,7 @@ async function panel(size: [number, number] = [800, 360]) {
   return { pc, p, until, middle, shot, drag, words, click, bin, stop: async () => { await p.stop(); pc.stop(); } };
 }
 
-for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`buttons and groups, ${size.join(' × ')}`, { skip, timeout: 90_000 }, async () => {
+for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`buttons and groups, ${size.join(' × ')}`, { skip, timeout: 90_000 * patience }, async () => {
   const { pc, p, until, middle, shot, drag, words, click, bin, stop } = await panel(size), tag = size[0];
   const buttons = '.pop .keys [data-sort]', groups = '.pop .tabs [data-sort]';
   try {
@@ -70,7 +72,7 @@ for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`buttons
     await p.run(`document.querySelector('${groups}[data-sort="${g3}"]').scrollIntoView({inline:'center',block:'nearest'})`); await p.wait(100);
     await drag(`${groups}[data-sort="${g3}"]`, [bin]);
     assert.deepEqual(await words(groups), [g2, g1]);
-    await click('Listo', '.pop button'); await p.wait(400);
+    await click('Guardar', '.pop button'); await p.wait(400);
     const sent = JSON.parse(pc.asked.at(-1)!.replace('POST /api/order ', ''));
     assert.deepEqual(sent.groups.map((g: { id: string }) => g.id), [g2, g1]);
     assert.equal(sent.groups[0].buttons.at(-1), 'b2');
@@ -82,7 +84,7 @@ for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`buttons
   } finally { await stop(); }
 });
 
-test('pages, widgets and the ones in a stack go in the bin too', { skip, timeout: 90_000 }, async () => {
+test('pages, widgets and the ones in a stack go in the bin too', { skip, timeout: 90_000 * patience }, async () => {
   const { pc, p, until, shot, drag, words, click, bin, stop } = await panel();
   const open = (tool: string) => p.run(`dispatchEvent(new CustomEvent('config-open',{detail:'${tool}'}))`);
   try {
@@ -94,7 +96,7 @@ test('pages, widgets and the ones in a stack go in the bin too', { skip, timeout
     assert.deepEqual(await words('.sheet [data-page]'), ['one', 'two', 'three']);
     await drag('.sheet [data-page=two]', [bin]);
     assert.deepEqual(await words('.sheet [data-page]'), ['one', 'three']);
-    await p.run("document.querySelector('.sheet .close').click()"); await p.wait(300);
+    await p.run("document.querySelector('.sheet [data-cancel]').click()"); await p.wait(300);
 
     await open('editor'); await until("document.querySelector('.editor [data-id=c]')"); await p.wait(700);
     await drag('.editor [data-id=c]', [[600, 150], bin], 'editor-bin');

@@ -25,8 +25,9 @@ class MyScreen {
   /** Looks at the screen again: the first time, when it turns, and when it is another one (a phone that unfolds). */
   measure(width: number, height: number): void {
     // The keyboard takes half of the screen while someone writes, and gives it back.
-    const [w, h] = this.last, on = document.activeElement;
-    if (width === w && height < h && on instanceof HTMLElement && (on.isContentEditable || /^(INPUT|TEXTAREA)$/.test(on.tagName))) return;
+    // With the buttons of the phone, which come with it, it may take some of the width too: only its own turning is another way of holding it.
+    const [w, h] = this.last, on = document.activeElement, turned = (globalThis.screen?.width > globalThis.screen?.height) !== w > h;
+    if (width <= w && height < h && !turned && on instanceof HTMLElement && (on.isContentEditable || /^(INPUT|TEXTAREA)$/.test(on.tagName))) return;
     if (!width || !height) return;
     this.last = [width, height];
     this.upright = width <= height;

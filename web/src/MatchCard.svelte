@@ -6,14 +6,15 @@
   import Badge from './Badge.svelte';
   import type { T } from './i18n.ts';
   import { lastFive, matches } from './matches.svelte.ts';
-  import { scored, type Match, type Side } from './sports.ts';
+  import { scored, wordOf, type Match, type Side } from './sports.ts';
   import Timeline from './Timeline.svelte';
   import { leftTo, whenOf } from './when.ts';
 
   /** One match large. It changes with the moment: how much is left, how it goes, or how it ended and what comes next. */
-  interface Props { m: Match; /** Who is followed in it, with all their matches. */ fan?: Fan; list?: Match[]; lang: string; now: number; t: T; open: () => void }
-  let { m, fan, list = [], lang, now, t, open }: Props = $props();
+  interface Props { m: Match; /** Who is followed in it, with all their matches. */ fan?: Fan; list?: Match[]; /** What comes next and the last one are told beside it, where they fit. */ told?: boolean; lang: string; now: number; t: T; open: () => void }
+  let { m, fan, list = [], told = false, lang, now, t, open }: Props = $props();
   const next = $derived(m.state === 'post' ? list.find((x) => x.state === 'pre' && x.when > now) : undefined);
+  const last = $derived(told && fan && m.state === 'pre' ? list.filter((x) => x.state === 'post' && !x.off).at(-1) : undefined), mark = $derived(last && !last.title ? lastFive([last], teamOf(fan!))[0] : undefined);
   const place = $derived(m.order && fan ? m.order.findIndex((x) => x.id === teamOf(fan)) + 1 : 0);
   const asked = $derived(m.state === 'pre' && m.when - now > 12 * 60_000 ? matches.reminded(m) : null);
   const five = (s: Side | null) => { const own = fan && s?.id === teamOf(fan) ? lastFive(list, s.id) : []; return own.length ? own : (s?.form ?? '').split('').filter(Boolean).map((c) => (c === 'W' ? 'w' : c === 'L' ? 'l' : 'd')); };
@@ -22,12 +23,12 @@
 
 {#snippet side(s: Side | null)}
   <span class="side" class:lost={m.state === 'post' && !s?.winner && (m.home?.winner || m.away?.winner)}>
-    <Badge name={s?.name ?? ''} logo={s?.logo} color={s?.color} size="clamp(1.9rem, 17cqmin, 4rem)" /><b>{s?.short}</b>
+    <Badge name={s?.name ?? ''} logo={s?.logo} color={s?.color} size="clamp(1.9rem, 17cqmin, 4rem)" /><b>{s?.short}</b>{#if s?.record}<small>{s.record}</small>{/if}
     {#if m.state === 'pre' && five(s).length}<span class="five" aria-label={t('sportsForm')}>{#each five(s) as r, i (i)}<i class={r}></i>{/each}</span>{/if}
   </span>
 {/snippet}
 
-<div class="match {m.state}">
+<div class="match {m.state}" class:told>
   <button class="whole" aria-label={m.title || `${m.home?.name} – ${m.away?.name}`} onclick={open}></button>
   <span class="top"><span class="part">{m.part || m.league.name}</span>{#if m.state === 'in'}<span class="live">{t('liveNow')}</span>{/if}</span>
   {#if m.title}
@@ -50,7 +51,9 @@
   {/if}
   {#if asked !== null}
     <button class="tell" aria-pressed={!!asked} disabled={asked === 'team'} onclick={() => matches.remindOf(m)}>{#if asked}<BellOn size="1.15em" />{t('spWillTell')}{:else}<Bell size="1.15em" />{t('spTellMe')}{/if}</button>
-  {:else if next}<span class="next">{t('sportsNext')}: {rival(next)} · {whenOf(next, now, lang, t)}</span>{/if}
+  {/if}
+  {#if last}<span class="prev">{#if mark}<i class={mark}></i>{/if}{t(wordOf(m.league, 'spLastOne'))}: {[scored(last) && last.home?.score ? `${last.home.score} – ${last.away?.score}` : '', rival(last)].filter(Boolean).join(' ')}</span>{/if}
+  {#if next && asked === null}<span class="next">{t('sportsNext')}: {rival(next)} · {whenOf(next, now, lang, t)}</span>{/if}
 </div>
 
 <style>
@@ -72,9 +75,14 @@
   .podium { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; font-size: .88rem; }
   .five { display: flex; gap: 3px; } .five i { width: 8px; height: 8px; border-radius: 50%; }
   .w { background: var(--ok); } .l { background: var(--danger); } .d { background: var(--muted); }
-  .next { color: var(--muted); font-size: .82rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .side small { color: var(--muted); font-size: .78rem; }
+  .next, .prev { color: var(--muted); font-size: .82rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tell.tell { position: relative; min-height: 36px; display: flex; align-items: center; gap: 6px; padding: 4px 14px; border: 0; border-radius: var(--pill); background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); font: inherit; font-size: .84rem; }
   .tell[aria-pressed='true'] { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); opacity: 1; }
-  @container sports (max-height: 13rem) { .five, .next { display: none; } }
-  @container sports (max-height: 10.5rem) { .top, .tell.tell, .line { display: none; } }
+  .prev i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; }
+  /* Beside it there is room to say it better. */
+  .prev, .told .next { display: none; }
+  @container sports (max-width: 30rem) and (max-height: 20.99rem) { .prev, .told .next { display: block; } }
+  @container sports (max-height: 13rem) { .five.five, .next.next { display: none; } }
+  @container sports (max-height: 10.5rem) { .top, .tell.tell, .line, .prev.prev { display: none; } }
 </style>

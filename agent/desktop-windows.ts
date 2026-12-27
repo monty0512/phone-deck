@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { FoundFile } from '../shared/search.ts';
 import type { Audio, CallAction, Capture, SystemAction, Photo, PhotoList, SpeedState } from '../shared/types.ts';
-import { launch, type ChatRecipe, type Desktop, type InstalledApp, type VolumeChange, type WindowedApp } from './desktop.ts';
+import { launch, type Desktop, type InstalledApp, type VolumeChange, type WindowedApp } from './desktop.ts';
 import type { Shortcut } from './keys.ts';
 import { PowerShell } from './powershell.ts';
 
@@ -32,7 +32,9 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'icon' { $png = [DeskPilot.Native]::Icon($r.target, 256); if ($png) { @{ data = $png } } }
       'open-apps' { @{ list = @([DeskPilot.Apps]::List()) } }
       'close-app' { [DeskPilot.Apps]::Close([int]$r.pid) -gt 0 }
-      'chat-open' { [DeskPilot.Chat]::Open([string[]]$r.procs, [string]$r.launch, [int[]]$r.search, [int[]]$r.pick, [int]$r.wait, [string]$r.query) }
+      'chat-reply' { [DeskPilot.Chat]::Reply([string]$r.app, [string]$r.aumid, [string]$r.who, [string]$r.text) }
+      'chat-show' { [DeskPilot.Chat]::Show([string]$r.app, [string]$r.aumid) }
+      'ring' { @{ result = [DeskPilot.Ring]::Act([string]$r.id, [string]$r.action) } }
       'screens' { @{ list = @([DeskPilot.Screens]::List()) } }
       'brightness' { [DeskPilot.Screens]::SetBrightness([string]$r.id, [int]$r.value) }
       'display' { [DeskPilot.Screens]::Mode([string]$r.mode) }
@@ -42,7 +44,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'thumb' { @{ data = [DeskPilot.Wins]::Thumb([string]$r.id, [int]$r.width) } }
       'tab' { [DeskPilot.Tabs]::Act([string]$r.id, [int]$r.i, [string]$r.name, [string]$r.action) }
       'windows' { @{ list = @([DeskPilot.Wins]::List()) } }
-      'play' { @{ game = [DeskPilot.Play]::Running(); discord = [DeskPilot.Play]::DiscordInCall(); call = [DeskPilot.Calls]::Now(); levels = [DeskPilot.Play]::Levels(); fps = [DeskPilot.Frames]::Now(); watch = [DeskPilot.Watch]::Now([bool]$r.net, [bool]$r.downloads) } }
+      'play' { @{ game = [DeskPilot.Play]::Running(); discord = [DeskPilot.Play]::DiscordInCall(); call = [DeskPilot.Calls]::Now(); ring = [DeskPilot.Ring]::Now(); levels = [DeskPilot.Play]::Levels(); fps = [DeskPilot.Frames]::Now(); watch = [DeskPilot.Watch]::Now([bool]$r.net, [bool]$r.downloads) } }
       'call-begin' { [DeskPilot.Calls]::Begin([string]$r.link) }
       'call-end' { [DeskPilot.Calls]::End(); $true }
       'call' { @{ result = [DeskPilot.Calls]::Act([string]$r.action) } }
@@ -63,7 +65,6 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'capture-copy' { [DeskPilot.Capture]::Copy([string]$r.id) }
       'clip-read' { [DeskPilot.Clip]::Read() }
       'clip-write' { [DeskPilot.Clip]::Write([string]$r.text) }
-      'chat-type' { [DeskPilot.Chat]::Type([int64]$r.window, [string]$r.text, [bool]$r.send) }
       'apps' { @{ list = @(Get-StartApps | ForEach-Object { @{ name = $_.Name.Trim(); target = 'shell:AppsFolder\\' + $_.AppID } }) } }
     }
   } catch { $answer = $null }
@@ -123,9 +124,9 @@ export class WindowsDesktop implements Desktop {
   async apps(): Promise<InstalledApp[]> { return (await this.ask({ do: 'apps' }))?.list ?? []; }
   async openApps(): Promise<WindowedApp[]> { return (await this.ask({ do: 'open-apps' }))?.list ?? []; }
   async closeApp(pid: number) { return (await this.ask({ do: 'close-app', pid })) === true; }
-  async openChat(how: ChatRecipe, launch: string, query: string): Promise<{ result: string; title?: string; window?: number } | null> {
-    return this.ask({ do: 'chat-open', ...how, launch, query });
-  }
+  replyChat(app: string, aumid: string, who: string, text: string): Promise<{ result: string; chat?: string } | null> { return this.ask({ do: 'chat-reply', app, aumid, who, text }); }
+  async showChat(app: string, aumid: string) { return (await this.ask({ do: 'chat-show', app, aumid })) === true; }
+  async ringAct(id: string, action: string): Promise<string | null> { return (await this.ask({ do: 'ring', id, action }))?.result ?? null; }
   play(needs: { net: boolean; downloads: boolean }) { return this.ask({ do: 'play', ...needs }); }
   async findFiles(query: string): Promise<FoundFile[] | null> { return (await this.ask({ do: 'find', query }))?.list ?? null; }
   async openFound(file: string, folder: boolean) { return (await this.ask({ do: 'open-found', path: file, folder })) === true; }
@@ -159,7 +160,6 @@ export class WindowsDesktop implements Desktop {
   async closeNamed(name: string) { return (await this.ask({ do: 'close-named', name })) === true; }
   async clipRead() { return this.ask({ do: 'clip-read' }); }
   async clipWrite(text: string) { return (await this.ask({ do: 'clip-write', text })) === true; }
-  async typeChat(window: number, text: string, send: boolean): Promise<string | null> { return this.ask({ do: 'chat-type', window, text, send }); }
   system(action: SystemAction) {
     if (action === 'lock') return launch('rundll32.exe', ['user32.dll,LockWorkStation']);
     if (action === 'shutdown') return launch('shutdown.exe', ['/s', '/t', '0']);

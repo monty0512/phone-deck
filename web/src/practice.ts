@@ -1,8 +1,11 @@
 import { defaultAlerts } from '../../shared/alerts.ts';
+import { defaultQuiet } from '../../shared/quiet.ts';
 import { defaultAutoPages } from '../../shared/autopages.ts';
 import { allPages, defaultPages, place, type Page, type Placed } from '../../shared/layout.ts';
 import type { Permission, Lang, PanelGroup, Settings, Snapshot } from '../../shared/types.ts';
 import { releaseApi } from '../../shared/update.ts';
+import { houseReady } from '../../shared/house.ts';
+import { sampleHouse } from './samplehouse.ts';
 import { practiceFans, practiceSports } from './practicesports.ts';
 import { invent } from './sample.ts';
 
@@ -16,19 +19,24 @@ declare const __VERSION__: string;
 export interface Practice {
   lang: Lang; /** This device's app, if the page is inside it. */ app: RealApp | null; /** What this device really keeps. */ kept: Storage | null;
   /** What has happened in it, for the lessons. */ state: { viewing: string; pages: Page[]; settings: Settings; locked: boolean; playing: boolean; call: boolean; saved: boolean };
+  /** The section a lesson needs is there, whatever the ones before did with them. */ have: (page: string) => void;
   ask: () => void; tell: () => void; /** Where its button is in the window, from 0 to 1. */ button: { x: number; y: number; w: number; h: number };
+  /** Settings a lesson shows, only while it lasts; null puts back what there was. */ wear: (patch: Partial<Settings> | null) => void;
+  /** Someone calls, on a chat app of the PC. */ ring: () => void;
+  /** Every window again, none of them pinned. */ unpin: () => void;
+  /** The lessons done on this device, also another day. */ seen: { list: () => string[]; add: (id: string) => void };
 }
 export interface RealApp { taught?: (version: string) => void; finder?: () => void; begin?: (to: string) => void; tick?: () => void; buzz?: () => void }
 
-const live = 'practice.exe|';
 /** The panel's own pages, and those of the PC's desk, the meetings and the AI. */
-function pagesOf(windowName: string, sportsName: string): Page[] {
-  const more = allPages().filter((p) => ['desk', 'ai'].includes(p.id)), sports = { ...place('sports', 'sports', 8, 4), w: 8, h: 4 }, all: Page[] = [...defaultPages(), { id: 'sports', name: sportsName, fine: true, phone: [sports], tablet: [{ ...sports, w: 12, h: 8 }] }, ...more];
-  const fill = (w: Placed): Placed => (w.type === 'app' ? { ...w, source: live + windowName } : w.type === 'news' ? { ...w, source: 'mine', text: 'https://example.com/rss' } : w);
-  // The knob takes half the room of the PC's own buttons.
-  const knob = (list: Placed[]): Placed[] => list.flatMap((w) => (w.type !== 'system' ? [w] : [{ ...w, w: w.w / 2, narrow: w.narrow / 2 }, { ...w, id: 'knob', type: 'knob' as const, w: w.w / 2, narrow: w.narrow / 2 }]));
-  return all.map((p) => (p.id === 'control' ? { ...p, phone: knob(p.phone), tablet: knob(p.tablet) } : p.id === 'calendar' ? { ...p, phone: [{ ...p.phone[0], look: '' as const }, { ...p.phone[1], id: 'meet', type: 'meeting' as const, look: '' as const }], tablet: [{ ...p.tablet[0], look: '' as const }, { ...p.tablet[1], id: 'meet', type: 'meeting' as const, look: '' as const }] }
-    : { ...p, phone: p.phone.map(fill), tablet: p.tablet.map(fill) }));
+function pagesOf(houseName: string, sportsName: string, parcelsName: string): Page[] {
+  const all: Page[] = [...defaultPages(), ...allPages().filter((p) => ['desk', 'ai', 'liveApp'].includes(p.id)), { id: 'sports', name: sportsName, icon: 'ball', fine: true, phone: [{ ...place('sports', 'sports', 8, 4), h: 4 }], tablet: [{ ...place('sports', 'sports', 12, 8), h: 6 }] },
+    { id: 'parcels', name: parcelsName, icon: 'plane', fine: true, phone: [{ ...place('parcels', 'parcels', 8, 4), h: 4 }], tablet: [{ ...place('parcels', 'parcels', 12, 8), h: 6 }] },
+    ...(houseReady ? [{ id: 'house', name: houseName, icon: 'home' as const, fine: true, phone: [{ ...place('house', 'house', 8, 4), h: 4 }], tablet: [{ ...place('house', 'house', 12, 8), h: 6 }] }] : [])];
+  const fill = (w: Placed): Placed => (w.type === 'news' ? { ...w, source: 'mine', text: 'https://example.com/rss' } : w);
+  // The calendar with its dots, and the next meeting instead of the agenda.
+  const meet = (list: Placed[]): Placed[] => list.map((w) => (w.id === 'month' ? { ...w, look: '' as const } : w.id === 'agenda' ? { ...w, id: 'meet', type: 'meeting' as const, look: '' as const } : w));
+  return all.map((p) => (p.id === 'myday' ? { ...p, phone: meet(p.phone), tablet: meet(p.tablet) } : { ...p, phone: p.phone.map(fill), tablet: p.tablet.map(fill) }));
 }
 
 export function practice(params: URLSearchParams): Practice {
@@ -47,24 +55,27 @@ export function practice(params: URLSearchParams): Practice {
   // ---- The invented PC ----
   const made = invent(lang);
   const settings: Settings = { lang, theme: 'midnight', themes: [], accent: '', corners: 'round', textSize: 'normal', autoTheme: false, dayTheme: 'light', nightTheme: 'midnight', hiddenThemes: [], rest: 0, units: 'C',
-    city: { name: 'Madrid', lat: 40.4, lon: -3.7 }, ping: true, allowKill: false, market: ['DEMO'], notify: [], alerts: defaultAlerts(), autoPages: defaultAutoPages(), vibrate: true, updates: false, fans: practiceFans(lang === 'es') };
+    city: { name: 'Madrid', lat: 40.4, lon: -3.7 }, ping: true, score: false, allowKill: false, market: ['DEMO'], notify: [], alerts: defaultAlerts(), quiet: defaultQuiet(), house: ['light.living', 'climate.living', 'cover.living', 'lock.front', 'light.kitchen', 'scene.movie', 'camera.front', 'sensor.kitchen'], autoPages: defaultAutoPages(), vibrate: true, updates: false, fans: practiceFans(lang === 'es'), gameArt: {} };
+  let worn: Partial<Settings> | null = null;
   const windowName = s('Notas de ejemplo', 'Sample notes');
-  const state: Practice['state'] = { viewing: 'pc:a', pages: pagesOf(windowName, s('Deportes', 'Sports')), settings, locked: false, playing: true, call: false, saved: false };
+  const original = pagesOf(s('Casa', 'House'), s('Deportes', 'Sports'), s('Paquetes', 'Packages'));
+  const state: Practice['state'] = { viewing: 'pc:a', pages: original, settings, locked: false, playing: true, call: false, saved: false };
   const b = (id: string, name: string, icon: string, color: string) => ({ id, name, icon, color, confirm: false, image: '' });
   let groups = [{ id: 'g1', name: 'Apps', buttons: [b('b1', s('Navegador', 'Browser'), 'world', 'orange'), b('b2', s('Correo', 'Mail'), 'mail', 'blue'), b('b3', s('Música', 'Music'), 'music', 'green'), b('b4', s('Notas', 'Notes'), 'note', 'yellow')] },
     { id: 'g2', name: s('Trabajo', 'Work'), buttons: [b('b5', s('Editor', 'Editor'), 'code', 'purple'), b('b6', s('Captura', 'Screenshot'), 'camera', 'teal'), b('b7', s('Calculadora', 'Calculator'), 'calculator', 'red')] }] as PanelGroup[];
   const computers = [{ id: 'pc:a', name: s('MI-PC', 'MY-PC'), state: 'on', asks: false, kept: true, system: 'windows' }, { id: 'pc:b', name: s('PORTATIL', 'LAPTOP'), state: 'on', asks: false, kept: true, system: 'windows' }];
   const tracks = [[s('Luces de la costa', 'Lights on the Shore'), s('Los Faroles', 'The Lanterns')], [s('Tren de medianoche', 'Midnight Train'), s('Vía Norte', 'North Line')], [s('Café a las seis', 'Coffee at Six'), s('La Terraza', 'The Terrace')]];
-  let track = 0, volumes: Record<string, { volume?: number; muted?: boolean }> = {}, device: { input?: string; output?: string } = {}, scene = '', until = 0, notes = made.notes, timer: unknown = null;
+  let track = 0, volumes: Record<string, { volume?: number; muted?: boolean }> = {}, device: { input?: string; output?: string } = {}, scene = '', until = 0, ring: Snapshot['ring'] = null, notes = made.notes, timer: unknown = null;
   const snapshot = (): Snapshot => {
     const x = made.snapshot(), a = x.audio!, set = <V extends { volume: number; muted: boolean }>(v: V | null, id: string) => (v ? { ...v, ...volumes[id] } : v);
     const pick = <D extends { id: string; current: boolean }>(l: D[] | undefined, id?: string) => (id ? l?.map((d) => ({ ...d, current: d.id === id })) : l);
     return { ...x, host: computers.find((p) => p.id === state.viewing)!.name, media: { ...x.media!, title: tracks[track][0], artist: tracks[track][1], playing: state.playing },
       audio: { ...a, master: set(a.master, 'master'), mic: set(a.mic, 'mic'), apps: a.apps.map((p) => set(p, `app:${p.id}`)!), outputs: pick(a.outputs, device.output)!, mics: pick(a.mics, device.input) },
-      obs: x.obs && { ...x.obs, scene: scene || x.obs.scene }, call: state.call ? { app: 'meet', live: true, since: Date.now() - 60_000, cam: true } : null, ...(state.call ? { game: null } : {}) };
+      obs: x.obs && { ...x.obs, scene: scene || x.obs.scene }, ring, call: state.call ? { app: 'meet', live: true, since: Date.now() - 60_000, cam: true } : null, ...(state.call ? { game: null } : {}) };
   };
 
-  let keptPages: Page[] = [];
+  const house = sampleHouse(lang === 'es');
+  let keptPages: Page[] = [], parcels = [{ id: 'k1', name: s('Zapatillas', 'Trainers'), carrier: 'dhl', number: '000000000019', added: Date.now() - 3 * 86_400_000 }, { id: 'k2', name: s('Lámpara', 'Lamp'), carrier: 'other', number: '000000000027', added: Date.now() - 86_400_000 }];
   const open = new Set<EventTarget>();
   const say = (event: string, data: unknown, to: Iterable<EventTarget> = open) => { for (const e of to) e.dispatchEvent(new MessageEvent(event, { data: JSON.stringify(data) })); };
   class Stream extends EventTarget {
@@ -129,6 +140,7 @@ export function practice(params: URLSearchParams): Practice {
         else if (body.target) volumes = { ...volumes, [body.target]: { ...volumes[body.target], ...(body.volume === undefined ? {} : { volume: body.volume, muted: false }), ...(body.muted === undefined ? {} : { muted: body.muted }) } };
         break;
       case '/api/obs': if (body.scene) scene = body.scene; break;
+      case '/api/ring': if (body.action !== 'silence') ring = null; return { ok: true, result: 'ok' };
       case '/api/calendar/join': state.call = true; break;
       case '/api/call': if (body.action === 'leave') state.call = false; return { ok: true, result: 'ok' };
       case '/api/order': order(body); break;
@@ -153,6 +165,7 @@ export function practice(params: URLSearchParams): Practice {
       case '/api/pc-system': return { system: 'windows' };
       case '/api/edit/before': return { list: [] };
       case '/api/edit/kept': return { list: keptPages };
+      case '/api/parcels': return parcels;
       case '/api/cuts': return { list: [] };
       case '/api/search/files': return { list: [] };
       default: return made.answers[u.pathname]?.(u.searchParams);
@@ -169,9 +182,12 @@ export function practice(params: URLSearchParams): Practice {
     const played = u.pathname === '/api/fetch' ? practiceSports(u.searchParams.get('url') ?? '', lang === 'es') : undefined;
     if (played) return new Response(JSON.stringify(played), { headers: { 'Content-Type': 'application/json', 'X-Status': '200' } });
     if (u.pathname === '/api/fetch') return u.searchParams.get('url') === 'https://example.com/rss' ? new Response(news(), { headers: { 'Content-Type': 'text/xml', 'X-Status': '200' } }) : new Response('', { status: 502 });
-    if (method === 'GET') { const r = got(u); return r === undefined ? json({ error: 'practice' }, 404) : json(r); }
+    if (u.pathname === '/api/house/camera') return outside('/sample.svg');
+    if (method === 'GET') { const r = house(method, u.pathname) ?? got(u); return r === undefined ? json({ error: 'practice' }, 404) : json(r); }
     let body: any = {};
     try { body = JSON.parse(String(init?.body ?? '{}')); } catch { /* a file */ }
+    if (u.pathname.startsWith('/api/house')) return json(house(method, u.pathname, body) ?? { error: 'practice' });
+    if (u.pathname === '/api/parcels') { parcels = body; return json(parcels); }
     if (u.pathname === '/api/edit/kept') { keptPages = body; return json({ ok: true }); }
     if (u.pathname === '/api/edit/pages') { state.pages = body; say('pages', body); return json({ ok: true }); }
     if (u.pathname === '/api/edit/settings') { Object.assign(settings, body); say('settings', { ...settings }); return json({ ok: true }); }
@@ -196,7 +212,7 @@ export function practice(params: URLSearchParams): Practice {
     const fake = {
       pcs: () => JSON.stringify({ viewing: state.viewing, list: computers, command: until ? `irm ${code}|iex` : '', shell: until ? `curl ${code}|sh` : '', until }),
       openPc: (id: string) => { state.viewing = id; dispatchEvent(new Event('phonedeck-pc')); }, callPc() {}, keepPc() {}, forgetPc() {}, openSettings() {}, leavePc() {}, finder() {},
-      wakePc() {}, joinPc() {}, stopPc() {}, dropPc() {}, namePc() {}, picking() {},
+      wakePc() {}, joinPc() {}, stopPc() {}, dropPc() {}, quit() {}, namePc() {}, picking() {},
       addPc: () => { until = Date.now() + 300_000; return ''; }, addEnd: () => { until = 0; },
       options: () => JSON.stringify(phone), setOption: (k: string, v: string) => { phone[k] = v === 'true' ? true : v === 'false' ? false : v; },
       locked: () => state.locked, lock: (on: boolean) => { state.locked = on; dispatchEvent(new CustomEvent('phonedeck-lock', { detail: { on, asked: on } })); },
@@ -206,7 +222,21 @@ export function practice(params: URLSearchParams): Practice {
   }
   return {
     lang, app, kept, state, button,
+    have: (page) => { if (!state.pages.some((x) => x.id === page)) { state.pages = original; say('pages', state.pages); } },
     ask: () => setAi([permission]),
-    tell: () => say('notice', { id: `n${Date.now()}`, app: 'Chat', who: s('Ana', 'Ann'), text: s('¿Nos vemos a las cinco?', 'See you at five?'), time: Date.now(), reply: false }),
+    ring: () => { ring = { id: `r${Date.now()}`, app: 'WhatsApp', who: s('Ana', 'Ann'), video: false, can: true }; say('snapshot', snapshot()); },
+    // Whoever has just learnt not to be disturbed would not see it.
+    unpin: () => { const free = (l: Placed[]) => l.map((w) => (w.type === 'windows' ? { ...w, source: '' } : w)); state.pages = state.pages.map((x) => ({ ...x, phone: free(x.phone), tablet: free(x.tablet) })); say('pages', state.pages); },
+    seen: {
+      list: () => { try { const l = JSON.parse(kept?.getItem('learned') ?? '[]'); return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []; } catch { return []; } },
+      add(id) { const l = this.list(); if (!l.includes(id)) try { kept?.setItem('learned', JSON.stringify([...l, id].slice(-200))); } catch { /* private browsing */ } },
+    },
+    wear: (patch) => {
+      if (!patch && !worn) return;
+      const next = patch ?? worn!;
+      worn = patch ? Object.fromEntries(Object.keys(patch).map((k) => [k, settings[k as keyof Settings]])) : null;
+      Object.assign(settings, next); say('settings', { ...settings });
+    },
+    tell: () => { settings.quiet = defaultQuiet(); say('settings', { ...settings }); setTimeout(() => say('notice', { id: `n${Date.now()}`, app: 'Chat', who: s('Ana', 'Ann'), text: s('¿Nos vemos a las cinco?', 'See you at five?'), time: Date.now(), reply: false }), 300); },
   };
 }

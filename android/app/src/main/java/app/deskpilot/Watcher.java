@@ -155,12 +155,24 @@ final class Watcher {
         List<AlertWatch.Alert> fresh = watch.read(snapshot, rules, ai, events);
         if (!running) return;
         if (id.equals(MainActivity.watching)) { away = false; if (shown) clear(); return; }
+        // Not to be disturbed: they wait, and what goes on is told once that ends.
+        if (hushed(settings.optJSONObject("quiet"), snapshot)) { if (shown) clear(); return; }
         JSONObject quiet = new JSONObject(prefs.getString("quiet:" + id, "{}"));
         for (AlertWatch.Alert a : fresh) if (!silent(quiet, a)) post(a, rules.optJSONObject(a.kind));
         // What the panel already told but still waits for an answer stays at hand, without a sound.
         if (!away) for (AlertWatch.Alert a : watch.on().values()) if ((a.kind.equals("meeting") || a.kind.equals("aiAsk")) && !fresh.contains(a) && !silent(quiet, a)) post(a, null);
         away = true;
         if (shown) refresh(fresh, rules);
+    }
+
+    /** shared/quiet.ts, quietNow; what is told of the PC may still get through. */
+    static boolean hushed(JSONObject q, JSONObject snapshot) {
+        if (q == null || q.optBoolean("pc", true)) return false;
+        long until = q.optLong("until");
+        if (until < 0 || until > System.currentTimeMillis()) return true;
+        if (q.optBoolean("game") && snapshot.optJSONObject("game") != null || q.optBoolean("meeting") && snapshot.optJSONObject("call") != null) return true;
+        String now = java.time.LocalTime.now().toString().substring(0, 5), from = q.optString("from"), to = q.optString("to");
+        return q.optBoolean("night") && !from.equals(to) && (from.compareTo(to) < 0 ? now.compareTo(from) >= 0 && now.compareTo(to) < 0 : now.compareTo(from) >= 0 || now.compareTo(to) < 0);
     }
 
     /** Each PC keeps its own notices apart: a full C: disk may be here and there. */

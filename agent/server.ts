@@ -6,7 +6,7 @@ import type net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import QRCode from 'qrcode';
-import { inside, type Page } from '../shared/layout.ts';
+import { hears, inside, type Page } from '../shared/layout.ts';
 import type { AdminState, CustomTheme, DiscordAction, Group, OpenApp, PairInfo, Settings, Step, Tasks } from '../shared/types.ts';
 import { table } from '../shared/actions.ts';
 import type { ReadyId } from '../shared/readygroups.ts';
@@ -14,8 +14,8 @@ import { appButton, appsGroup, groupsOf, withGroups } from '../shared/systems.ts
 import { AutoBackup } from './autobackup.ts';
 import { Pictures } from './pictures.ts';
 import { pictureMost } from '../shared/pictures.ts';
-import { ownSettings, remember } from '../shared/designs.ts';
-import { callActions, discordActions, discordKeys, gameId, repeats } from '../shared/types.ts';
+import { ownSettings, keptBefore, remember } from '../shared/designs.ts';
+import { callActions, ringActions, discordActions, discordKeys, gameId, repeats } from '../shared/types.ts';
 import type { InstalledApp } from './desktop.ts';
 import { parseKeys } from './keys.ts';
 import { fetchPublic, type Fetched } from './fetcher.ts';
@@ -37,9 +37,11 @@ import { programName } from './desktop.ts';
 import { protectedNames, sameStart, Sampler } from './sampler.ts';
 import { searchCity } from './weather.ts';
 import { MarketWatch, searchSymbols } from './market.ts';
+import { HouseLink } from './house.ts';
 import { Notices } from './notices.ts';
 import { changeNotes, ClipBook, FileBox, ShutdownTimer } from './desk.ts';
 import { displayModes, readTouch, timerActions, windowActions, type DisplayMode, type TimerAction, type WindowAction, type WindowInfo } from '../shared/desk.ts';
+import { thingId } from '../shared/house.ts';
 import { defaultNotify } from '../shared/notices.ts';
 import { marketRanges, type MarketRange } from '../shared/market.ts';
 
@@ -108,6 +110,7 @@ export class App {
   private readonly taskIcons = new Map<string, { name: string; data: Buffer | null }>();
   private readonly market = new MarketWatch();
   private readonly notices: Notices;
+  private readonly home: HouseLink;
   private readonly timer: ShutdownTimer;
   private readonly clip: ClipBook;
   private readonly files: FileBox;
@@ -120,10 +123,11 @@ export class App {
   constructor(o: AppOptions) {
     this.o = o;
     this.autostart = o.autostart ?? null;
-    this.sampler = new Sampler(() => o.store.config.settings, () => o.store.config.control.obs, (s) => this.broadcast('snapshot', s), () => this.streams.size > 0 && this.everyPage.some((p) => inside([...p.phone, ...p.tablet]).some((w) => w.type === 'visualizer' || w.type === 'player' || w.type === 'lyrics')));
+    this.sampler = new Sampler(() => o.store.config.settings, () => o.store.config.control.obs, (s) => this.broadcast('snapshot', s), () => this.streams.size > 0 && this.everyPage.some((p) => inside([...p.phone, ...p.tablet]).some((w) => hears(w))));
     this.calendars = new Calendars(() => o.store.config.calendar, () => this.streams.size > 0, () => this.broadcast('calendar', this.calendars.view()));
     this.crew = new Crew(() => this.ai.tell());
     this.ai = new Ai(() => o.store.config.ai, o.store.dir, () => [...this.streams.keys()].some((r) => !this.editors.has(r)) && canAnswer(this.everyPage), () => this.broadcast('ai', this.ai.state()), this.crew);
+    this.home = new HouseLink(() => o.store.config.houseKey, (k) => { o.store.config.houseKey = k; o.store.save(); });
     this.notices = new Notices(this.sampler.desktop, () => o.store.config.settings.notify, () => this.streams.size > 0, (n) => this.broadcast('notice', n));
     this.timer = new ShutdownTimer((a) => this.sampler.desktop.system(a), async () => (await this.sampler.platform.media())?.playing ?? null, () => this.broadcast('timer', this.timer.state));
     this.clip = new ClipBook(this.sampler.desktop);
@@ -301,7 +305,7 @@ export class App {
       if (device && JSON.stringify(device.screen) !== JSON.stringify({ long, short, cells })) { device.screen = { long, short, cells }; store.save(); }
       return send(res, 200, { ok: true });
     }
-    if (route === 'GET /api/edit/before') return send(res, 200, { list: store.config.before.filter((b) => b.whose === whose).map(({ at, pages }) => ({ at, pages })) });
+    if (route === 'GET /api/edit/before') return send(res, 200, { list: store.config.before.filter((b) => b.whose === whose).slice(0, keptBefore).map(({ at, pages }) => ({ at, pages })) });
     if (route === 'PATCH /api/edit/settings') {
       const patch = await readJson(req, 100_000);
       if (typeof patch !== 'object' || patch === null || Object.keys(patch).some((k) => !ownSettings.includes(k as never))) throw new HttpError(400, 'bad-value');
@@ -448,7 +452,7 @@ export class App {
       if (typeof output === 'string') return send(res, 200, { ok: await this.sampler.desktop.setOutput(output) });
       if (typeof input === 'string') return send(res, 200, { ok: await this.sampler.desktop.setInput(input) });
       if (settings === true) return send(res, 200, { ok: (await this.sampler.desktop.soundSettings?.()) === true });
-      if (!isTarget(target) || (volume !== undefined && !isVolume(volume)) || (muted !== undefined && typeof muted !== 'boolean')) throw new HttpError(400, 'bad-audio');
+      if ((target !== 'player' && !isTarget(target)) || (volume !== undefined && !isVolume(volume)) || (muted !== undefined && typeof muted !== 'boolean')) throw new HttpError(400, 'bad-audio');
       return send(res, 200, { ok: await this.sampler.desktop.setVolume(target, { volume, muted }) });
     }
     if (route === 'POST /api/obs') {
@@ -482,6 +486,12 @@ export class App {
       if (!callActions.includes(action)) throw new HttpError(400, 'bad-action');
       const result = (await this.sampler.desktop.callAct?.(action)) ?? 'no-call';
       return send(res, 200, { ok: result === 'ok' || result === 'confirm', result });
+    }
+    if (route === 'POST /api/ring') {
+      const { id, action } = await readJson(req);
+      if (typeof id !== 'string' || id.length > 200 || !ringActions.includes(action)) throw new HttpError(400, 'bad-action');
+      const result = action === 'open' ? ((await this.notices.open(id)) ? 'ok' : 'failed') : (await this.sampler.desktop.ringAct?.(id, action)) ?? 'gone';
+      return send(res, 200, { ok: result === 'ok', result });
     }
     if (route === 'POST /api/system') {
       const { action } = await readJson(req);
@@ -570,6 +580,7 @@ export class App {
       if (!photo) throw new HttpError(404, 'no-photo');
       return send(res, 200, photo);
     }
+    if (url.pathname.startsWith('/api/house')) return this.house(route, req, res, url);
     if (route === 'GET /api/parcels') return send(res, 200, store.config.parcels);
     if (route === 'PUT /api/parcels') {
       const next = readParcels(await readJson(req));
@@ -829,6 +840,7 @@ export class App {
 
     if (!admin) throw new HttpError(404, 'not-found');
     if (route === 'GET /api/admin/state') return send(res, 200, await this.state());
+    if (url.pathname.startsWith('/api/admin/house')) return this.house(route.replace('/admin/', '/'), req, res, url);
     if (route === 'GET /api/admin/kept') return send(res, 200, { list: store.config.kept });
     if (route === 'PUT /api/admin/kept') return this.keep(await readJson(req, 4_000_000), res);
     if (route === 'GET /api/admin/backup') return send(res, 200, this.backup.state);
@@ -878,6 +890,7 @@ export class App {
       this.loadIcons(true);
       return send(res, 200, await this.state());
     }
+    if (route === 'GET /api/admin/before') { const whose = url.searchParams.get('device') ?? ''; return send(res, 200, { list: store.config.before.filter((b) => b.whose === whose).slice(0, keptBefore).map(({ at, pages }) => ({ at, pages })) }); }
     if (route === 'PUT /api/admin/pages') {
       const target = url.searchParams.get('device') ?? '';
       const body = await readJson(req, 10_000_000);
@@ -964,6 +977,28 @@ export class App {
   }
 
   /** The installed apps, asked again after a few minutes: listing them takes a moment. */
+  /** Home Assistant, the same routes HouseLink.java serves: its key is never told back. */
+  private async house(route: string, req: Req, res: Res, url: URL) {
+    const h = this.home;
+    if (route === 'PUT /api/house') { const { url: to, token } = await readJson(req); const result = await h.connect(to, token); return send(res, 200, { ...h.state(), result }); }
+    if (route === 'DELETE /api/house') { h.forget(); return send(res, 200, h.state()); }
+    if (route === 'GET /api/house') return send(res, 200, h.state());
+    if (!h.state().connected) throw new HttpError(409, 'not-connected');
+    const said = await (route === 'GET /api/house/states' ? h.states() : route === 'GET /api/house/rooms' ? h.rooms() : null)?.catch(() => { throw new HttpError(502, 'no-answer'); });
+    if (route === 'POST /api/house/do') {
+      const v = await readJson(req), ok = await h.act(v).catch(() => { throw new HttpError(502, 'no-answer'); });
+      if (ok === null) throw new HttpError(400, 'bad-action');
+      return send(res, 200, { ok });
+    }
+    const id = url.searchParams.get('id') ?? '';
+    const got = said ?? (route === 'GET /api/house/camera' && thingId.test(id) && id.startsWith('camera.') ? await h.camera(id).catch(() => { throw new HttpError(502, 'no-answer'); }) : null);
+    if (!got) throw new HttpError(404, 'not-found');
+    if (got.status === 401) throw new HttpError(409, 'bad-token');
+    if (got.status !== 200 || (!said && !/^image\/(jpeg|png|webp)/.test(got.type))) throw new HttpError(502, 'house');
+    res.writeHead(200, { 'Content-Type': said ? 'application/json' : got.type, 'Content-Length': got.body.length, 'Cache-Control': 'no-store' });
+    return res.end(got.body);
+  }
+
   private appsKept: { at: number; list: InstalledApp[] } = { at: 0, list: [] };
   private async installed(): Promise<InstalledApp[]> {
     if (!this.appsKept.list.length || Date.now() - this.appsKept.at > 5 * 60_000) this.appsKept = { at: Date.now(), list: await this.sampler.desktop.apps().catch(() => []) };
@@ -1051,7 +1086,7 @@ export class App {
     const { settings, connection, control, pages, ai, devices, kept } = this.o.store.config;
     const online = new Set(this.streams.values());
     return {
-      system: thisSystem, version: this.o.version, autostart: this.autostart, settings, connection, control, pages, kept,
+      system: thisSystem, host: os.hostname(), version: this.o.version, autostart: this.autostart, settings, connection, control, pages, kept,
       ai: { claude: ai.claude, codex: ai.codex, answers: ai.answers, chat: ai.chat, tasks: ai.tasks, github: ai.github, copilotCredits: ai.copilotCredits, hasToken: ai.githubToken !== '', hooks: hooksInstalled() },
       fingerprint: this.o.cert.fingerprint,
       addresses: await this.addresses(),

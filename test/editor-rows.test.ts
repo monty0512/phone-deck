@@ -2,16 +2,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { place, type Page } from '../shared/layout.ts';
-import { browser, openPage } from './browser.ts';
+import { browser, openPage, patience } from './browser.ts';
 import { built, demo } from './demo.ts';
 
 const skip = !browser ? 'needs Chrome or Edge' : !built && 'needs `npm run build`';
 const page: Page = { id: 'home', name: '', fine: true, tablet: [], phone: [{ ...place('a', 'vitals', 4, 4), h: 2 }, { ...place('b', 'media', 4, 4), h: 4 }] };
 
-for (const [width, height] of [[800, 360], [780, 330], [873, 393]] as const) test(`two rows in the editor on a phone lying down, ${width}×${height}`, { skip, timeout: 60_000 }, async () => {
+for (const [width, height] of [[800, 360], [780, 330], [873, 393]] as const) test(`two rows in the editor on a phone lying down, ${width}×${height}`, { skip, timeout: 60_000 * patience }, async () => {
   const pc = await demo(), p = await openPage("try{localStorage.tips='off'}catch{}");
   const rows = (root: string) => p.run<string>(`[...document.querySelectorAll('${root} article.cell')].map(c=>c.style.gridRow.split('span ')[1]).join()`);
-  const until = async (what: string) => { for (let i = 0; i < 60; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } assert.fail(`never: ${what}`); };
+  const until = async (what: string) => { for (let i = 0; i < 60 * patience; i++) { if (await p.run<boolean>(`!!(${what})`)) return; await p.wait(100); } assert.fail(`never: ${what}`); };
   try {
     pc.show([page]);
     await p.size(width, height); await p.open(pc.url);

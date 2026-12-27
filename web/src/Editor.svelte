@@ -7,6 +7,7 @@
   import Before from '@tabler/icons-svelte/icons/chevron-left';
   import After from '@tabler/icons-svelte/icons/chevron-right';
   import AddSheet from './AddSheet.svelte';
+  import NewSection from './NewSection.svelte';
   import PageGallery from './PageGallery.svelte';
   import PageStrip from './PageStrip.svelte';
   import SectionSheet from './SectionSheet.svelte';
@@ -19,7 +20,7 @@
   import Cell from './Cell.svelte';
   import { Ahead } from './ahead.svelte.ts';
   import { clearUndo, hideBin, offerUndo, overBin, showBin } from './bin.svelte.ts';
-  import { bare, lyricsOn, named, savePages, tidy } from './edits.ts';
+  import { bare, lyricsOn, named, savePages, tidy, whenLeft } from './edits.ts';
   import type { T } from './i18n.ts';
   import EditBar, { type Panel } from './EditBar.svelte';
   import { isUpright, pageName, spanOf, tallOf, type Shape } from './layout.ts';
@@ -58,7 +59,7 @@
   /** Something from the gallery is on its way to its place. */
   let bringing = $state(false);
   /** What the + adds, the ready sections, or what is done with the section in view. */
-  let over = $state<'' | 'add' | 'ready' | 'section' | 'new'>('');
+  let over = $state<'' | 'add' | 'make' | 'ready' | 'section'>('');
   /** Sections made here and still empty: they wait for their first widget. */
   let born = $state.raw<string[]>([]);
   let busy = $state(false), leaving = $state(false);
@@ -74,6 +75,7 @@
   let part = $state('');
   const shown = $derived(widget?.stack?.find((x) => x.id === part) ?? widget?.stack?.at(-1) ?? widget);
   const dirty = $derived(pages !== saved);
+  onMount(() => whenLeft((whose) => { if (dirty && whose) void savePages(named(tidy(pages), t('newPage')), whose); }));
 
   /** A page left empty goes away by itself: from here at once, and from the design when it is saved. One opened empty waits for its first widget, and while something is being moved everyone stays. */
   let had = $state.raw(new Set(untrack(() => (page[form].length ? [] : [page.id]))));
@@ -133,8 +135,8 @@
   });
   const goTo = (i: number, smooth = true) => { calm = Date.now() + 450; box?.scrollTo({ left: i * boxW, behavior: smooth ? 'smooth' : 'instant' }); };
 
-  /** An arrow at the side: the next screen, of this section or of the one beside it. */
-  const step = (by: number) => { if (!slides[index + by]) return; tap(); goTo(index + by); };
+  /** An arrow at the side: the next screen, of this section or of the one beside it, and past the end it goes round. */
+  const step = (by: number) => { const to = (index + by + slides.length) % slides.length; tap(); goTo(to, to === index + by); };
 
   /** `key` joins a run of small changes, like typing a title, into one step back. */
   let typing = '';
@@ -153,10 +155,11 @@
   function enter(id: string, at = 0) { here = { id, at }; pageId = id; chosen = ''; drawer = ''; hole = null; leaving = false; }
   const change_ = (patch: Partial<Page>, key = '') => put(pages.map((p) => (p.id === page.id ? { ...p, ...patch } : p)), key);
   const inOrder = (a: string, b: string) => put(moveTo(pages, (p) => p.id, a, b));
-  function newSection() {
-    const p = blankPage(t('newPage'), shape.cells && { [form]: shape.cells });
+  function newSection(p: Page, empty: boolean) {
+    over = '';
+    if (!empty) return readySection(p);
     born = [...born, p.id];
-    put([...pages, p]); enter(p.id); over = 'new';
+    put([...pages, p]); enter(p.id);
   }
   function doubleSection() {
     const p = { ...addedPage(page, crypto.randomUUID()), name: nextName(pageName(page, t), pages.map((x) => pageName(x, t))) }, i = pages.indexOf(page);
@@ -238,7 +241,8 @@
   }
   /** A free cell: what is chosen next goes there. */
   function touchHole(x: number, y: number) { chosen = ''; drawer = ''; leaving = false; hole = { x: x - 1, y: y - 1 }; adding = 'page'; tap(); }
-  const show = (id: string) => { const i = slides.findIndex((x) => x.spots.some((y) => y.w.id === id)); if (i >= 0 && i !== index) goTo(i); };
+  /** In its own section: another one may have a widget with the same id. */
+  const show = (id: string) => { const i = slides.findIndex((x) => x.page.id === pageId && x.spots.some((y) => y.w.id === id)); if (i >= 0 && i !== index) goTo(i); };
 
   async function store() {
     if (!dirty) { void close(); return; }
@@ -502,9 +506,9 @@
       </section>
     {/each}
   </div>
-  {#if !held?.moving && !sizing}
-    {#if slides[index - 1]}<button class="turn left" aria-label={t('goBefore')} onclick={() => step(-1)}><Before size="1.5em" /></button>{/if}
-    {#if slides[index + 1]}<button class="turn right" aria-label={t('goAfter')} onclick={() => step(1)}><After size="1.5em" /></button>{/if}
+  {#if !held?.moving && !sizing && slides.length > 1}
+    <button class="turn left" aria-label={t('goBefore')} onclick={() => step(-1)}><Before size="1.5em" /></button>
+    <button class="turn right" aria-label={t('goAfter')} onclick={() => step(1)}><After size="1.5em" /></button>
   {/if}
   {#if held?.moving}
     {@const left = slides[index - 1]?.page}
@@ -543,9 +547,10 @@
   </div>
 {/if}
 
-{#if over === 'add'}<AddSheet {t} name={pageName(page, t)} widget={() => { over = ''; adding = 'page'; }} blank={newSection} ready={() => (over = 'ready')} onclose={() => (over = '')} />
+{#if over === 'add'}<AddSheet {t} name={pageName(page, t)} widget={() => { over = ''; adding = 'page'; }} section={() => (over = 'make')} onclose={() => (over = '')} />
+{:else if over === 'make'}<NewSection {pages} {shape} {t} blank={() => blankPage('', shape.cells && { [form]: shape.cells })} add={newSection} ready={() => (over = 'ready')} onclose={() => (over = '')} />
 {:else if over === 'ready'}<PageGallery {pages} {live} {now} {shape} size={[innerWidth, Math.max(280, innerHeight - 60)]} door="/api/edit" {t} add={readySection} drop={(id) => { const was = seen; put(pages.filter((p) => p.id !== id)); stay(was); }} onclose={() => (over = '')} />
-{:else if over === 'section' || over === 'new'}<SectionSheet {t} {page} {form} fresh={over === 'new'} double={page[form].length ? doubleSection : undefined} at={here.at + 1} of={parted} rename={(name) => change_({ name }, `${page.id}.name`)} icon={(icon) => change_({ icon })} {split} keep={page[form].length ? () => void keep() : undefined} drop={pages.length > 1 ? () => dropSection() : undefined} onclose={() => (over = '')} />{/if}
+{:else if over === 'section'}<SectionSheet {t} {page} {form} double={page[form].length ? doubleSection : undefined} at={here.at + 1} of={parted} rename={(name) => change_({ name }, `${page.id}.name`)} icon={(icon) => change_({ icon })} {split} keep={page[form].length ? () => void keep() : undefined} drop={pages.length > 1 ? () => dropSection() : undefined} onclose={() => (over = '')} />{/if}
 {#if dividing}<ScreenSheet {t} onclose={() => (dividing = false)} />{/if}
 {#if adding}
   <WidgetGallery {live} {form} {t} {now} grid={[shape.columns, rows]} title={t(adding === 'stack' ? 'stackAdd' : 'editorAdd')} without={adding === 'stack' ? ['stack'] : []} {add} grab={adding === 'page' ? bring : undefined} away={bringing}
@@ -612,7 +617,6 @@
   .part.seen { border-color: var(--accent); }
   .part button { width: 42px; height: 40px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); }
   .parts { display: flex; gap: 8px; }
-  .fits { flex: none; padding: 5px 14px 8px; border-top: 1px solid var(--line); }
   footer.sections { overflow: visible; justify-content: center; } footer.sections > :global(nav) { flex: 1; min-width: 0; padding: 0; }
   footer.editing { padding: 6px 0 8px; }
   button.hole { min-width: 0; min-height: 0; display: grid; place-items: center; padding: 0; border: 1.5px dashed color-mix(in srgb, var(--text) 16%, transparent); border-radius: calc(14px * var(--round)); background: none; color: color-mix(in srgb, var(--text) 34%, transparent); touch-action: pan-x; }
