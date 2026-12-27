@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { flushSync } from 'svelte';
+  import { flushSync, untrack } from 'svelte';
   import PlayIcon from '@tabler/icons-svelte/icons/player-play-filled';
   import type { Look } from '../../shared/layout.ts';
   import type { Game } from '../../shared/types.ts';
@@ -36,16 +36,17 @@
   /** Where each cover really is on the page, so a size still changing cannot leave another one in the middle. */
   const spot = (i: number) => { const x = rail?.querySelectorAll<HTMLElement>('.slot')[i]; return x && rail ? x.offsetLeft + x.offsetWidth / 2 - rail.clientWidth / 2 : 0; };
   const centre = (i: number, how: ScrollBehavior) => rail?.scrollTo({ left: spot(i), behavior: how });
-  let placed = false, held = false, finger = false, rest = 0;
+  let placed = false, held = false, finger = false, rest = 0, sorted = '';
   $effect(() => {
     void order; void width; void step; void rail;
-    const i = half; let id = 0, left = 20;
-    placed = false; start = 0; clearTimeout(rest);
+    // Only another list starts again: with another size the one in the middle stays there.
+    const same = sorted === order, i = same ? untrack(() => at) : half; let id = 0, left = 20;
+    sorted = order; placed = false; if (!same) { start = 0; at = half; } clearTimeout(rest);
     // While the page is still taking shape a place given at once may be lost: it is looked at for some frames more.
     const settle = () => {
       if (!placed) at = i;
       if (rail && width && Math.abs(rail.scrollLeft - spot(i)) > 2) centre(i, 'instant');
-      if (--left > 0 && !held) id = requestAnimationFrame(settle); else placed = true;
+      if (--left > 0 && !held) id = requestAnimationFrame(settle); else { placed = true; if (i !== half) rest = window.setTimeout(turn, 160); }
     };
     held = false; id = requestAnimationFrame(settle);
     return () => { cancelAnimationFrame(id); clearTimeout(rest); };
@@ -138,9 +139,9 @@
   .slot .box { width: var(--w); aspect-ratio: 2 / 3; margin: 0 calc((var(--step) - var(--w)) / 2); transform: scale(.62); opacity: .5; transition: transform .18s, opacity .18s; box-shadow: 0 4px 12px rgb(0 0 0 / .3); }
   .slot .d0 { transform: none; opacity: 1; outline: 2px solid var(--accent); outline-offset: -2px; }
   .slot .d1 { transform: scale(.82); opacity: .85; } .slot .d2 { transform: scale(.7); opacity: .65; }
-  .said { flex: none; display: flex; justify-content: center; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; font-size: clamp(.75rem, 4cqmin, .95rem); }
-  .said b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: clamp(.95rem, 6cqmin, 1.4rem); font-weight: 650; }
-  @container games (max-width: 20rem) { .said { flex-direction: column; align-items: center; gap: 0; } .said b { max-width: 100%; } }
+  .said { --name: clamp(.95rem, 6cqmin, 1.4rem); flex: none; height: calc(var(--name) * 1.4); line-height: 1.3; display: flex; justify-content: center; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; font-size: clamp(.75rem, 4cqmin, .95rem); }
+  .said b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--name); font-weight: 650; }
+  @container games (max-width: 20rem) { .said { height: calc(var(--name) * 1.3 + clamp(.75rem, 4cqmin, .95rem) * 1.4); flex-direction: column; align-items: center; gap: 0; } .said b { max-width: 100%; } }
 
   .list { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); grid-auto-rows: var(--row); align-content: start; gap: 6px 10px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
   .row.row { display: flex; align-items: center; gap: 10px; padding: 5px 12px 5px 5px; text-align: left; }

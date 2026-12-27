@@ -79,7 +79,7 @@ for (const size of [[800, 360], [390, 800]] as [number, number][]) test(`buttons
     assert.deepEqual([...sent.groups[1].buttons].sort(), ['b1', 'b3', 'b4', 'b5', 'b6', 'b7']);
     assert.deepEqual(sent.gone.groups, [g3]);
     assert.ok(sent.gone.buttons.includes('b8') && !sent.gone.buttons.includes('b4'));
-    assert.equal(await p.run("document.querySelectorAll('.pop').length"), 0);
+    await until("!document.querySelector('.pop')");
     assert.deepEqual(p.errors, []);
   } finally { await stop(); }
 });

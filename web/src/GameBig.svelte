@@ -72,8 +72,8 @@
   .poster small { font-size: clamp(.72rem, 4cqmin, .95rem); } .long { display: flex; flex-direction: column; } .long b { font-size: clamp(1.4rem, min(15cqmin, 9cqw), 3.4rem); line-height: 1.1; white-space: nowrap; }
   .few { flex: none; display: flex; flex-wrap: wrap; gap: 2px clamp(10px, 4cqw, 26px); font-size: clamp(.78rem, 4.6cqmin, 1.1rem); color: var(--muted); } .few b { color: var(--text); } .few .good b { color: var(--ok); } .few .fair b { color: var(--warn, #ffd60a); } .few .poor b { color: var(--danger); }
   @container game (max-aspect-ratio: 1) {
-    .art { inset: 0 0 auto 0; width: auto; height: 50%; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-    .poster { margin: calc(50cqh + 6px) 0 0; }
+    .art { inset: 0 0 auto 0; width: auto; height: 42%; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+    .poster { margin: calc(42cqh + 6px) 0 0; } .poster small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   }
 
   @container game (max-height: 9rem) { .denied .few { display: none; } }

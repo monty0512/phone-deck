@@ -64,6 +64,8 @@
   .picture .head b { font-size: 1.15rem; text-shadow: 0 1px 3px rgb(0 0 0 / .4); }
   .head { display: flex; align-items: center; gap: 10px; flex: none; }
   .head b { flex: 1; min-width: 0; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Between two buttons on a narrow phone the name takes two lines before it is cut. */
+  @media (max-width: 34rem) { .pair { gap: 8px; } .pair b { white-space: normal; line-height: 1.15; text-align: center; font-size: .95rem; } }
   .pair { min-height: 44px; margin-left: -6px; }
   .pair > b { text-align: center; } .pair .lead { justify-content: center; }
   .pair > button { flex: none; min-height: 42px; border: 0; border-radius: var(--pill); padding: 6px 18px; font: inherit; font-weight: 600; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }

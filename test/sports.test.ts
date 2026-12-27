@@ -276,7 +276,7 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
     // The arrow goes round to the other one, whose match is on.
     await p.run("document.querySelector('.fanpage [data-turn=\"1\"]').click()"); await until("document.querySelector('.fanpage .match.in')"); await p.run("document.querySelector('.fanpage .match .whole').click()"); await until("document.querySelector('.matchfull .summary .what')"); await shot('sports-full'); await click('Marcador', '.matchfull nav button'); await until("document.querySelector('.matchfull .big')"); await shot('sports-score');
     await click('Estad', '.matchfull nav button'); await until("document.querySelector('.matchfull .stat')"); await shot('sports-stats');
-    assert.deepEqual(await p.run("[...document.querySelectorAll('.matchfull button, .matchfull .big, .matchfull .duel')].filter(b=>{if(innerWidth<innerHeight&&b.closest('nav'))return false;const r=b.getBoundingClientRect();return r.left<-1||r.right>innerWidth+1}).length"), 0);
+    assert.deepEqual(await p.run("[...document.querySelectorAll('.matchfull button, .matchfull .big, .matchfull .duel')].filter(b=>{const n=b.closest('nav');if(n&&n.scrollWidth>n.clientWidth)return false;const r=b.getBoundingClientRect();return r.left<-1||r.right>innerWidth+1}).length"), 0);
     if (size[0] === 800) {
       // A goal and the end are said on the panel.
       await p.run("document.querySelector('.matchfull .close').click()"); await p.run("document.querySelector('.fanpage .close').click()"); await until("!document.querySelector('.sportsapp')"); score = ['3', '1'];

@@ -177,4 +177,6 @@
   .page :global(.about) { flex: none; width: 38px; height: 40px; }
   @container settings (max-width: 30rem) { .page :global(.line h3) { font-size: .92rem; } .page :global(.version) { flex-wrap: wrap; } .page :global(.version > :first-child) { flex: 1 0 100%; } }
   @container settings (max-width: 38rem) { .doors button { flex-direction: column; gap: 5px; padding: 8px 2px; font-size: .78rem; text-align: center; } }
+  /* Five in a line of a narrow phone: lighter, since some letters are much wider than others. */
+  @container settings (max-width: 26rem) { .doors { gap: 4px; } .doors button { padding: 8px 0; font-size: min(.78rem, 3.1vw); font-weight: 500; } .seg button { padding: 4px 8px; font-size: .82rem; } }
 </style>

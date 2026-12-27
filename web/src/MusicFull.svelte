@@ -76,17 +76,18 @@
   .song span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .right > :global(.split > .label) { display: none; }
   .right { container: cell / size; min-height: 0; display: flex; flex-direction: column; padding: 44px 0 4px; }
-  .views { position: absolute; z-index: 1; top: calc(env(safe-area-inset-top) + 10px); left: calc(50% - 1vw); display: flex; gap: 6px; }
-  .views button { min-height: 38px; padding: 4px 15px; border: 0; border-radius: var(--pill); background: color-mix(in srgb, var(--text) 13%, transparent); color: var(--text); font: inherit; font-size: .9rem; font-weight: 600; }
+  /* From the middle on; with wider letters they grow to the left, never under the brush. */
+  .views { position: absolute; z-index: 1; top: calc(env(safe-area-inset-top) + 10px); right: calc(env(safe-area-inset-right) + 114px); min-width: calc(51% - 114px - env(safe-area-inset-right)); display: flex; gap: 6px; }
+  .views button { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 38px; padding: 4px 15px; border: 0; border-radius: var(--pill); background: color-mix(in srgb, var(--text) 13%, transparent); color: var(--text); font: inherit; font-size: .9rem; font-weight: 600; }
   .views [aria-pressed='true'] { background: var(--accent); color: var(--play); }
   .styles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .styles :global(.look) { height: clamp(74px, 24vh, 104px); }
   /* On a phone lying down the volume has its own place, and the cover takes that room. */
   @media (orientation: landscape) and (max-height: 480px) { .left :global(.volume) { display: none; } .out-of { display: contents; } }
   .none { grid-column: 1 / -1; place-self: center; color: var(--muted); }
-  @media (orientation: portrait) { .music { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 6fr) minmax(0, 5fr); gap: 10px; } .right { padding: 0; } .cover { margin-top: 44px; } .views { left: calc(env(safe-area-inset-left) + 16px); gap: 4px; } .views button { padding: 4px 11px; } .styles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .styles :global(.look) { height: 84px; } }
+  @media (orientation: portrait) { .music { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 6fr) minmax(0, 5fr); gap: 10px; } .right { padding: 0; } .cover { margin-top: 44px; } .views { left: calc(env(safe-area-inset-left) + 16px); min-width: 0; gap: 4px; } .views button { padding: 4px min(11px, 2.1vw); font-size: min(.9rem, 3.4vw); } .styles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .styles :global(.look) { height: 84px; } }
   /* Short, like beside a lesson: no cover; upright, the volume has its own place. */
   @container music (max-height: 250px) { .cover { display: none; } .left { gap: 4px; } }
   @container music (orientation: portrait) and (max-height: 560px) { .cover { display: none; } .left { gap: 6px; padding-top: 44px; } .row { gap: 0; } .left :global(.volume) { display: none; } .out-of { display: contents; } }
-  @media (orientation: portrait) and (max-width: 370px) { .views { left: calc(env(safe-area-inset-left) + 8px); } .views button { padding: 4px 7px; font-size: .8rem; } .out { gap: 4px; } }
+  @media (orientation: portrait) and (max-width: 370px) { .views { left: calc(env(safe-area-inset-left) + 8px); right: calc(env(safe-area-inset-right) + 106px); } .views button { padding: 4px 5px; font-size: min(.8rem, 3.6vw); } .out { gap: 4px; } }
 </style>
