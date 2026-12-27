@@ -14,7 +14,7 @@
   let { list, now, lang, t, open, hold }: Props = $props();
   // A tap opens the match and holding it opens Sports, without the first one coming after.
   let timer: ReturnType<typeof setTimeout> | undefined, held = false;
-  const down = () => { held = false; clearTimeout(timer); timer = setTimeout(() => { held = true; tap(); hold(); }, 500); };
+  const down = () => { held = false; clearTimeout(timer); timer = setTimeout(() => { held = true; tap(); hold(); }, 450); };
   const up = () => clearTimeout(timer);
   let goal = $state<{ id: string; by: string; until: number } | null>(null);
   const seen = new Map<string, [number, number]>();

@@ -32,7 +32,7 @@
     busy = '';
     if (r) say(r.ok ? `✓ ${r.on ? p.name : t('profileDefault')}` : t('profilePartly', { name: r.on ? p.name : t('profileDefault'), what: named(r.failed, t) }));
   }
-  function down(p: Profile) { longPress = false; clearTimeout(held); held = setTimeout(() => { longPress = true; navigator.vibrate?.(15); editing = p; }, 550); }
+  function down(p: Profile) { longPress = false; clearTimeout(held); held = setTimeout(() => { longPress = true; navigator.vibrate?.(15); editing = p; }, 450); }
   const up = () => clearTimeout(held);
 </script>
 

@@ -39,7 +39,7 @@
     slid = false;
     pull = { id: e.pointerId, x: e.clientX, y: e.clientY, at, when: performance.now() };
     clearTimeout(timer);
-    if ((e.target as HTMLElement).closest('.tab[aria-selected="true"]')) timer = setTimeout(() => { if (!pull || dragging) return; slid = true; pull = null; hold(); }, 500);
+    if ((e.target as HTMLElement).closest('.tab[aria-selected="true"]')) timer = setTimeout(() => { if (!pull || dragging) return; slid = true; pull = null; hold(); }, 450);     // before Android's own long press, at 500
   }
   function move(e: PointerEvent) {
     if (pull?.id !== e.pointerId) return;
@@ -81,7 +81,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="wheel-of" bind:clientWidth={width} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onclickcapture={swallow} onkeydown={key}>
+<div class="wheel-of" bind:clientWidth={width} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onclickcapture={swallow} oncontextmenu={(e) => e.preventDefault()} onkeydown={key}>
   <div class="names" role="tablist" aria-label={t('group')}>
     {#each groups as g, i (g.id)}
       {@const d = far(i)}{@const off = Math.min(1, Math.abs(d))}

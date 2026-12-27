@@ -51,7 +51,8 @@ for (const size of [[800, 360], [390, 800], [1280, 800]] as [number, number][]) 
     await p.run(`document.querySelector('.tab[data-tab="${all[1]}"]').click()`); await p.wait(420); assert.equal(await now(), all[1]);
     await p.run("document.querySelector('.tab[aria-selected=true]').click()"); await until("document.querySelector('.pop .folder')"); await shot('groups-all'); await p.run("document.querySelectorAll('.pop .folder')[0].click()"); await p.wait(420); await until("Math.abs(parseFloat(/translateX\\((-?[\\d.]+)/.exec(document.querySelector('.tab[aria-selected=true]').style.transform)[1]))<1"); assert.equal(await now(), all[0]);
     const [nx, ny] = await p.run<[number, number]>("(()=>{const r=document.querySelector('.tab[aria-selected=true]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()");
-    await p.touch('touchStart', nx, ny); await until("localStorage['groupPin:b']==='1'"); await p.touch('touchEnd'); await p.wait(200); assert.equal(await p.run("!!document.querySelector('.pop')"), false);
+    await until("!document.querySelector('.pop')"); await p.run("window.seen=[];for(const n of ['pointerdown','pointerup','pointercancel','contextmenu'])addEventListener(n,e=>seen.push(n+' '+(e.target.className||e.target.tagName)+' '+Math.round(performance.now())),true)");
+    await p.touch('touchStart', nx, ny); await until("localStorage['groupPin:b']==='1'").catch(async (e) => { throw new Error(`${e.message}: ${await p.run('seen.join()')}`); }); await p.touch('touchEnd'); await p.wait(200); assert.equal(await p.run("!!document.querySelector('.pop')"), false);
     assert.deepEqual(p.errors, []);
   } finally { await stop(); }
 });
